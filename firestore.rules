@@ -1,0 +1,343 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: deny everything by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isEmailVerified() {
+      return request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidUserAccount(data, userId) {
+      return data.keys().hasAll(['uid', 'displayName', 'accountType', 'coachCode', 'coachId', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'accountType', 'coachCode', 'coachId', 'createdAt', 'updatedAt'])
+        && data.uid == userId
+        && isValidId(data.uid)
+        && data.displayName is string
+        && data.displayName.size() >= 1
+        && data.displayName.size() <= 80
+        && data.accountType in ['trainee', 'coach']
+        && data.coachCode is string
+        && data.coachCode.size() <= 12
+        && (data.accountType == 'trainee' ? data.coachCode == '' : data.coachCode.matches('^[A-Z0-9]{4,12}$'))
+        && data.coachId is string
+        && data.coachId.size() <= 128
+        && (data.coachId == '' || isValidId(data.coachId))
+        && (data.accountType == 'trainee' || data.coachId == '')
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPrivateInfo(data, userId) {
+      return data.keys().hasAll(['uid', 'email', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'updatedAt'])
+        && data.uid == userId
+        && isValidId(data.uid)
+        && data.email is string
+        && data.email.size() <= 254
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCoachCode(data, code) {
+      return data.keys().hasAll(['code', 'coachId', 'coachName', 'createdAt'])
+        && data.keys().hasOnly(['code', 'coachId', 'coachName', 'createdAt'])
+        && data.code == code
+        && code.matches('^[A-Z0-9]{4,12}$')
+        && data.coachId is string
+        && isValidId(data.coachId)
+        && data.coachName is string
+        && data.coachName.size() >= 1
+        && data.coachName.size() <= 80
+        && data.createdAt is timestamp;
+    }
+
+    function isValidTraineeProgress(data, traineeId) {
+      return data.keys().hasAll([
+          'traineeId', 'coachId', 'displayName', 'weeklyWorkoutGoal',
+          'completedWorkoutsThisWeek', 'totalWorkouts', 'deloadSuggested',
+          'lastWorkoutTitle', 'lastWorkoutVolumeKg', 'lastWorkoutAt',
+          'targetKcal', 'todayConsumedKcal', 'todayEpochDay',
+          'proteinG', 'carbsG', 'fatG', 'latestWeightKg', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'traineeId', 'coachId', 'displayName', 'weeklyWorkoutGoal',
+          'completedWorkoutsThisWeek', 'totalWorkouts', 'deloadSuggested',
+          'lastWorkoutTitle', 'lastWorkoutVolumeKg', 'lastWorkoutAt',
+          'targetKcal', 'todayConsumedKcal', 'todayEpochDay',
+          'proteinG', 'carbsG', 'fatG', 'latestWeightKg', 'updatedAt'
+        ])
+        && data.traineeId == traineeId
+        && isValidId(data.traineeId)
+        && data.coachId is string
+        && data.coachId.size() <= 128
+        && (data.coachId == '' || isValidId(data.coachId))
+        && data.displayName is string
+        && data.displayName.size() >= 1
+        && data.displayName.size() <= 80
+        && data.weeklyWorkoutGoal is int
+        && data.weeklyWorkoutGoal >= 1
+        && data.weeklyWorkoutGoal <= 7
+        && data.completedWorkoutsThisWeek is int
+        && data.completedWorkoutsThisWeek >= 0
+        && data.completedWorkoutsThisWeek <= 100
+        && data.totalWorkouts is int
+        && data.totalWorkouts >= 0
+        && data.totalWorkouts <= 100000
+        && data.deloadSuggested is bool
+        && data.lastWorkoutTitle is string
+        && data.lastWorkoutTitle.size() <= 120
+        && data.lastWorkoutVolumeKg is number
+        && data.lastWorkoutVolumeKg >= 0
+        && data.lastWorkoutAt is int
+        && data.lastWorkoutAt >= 0
+        && data.targetKcal is int
+        && data.targetKcal >= 0
+        && data.targetKcal <= 20000
+        && data.todayConsumedKcal is int
+        && data.todayConsumedKcal >= 0
+        && data.todayConsumedKcal <= 50000
+        && data.todayEpochDay is int
+        && data.todayEpochDay >= 0
+        && data.proteinG is int
+        && data.proteinG >= 0
+        && data.proteinG <= 1000
+        && data.carbsG is int
+        && data.carbsG >= 0
+        && data.carbsG <= 2000
+        && data.fatG is int
+        && data.fatG >= 0
+        && data.fatG <= 1000
+        && data.latestWeightKg is number
+        && data.latestWeightKg >= 0
+        && data.latestWeightKg <= 400
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSessionRecord(data, traineeId, sessionId) {
+      return data.keys().hasAll([
+          'sessionId', 'traineeId', 'coachId', 'titleAr', 'titleEn',
+          'startedAt', 'finishedAt', 'totalVolumeKg', 'exerciseCount',
+          'setCount', 'deloadActive', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'sessionId', 'traineeId', 'coachId', 'titleAr', 'titleEn',
+          'startedAt', 'finishedAt', 'totalVolumeKg', 'exerciseCount',
+          'setCount', 'deloadActive', 'createdAt'
+        ])
+        && data.sessionId == sessionId
+        && isValidId(data.sessionId)
+        && data.traineeId == traineeId
+        && isValidId(data.traineeId)
+        && data.coachId is string
+        && data.coachId.size() <= 128
+        && (data.coachId == '' || isValidId(data.coachId))
+        && data.titleAr is string
+        && data.titleAr.size() >= 1
+        && data.titleAr.size() <= 120
+        && data.titleEn is string
+        && data.titleEn.size() >= 1
+        && data.titleEn.size() <= 120
+        && data.startedAt is int
+        && data.startedAt >= 0
+        && data.finishedAt is int
+        && data.finishedAt >= data.startedAt
+        && data.totalVolumeKg is number
+        && data.totalVolumeKg >= 0
+        && data.exerciseCount is int
+        && data.exerciseCount >= 1
+        && data.exerciseCount <= 50
+        && data.setCount is int
+        && data.setCount >= 1
+        && data.setCount <= 300
+        && data.deloadActive is bool
+        && data.createdAt is timestamp;
+    }
+
+    function isValidCoachNote(data, traineeId, noteId) {
+      return data.keys().hasAll(['noteId', 'traineeId', 'coachId', 'coachName', 'message', 'createdAt'])
+        && data.keys().hasOnly(['noteId', 'traineeId', 'coachId', 'coachName', 'message', 'createdAt'])
+        && data.noteId == noteId
+        && isValidId(data.noteId)
+        && data.traineeId == traineeId
+        && isValidId(data.traineeId)
+        && data.coachId is string
+        && isValidId(data.coachId)
+        && data.coachName is string
+        && data.coachName.size() >= 1
+        && data.coachName.size() <= 80
+        && data.message is string
+        && data.message.size() >= 1
+        && data.message.size() <= 500
+        && data.createdAt is timestamp;
+    }
+
+    function isTraineeOrLinkedCoach(traineeId) {
+      let prog = get(/databases/$(database)/documents/trainee_progress/$(traineeId)).data;
+      return request.auth.uid == traineeId || prog.coachId == request.auth.uid;
+    }
+
+    function isValidCoachTarget(coachId) {
+      return coachId == ''
+        || get(/databases/$(database)/documents/users/$(coachId)).data.accountType == 'coach';
+    }
+
+    match /users/{userId} {
+      allow get: if isSignedIn() && isEmailVerified() && isValidId(userId)
+        && (request.auth.uid == userId || existing().coachId == request.auth.uid);
+
+      allow list: if isSignedIn() && isEmailVerified()
+        && (existing().uid == request.auth.uid || existing().coachId == request.auth.uid);
+
+      allow create: if isSignedIn() && isEmailVerified() && isValidId(userId)
+        && request.auth.uid == userId
+        && isValidUserAccount(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isValidCoachTarget(incoming().coachId);
+
+      allow update: if isSignedIn() && isEmailVerified() && isValidId(userId)
+        && request.auth.uid == userId
+        && isValidUserAccount(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().accountType == existing().accountType
+        && incoming().coachCode == existing().coachCode
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'updatedAt'])
+          || (
+            incoming().accountType == 'trainee'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['coachId', 'updatedAt'])
+            && isValidCoachTarget(incoming().coachId)
+          )
+        );
+
+      allow delete: if false;
+
+      match /private/info {
+        allow get: if isSignedIn() && isEmailVerified() && isValidId(userId) && request.auth.uid == userId;
+        allow list, delete: if false;
+        allow create, update: if isSignedIn() && isEmailVerified() && isValidId(userId)
+          && request.auth.uid == userId
+          && isValidPrivateInfo(incoming(), userId)
+          && incoming().updatedAt == request.time;
+      }
+    }
+
+    match /coach_codes/{code} {
+      allow get: if isSignedIn() && isEmailVerified() && code.matches('^[A-Z0-9]{4,12}$');
+      allow list, update, delete: if false;
+      allow create: if isSignedIn() && isEmailVerified()
+        && code.matches('^[A-Z0-9]{4,12}$')
+        && isValidCoachCode(incoming(), code)
+        && incoming().coachId == request.auth.uid
+        && incoming().createdAt == request.time
+        && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.accountType == 'coach'
+        && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.coachCode == code;
+    }
+
+    match /trainee_progress/{traineeId} {
+      allow get: if isSignedIn() && isEmailVerified() && isValidId(traineeId)
+        && (request.auth.uid == traineeId || existing().coachId == request.auth.uid);
+
+      allow list: if isSignedIn() && isEmailVerified()
+        && (existing().traineeId == request.auth.uid || existing().coachId == request.auth.uid);
+
+      allow create: if isSignedIn() && isEmailVerified() && isValidId(traineeId)
+        && request.auth.uid == traineeId
+        && isValidTraineeProgress(incoming(), traineeId)
+        && incoming().updatedAt == request.time
+        && getAfter(/databases/$(database)/documents/users/$(traineeId)).data.accountType == 'trainee'
+        && incoming().coachId == getAfter(/databases/$(database)/documents/users/$(traineeId)).data.coachId;
+
+      allow update: if isSignedIn() && isEmailVerified() && isValidId(traineeId)
+        && isValidTraineeProgress(incoming(), traineeId)
+        && incoming().traineeId == existing().traineeId
+        && incoming().updatedAt == request.time
+        && (
+          (
+            request.auth.uid == traineeId
+            && isValidCoachTarget(incoming().coachId)
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'coachId', 'displayName', 'weeklyWorkoutGoal',
+              'completedWorkoutsThisWeek', 'totalWorkouts', 'deloadSuggested',
+              'lastWorkoutTitle', 'lastWorkoutVolumeKg', 'lastWorkoutAt',
+              'targetKcal', 'todayConsumedKcal', 'todayEpochDay',
+              'proteinG', 'carbsG', 'fatG', 'latestWeightKg', 'updatedAt'
+            ])
+          )
+          || (
+            existing().coachId == request.auth.uid
+            && incoming().coachId == existing().coachId
+            && incoming().diff(existing()).affectedKeys().hasOnly(['weeklyWorkoutGoal', 'updatedAt'])
+          )
+        );
+
+      allow delete: if false;
+
+      match /sessions/{sessionId} {
+        allow get: if isSignedIn() && isEmailVerified() && isValidId(traineeId) && isValidId(sessionId)
+          && isTraineeOrLinkedCoach(traineeId);
+
+        allow list: if isSignedIn() && isEmailVerified()
+          && (existing().traineeId == request.auth.uid || existing().coachId == request.auth.uid);
+
+        allow create: if isSignedIn() && isEmailVerified() && isValidId(traineeId) && isValidId(sessionId)
+          && request.auth.uid == traineeId
+          && isValidSessionRecord(incoming(), traineeId, sessionId)
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/trainee_progress/$(traineeId));
+
+        allow update: if isSignedIn() && isEmailVerified() && isValidId(traineeId) && isValidId(sessionId)
+          && request.auth.uid == traineeId
+          && isValidSessionRecord(incoming(), traineeId, sessionId)
+          && incoming().sessionId == existing().sessionId
+          && incoming().traineeId == existing().traineeId
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly(['coachId'])
+          && isValidCoachTarget(incoming().coachId);
+
+        allow delete: if false;
+      }
+
+      match /coach_notes/{noteId} {
+        allow get: if isSignedIn() && isEmailVerified() && isValidId(traineeId) && isValidId(noteId)
+          && isTraineeOrLinkedCoach(traineeId);
+
+        allow list: if isSignedIn() && isEmailVerified()
+          && (existing().traineeId == request.auth.uid || existing().coachId == request.auth.uid);
+
+        allow create: if isSignedIn() && isEmailVerified() && isValidId(traineeId) && isValidId(noteId)
+          && isValidCoachNote(incoming(), traineeId, noteId)
+          && incoming().coachId == request.auth.uid
+          && incoming().createdAt == request.time
+          && get(/databases/$(database)/documents/trainee_progress/$(traineeId)).data.coachId == request.auth.uid;
+
+        allow update: if false;
+
+        allow delete: if isSignedIn() && isEmailVerified() && isValidId(traineeId) && isValidId(noteId)
+          && existing().coachId == request.auth.uid;
+      }
+    }
+  }
+}

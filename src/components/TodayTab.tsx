@@ -1,0 +1,498 @@
+import { FormEvent, useState } from 'react';
+import { Flame, Plus, Scale, Trash2 } from 'lucide-react';
+import { getStrings } from '../domain/i18n';
+import { formatEpochDay, ProfileValidator } from '../domain/nutrition';
+import {
+  Language,
+  MealEntry,
+  PlanTier,
+  SavedWorkoutSession,
+  UserProfile,
+  WeightEntry,
+  WeightUnit,
+} from '../domain/types';
+import {
+  formatWeightNumber,
+  fromDisplayWeight,
+  getUnitLabel,
+} from '../domain/units';
+import { DailyFitnessTipCard } from './DailyFitnessTipCard';
+import { GoogleAdSenseBanner } from './GoogleAdSenseBanner';
+import { MembershipSummaryCard } from './MembershipSummaryCard';
+import { UnitToggle } from './UnitToggle';
+import { WeeklyFrequencyCard } from './WeeklyFrequencyCard';
+import { WeeklyRpeChart } from './WeeklyRpeChart';
+import { WeeklyVolumeChart } from './WeeklyVolumeChart';
+import { WorkoutCalendarCard } from './WorkoutCalendarCard';
+
+interface TodayTabProps {
+  lang: Language;
+  weightUnit: WeightUnit;
+  planTier: PlanTier;
+  onChangeWeightUnit: (unit: WeightUnit) => void;
+  todayEpochDay: number;
+  profile: UserProfile | null;
+  meals: MealEntry[];
+  weights: WeightEntry[];
+  workoutHistory: SavedWorkoutSession[];
+  weeklyGoal: number;
+  onUpdateWeeklyGoal: (goal: number) => void;
+  onAddMeal: (meal: {
+    name: string;
+    kcal: number;
+    proteinG?: number;
+    carbsG?: number;
+    fatG?: number;
+  }) => void;
+  onDeleteMeal: (id: string) => void;
+  onLogWeight: (weightKg: number) => void;
+  onNavigateToProfile: () => void;
+  onNavigateToWorkout: () => void;
+  onOpenProModal: () => void;
+}
+
+export function TodayTab({
+  lang,
+  weightUnit,
+  planTier,
+  onChangeWeightUnit,
+  todayEpochDay,
+  profile,
+  meals,
+  weights,
+  workoutHistory,
+  weeklyGoal,
+  onUpdateWeeklyGoal,
+  onAddMeal,
+  onDeleteMeal,
+  onLogWeight,
+  onNavigateToProfile,
+  onNavigateToWorkout,
+  onOpenProModal,
+}: TodayTabProps) {
+  const t = getStrings(lang).today;
+  const unitLabel = getUnitLabel(weightUnit, lang);
+
+  const [mealName, setMealName] = useState('');
+  const [mealKcal, setMealKcal] = useState('');
+  const [mealProtein, setMealProtein] = useState('');
+  const [mealCarbs, setMealCarbs] = useState('');
+  const [mealFat, setMealFat] = useState('');
+  const [mealError, setMealError] = useState<string | null>(null);
+
+  const [weightInput, setWeightInput] = useState('');
+  const [weightError, setWeightError] = useState<string | null>(null);
+
+  const todayMeals = meals
+    .filter((m) => m.dateEpochDay === todayEpochDay)
+    .sort((a, b) => b.loggedAt - a.loggedAt);
+
+  const consumedKcal = todayMeals.reduce((sum, m) => sum + m.kcal, 0);
+  const consumedProtein = todayMeals.reduce((sum, m) => sum + (m.proteinG ?? 0), 0);
+  const consumedCarbs = todayMeals.reduce((sum, m) => sum + (m.carbsG ?? 0), 0);
+  const consumedFat = todayMeals.reduce((sum, m) => sum + (m.fatG ?? 0), 0);
+
+  const targetKcal = profile?.targetKcal ?? 0;
+  const progress =
+    targetKcal > 0 ? Math.max(0, Math.min(1, consumedKcal / targetKcal)) : 0;
+  const isOverTarget = targetKcal > 0 && consumedKcal > targetKcal;
+
+  const handleMealSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    const cleanName = mealName.trim();
+    const kcal = parseInt(mealKcal, 10);
+    if (!cleanName || !Number.isFinite(kcal) || kcal <= 0) {
+      setMealError(t.mealErrorEmpty);
+      return;
+    }
+    setMealError(null);
+
+    const p = mealProtein ? parseInt(mealProtein, 10) : undefined;
+    const c = mealCarbs ? parseInt(mealCarbs, 10) : undefined;
+    const f = mealFat ? parseInt(mealFat, 10) : undefined;
+
+    onAddMeal({
+      name: cleanName,
+      kcal,
+      proteinG: p && p > 0 ? p : undefined,
+      carbsG: c && c > 0 ? c : undefined,
+      fatG: f && f > 0 ? f : undefined,
+    });
+    setMealName('');
+    setMealKcal('');
+    setMealProtein('');
+    setMealCarbs('');
+    setMealFat('');
+  };
+
+  const handleWeightSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    const raw = parseFloat(weightInput);
+    const weightKg = fromDisplayWeight(raw, weightUnit);
+    const errs = ProfileValidator.validate(25, weightKg, 175);
+    if (errs.weight) {
+      setWeightError(t.weightError(weightUnit));
+      return;
+    }
+    setWeightError(null);
+    onLogWeight(Number(weightKg.toFixed(2)));
+    setWeightInput('');
+  };
+
+  const recentWeights = [...weights]
+    .sort((a, b) => b.dateEpochDay - a.dateEpochDay)
+    .slice(0, 5);
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-slate-50">
+            {t.title}
+          </h2>
+          <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400">
+            {formatEpochDay(todayEpochDay, lang)}
+          </p>
+        </div>
+        <UnitToggle lang={lang} unit={weightUnit} onChange={onChangeWeightUnit} />
+      </div>
+
+      {/* Daily Fitness Tip */}
+      <DailyFitnessTipCard lang={lang} />
+
+      {/* Weekly Workout Frequency Tracker */}
+      <WeeklyFrequencyCard
+        lang={lang}
+        todayEpochDay={todayEpochDay}
+        workoutHistory={workoutHistory}
+        weeklyGoal={weeklyGoal}
+        onUpdateWeeklyGoal={onUpdateWeeklyGoal}
+        onStartWorkout={onNavigateToWorkout}
+      />
+
+      {/* Monthly Training Consistency Calendar */}
+      <WorkoutCalendarCard
+        lang={lang}
+        weightUnit={weightUnit}
+        todayEpochDay={todayEpochDay}
+        workoutHistory={workoutHistory}
+        onStartWorkout={onNavigateToWorkout}
+      />
+
+      {/* Past Month Volume & Effort (RPE) Trends */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-stretch">
+        <WeeklyVolumeChart
+          lang={lang}
+          weightUnit={weightUnit}
+          todayEpochDay={todayEpochDay}
+          workoutHistory={workoutHistory}
+        />
+        <WeeklyRpeChart
+          lang={lang}
+          todayEpochDay={todayEpochDay}
+          workoutHistory={workoutHistory}
+          onStartWorkout={onNavigateToWorkout}
+        />
+      </div>
+
+      {/* Calorie & Macro Overview */}
+      <section className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 sm:p-6">
+        {profile ? (
+          <>
+            <div className="flex flex-wrap items-start justify-between gap-4">
+              <div>
+                <div className="flex items-center gap-2 text-sm font-medium text-slate-600 dark:text-slate-400">
+                  <Flame className="w-4 h-4 text-teal-600 dark:text-teal-400" />
+                  <span>{t.caloriesTitle}</span>
+                </div>
+                <p className="mt-1.5 text-2xl sm:text-3xl font-bold font-mono tabular-nums text-slate-900 dark:text-slate-50">
+                  {t.calorieProgress(consumedKcal, targetKcal)}
+                </p>
+              </div>
+              <span
+                className={`text-sm font-medium tabular-nums ${
+                  isOverTarget
+                    ? 'text-amber-700 dark:text-amber-400'
+                    : 'text-teal-700 dark:text-teal-400'
+                }`}
+              >
+                {t.remaining(targetKcal - consumedKcal)}
+              </span>
+            </div>
+
+            <div className="mt-4 h-2.5 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+              <div
+                className={`h-full transition-[width] duration-200 ${
+                  isOverTarget
+                    ? 'bg-amber-500 dark:bg-amber-400'
+                    : 'bg-teal-600 dark:bg-teal-400'
+                }`}
+                style={{ width: `${Math.round(progress * 100)}%` }}
+              />
+            </div>
+
+            <div className="mt-6 grid grid-cols-1 sm:grid-cols-3 gap-4 pt-5 border-t border-slate-100 dark:border-slate-800">
+              <MacroItem
+                label={t.macros.protein}
+                consumed={consumedProtein}
+                target={profile.proteinG}
+                unit={t.macros.gramUnit}
+                barColor="bg-teal-600 dark:bg-teal-400"
+              />
+              <MacroItem
+                label={t.macros.carbs}
+                consumed={consumedCarbs}
+                target={profile.carbsG}
+                unit={t.macros.gramUnit}
+                barColor="bg-sky-600 dark:bg-sky-400"
+              />
+              <MacroItem
+                label={t.macros.fat}
+                consumed={consumedFat}
+                target={profile.fatG}
+                unit={t.macros.gramUnit}
+                barColor="bg-amber-500 dark:bg-amber-400"
+              />
+            </div>
+          </>
+        ) : (
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <p className="text-sm text-slate-600 dark:text-slate-300">
+              {t.setupProfilePrompt}
+            </p>
+            <button
+              type="button"
+              onClick={onNavigateToProfile}
+              className="min-h-[44px] px-5 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-sm font-semibold whitespace-nowrap shrink-0 transition-colors"
+            >
+              {t.goToProfile}
+            </button>
+          </div>
+        )}
+      </section>
+
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        {/* Log Meal & Today's Meals */}
+        <section className="lg:col-span-7 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 sm:p-6 space-y-5">
+          <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">
+            {t.addMealTitle}
+          </h3>
+
+          <form onSubmit={handleMealSubmit} className="space-y-3">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <input
+                type="text"
+                value={mealName}
+                onChange={(e) => setMealName(e.target.value)}
+                placeholder={t.mealNamePlaceholder}
+                className="sm:col-span-2 min-h-[44px] px-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500"
+              />
+              <input
+                type="number"
+                min={1}
+                inputMode="numeric"
+                value={mealKcal}
+                onChange={(e) => setMealKcal(e.target.value)}
+                placeholder={t.mealKcalPlaceholder}
+                className="min-h-[44px] px-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 text-sm font-mono tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500"
+              />
+            </div>
+
+            <div className="grid grid-cols-3 gap-3">
+              <input
+                type="number"
+                min={0}
+                inputMode="numeric"
+                value={mealProtein}
+                onChange={(e) => setMealProtein(e.target.value)}
+                placeholder={t.mealProteinPlaceholder}
+                className="min-h-[44px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 text-xs font-mono tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500"
+              />
+              <input
+                type="number"
+                min={0}
+                inputMode="numeric"
+                value={mealCarbs}
+                onChange={(e) => setMealCarbs(e.target.value)}
+                placeholder={t.mealCarbsPlaceholder}
+                className="min-h-[44px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 text-xs font-mono tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500"
+              />
+              <input
+                type="number"
+                min={0}
+                inputMode="numeric"
+                value={mealFat}
+                onChange={(e) => setMealFat(e.target.value)}
+                placeholder={t.mealFatPlaceholder}
+                className="min-h-[44px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 text-xs font-mono tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500"
+              />
+            </div>
+
+            {mealError && (
+              <p className="text-xs font-medium text-rose-600 dark:text-rose-400">
+                {mealError}
+              </p>
+            )}
+
+            <button
+              type="submit"
+              className="min-h-[44px] w-full sm:w-auto px-5 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors"
+            >
+              <Plus className="w-4 h-4" />
+              <span>{t.addMealBtn}</span>
+            </button>
+          </form>
+
+          <div className="pt-4 border-t border-slate-100 dark:border-slate-800">
+            <h4 className="text-sm font-semibold text-slate-800 dark:text-slate-200 mb-3">
+              {t.mealsToday}
+            </h4>
+            {todayMeals.length === 0 ? (
+              <p className="text-sm text-slate-500 dark:text-slate-400 py-4">
+                {t.noMeals}
+              </p>
+            ) : (
+              <ul className="divide-y divide-slate-100 dark:divide-slate-800">
+                {todayMeals.map((meal) => (
+                  <li
+                    key={meal.id}
+                    className="py-3 flex items-center justify-between gap-3"
+                  >
+                    <div className="min-w-0">
+                      <p className="text-sm font-medium text-slate-900 dark:text-slate-100 truncate">
+                        {meal.name}
+                      </p>
+                      <p className="text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums">
+                        {meal.kcal} kcal
+                        {meal.proteinG ? ` · P ${meal.proteinG}${t.macros.gramUnit}` : ''}
+                        {meal.carbsG ? ` · C ${meal.carbsG}${t.macros.gramUnit}` : ''}
+                        {meal.fatG ? ` · F ${meal.fatG}${t.macros.gramUnit}` : ''}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => onDeleteMeal(meal.id)}
+                      aria-label={t.deleteMeal}
+                      className="min-h-[44px] min-w-[44px] rounded-xl text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center justify-center transition-colors shrink-0"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </section>
+
+        {/* Weight Tracker */}
+        <section className="lg:col-span-5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 sm:p-6 space-y-5">
+          <div className="flex items-center gap-2">
+            <Scale className="w-4 h-4 text-teal-600 dark:text-teal-400" />
+            <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">
+              {t.weightTitle}
+            </h3>
+          </div>
+
+          <form onSubmit={handleWeightSubmit} className="space-y-3">
+            <div className="flex gap-2">
+              <input
+                type="number"
+                step="0.1"
+                inputMode="decimal"
+                value={weightInput}
+                onChange={(e) => setWeightInput(e.target.value)}
+                placeholder={t.weightPlaceholder(unitLabel)}
+                className="flex-1 min-h-[44px] px-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 text-sm font-mono tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500"
+              />
+              <button
+                type="submit"
+                className="min-h-[44px] px-4 py-2 rounded-xl bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 text-sm font-semibold whitespace-nowrap shrink-0 transition-colors"
+              >
+                {t.logWeightBtn}
+              </button>
+            </div>
+            {weightError && (
+              <p className="text-xs font-medium text-rose-600 dark:text-rose-400">
+                {weightError}
+              </p>
+            )}
+          </form>
+
+          <div className="pt-4 border-t border-slate-100 dark:border-slate-800">
+            <h4 className="text-sm font-semibold text-slate-800 dark:text-slate-200 mb-3">
+              {t.recentWeights}
+            </h4>
+            {recentWeights.length === 0 ? (
+              <p className="text-sm text-slate-500 dark:text-slate-400 py-2">
+                {t.noWeights}
+              </p>
+            ) : (
+              <ul className="divide-y divide-slate-100 dark:divide-slate-800">
+                {recentWeights.map((w) => (
+                  <li
+                    key={w.dateEpochDay}
+                    className="py-2.5 flex items-center justify-between text-sm"
+                  >
+                    <span className="text-slate-600 dark:text-slate-400">
+                      {formatEpochDay(w.dateEpochDay, lang)}
+                    </span>
+                    <span className="font-mono font-semibold tabular-nums text-slate-900 dark:text-slate-100">
+                      {formatWeightNumber(w.weightKg, weightUnit, 1)} {unitLabel}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </section>
+      </div>
+
+      {/* Membership & Pro CSV Export */}
+      <MembershipSummaryCard
+        lang={lang}
+        planTier={planTier}
+        weightUnit={weightUnit}
+        workoutHistory={workoutHistory}
+        meals={meals}
+        onOpenProModal={onOpenProModal}
+      />
+
+      {/* Responsive Google AdSense Banner (Free Tier Only) */}
+      <GoogleAdSenseBanner
+        lang={lang}
+        planTier={planTier}
+        placementIndex={0}
+        onOpenProModal={onOpenProModal}
+      />
+    </div>
+  );
+}
+
+function MacroItem({
+  label,
+  consumed,
+  target,
+  unit,
+  barColor,
+}: {
+  label: string;
+  consumed: number;
+  target: number;
+  unit: string;
+  barColor: string;
+}) {
+  const pct = target > 0 ? Math.min(100, Math.round((consumed / target) * 100)) : 0;
+  return (
+    <div>
+      <div className="flex items-baseline justify-between text-xs mb-1.5">
+        <span className="font-medium text-slate-700 dark:text-slate-300">{label}</span>
+        <span className="font-mono tabular-nums text-slate-600 dark:text-slate-400">
+          {consumed} / {target} {unit}
+        </span>
+      </div>
+      <div className="h-1.5 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+        <div className={`h-full ${barColor}`} style={{ width: `${pct}%` }} />
+      </div>
+    </div>
+  );
+}

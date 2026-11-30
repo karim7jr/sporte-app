@@ -1,0 +1,497 @@
+# ملف تجميعي لأكواد التمارين والتغذية
+
+هذا الملف يجمع الأكواد والنصوص والاختبارات التي تم إعدادها وتنقيحها موزعة حسب مساراتها في مشروع الأندرويد.
+
+---
+
+## 1. محرك التدرج والتخفيف وجلسة التمرين المباشرة
+
+### `App/src/main/java/com/example/fitness/workout/ui/LiveSessionUiState.kt`
+```kotlin
+package com.example.fitness.workout.ui
+
+data class LiveSessionUiState(
+    val exercises: List<SessionExercise> = emptyList(),
+    val startedAt: Long = System.currentTimeMillis(),
+    val isSaving: Boolean = false,
+    val deloadSuggested: Boolean = false
+) {
+    val totalSets: Int get() = exercises.sumOf { it.sets.size }
+    val doneSets: Int get() = exercises.sumOf { ex -> ex.sets.count { it.done } }
+    val progress: Float get() = if (totalSets == 0) 0f else doneSets.toFloat() / totalSets
+}
+```
+
+### تحديث نهاية `build()` في `LiveSessionViewModel.kt`
+```kotlin
+val deload = exercises.any { ex ->
+    ProgressionEngine.needsDeload(
+        repo.recentSessions(ex.exercise.id, limit = 4)
+    )
+}
+_state.update {
+    it.copy(
+        exercises = exercises,
+        startedAt = startedAt,
+        deloadSuggested = deload
+    )
+}
+```
+
+### استعلام الجلسات الأخيرة في `ExerciseSetDao.kt`
+```kotlin
+@Query(
+    """
+    SELECT es.* FROM exercise_sets es
+    INNER JOIN workout_sessions ws ON es.sessionId = ws.id
+    WHERE es.exerciseId = :exerciseId
+      AND es.sessionId IN (
+          SELECT DISTINCT es2.sessionId
+          FROM exercise_sets es2
+          INNER JOIN workout_sessions ws2 ON es2.sessionId = ws2.id
+          WHERE es2.exerciseId = :exerciseId
+          ORDER BY ws2.startedAt DESC
+          LIMIT :limit
+      )
+    ORDER BY ws.startedAt DESC, es.setIndex ASC
+    """
+)
+suspend fun recentSetsForExercise(exerciseId: String, limit: Int): List<ExerciseSetEntity>
+```
+
+### دالة `recentSessions` في `WorkoutRepository.kt`
+```kotlin
+suspend fun recentSessions(exerciseId: String, limit: Int): List<SessionSummary> {
+    return setDao.recentSetsForExercise(exerciseId, limit)
+        .groupBy { it.sessionId }
+        .values
+        .map { rows ->
+            SessionSummary(
+                sets = rows.map {
+                    SetLog(
+                        index = it.setIndex,
+                        weight = it.weight,
+                        reps = it.reps,
+                        rpe = it.rpe,
+                        done = true
+                    )
+                }
+            )
+        }
+}
+```
+
+### بطاقة تنبيه التخفيف في `LiveSessionScreen.kt`
+```kotlin
+if (state.deloadSuggested) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.tertiaryContainer
+        )
+    ) {
+        Column(Modifier.padding(16.dp)) {
+            Text(
+                text = stringResource(R.string.deload_title),
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onTertiaryContainer
+            )
+            Text(
+                text = stringResource(R.string.deload_body),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onTertiaryContainer
+            )
+        }
+    }
+}
+```
+
+---
+
+## 2. منطق التغذية والتحقق والماكروز
+
+### `App/src/main/java/com/example/fitness/nutrition/domain/NutritionCalculator.kt`
+```kotlin
+package com.example.fitness.nutrition.domain
+
+enum class Gender {
+    MALE,
+    FEMALE
+}
+
+enum class ActivityLevel(val multiplier: Double) {
+    SEDENTARY(1.2),
+    LIGHT(1.375),
+    MODERATE(1.55),
+    HIGH(1.725),
+    VERY_HIGH(1.9)
+}
+
+enum class Goal(val calorieOffset: Double) {
+    WEIGHT_LOSS(-400.0),
+    MAINTAIN(0.0),
+    MUSCLE_GAIN(300.0)
+}
+
+object NutritionCalculator {
+
+    fun bmr(
+        gender: Gender,
+        weightKg: Double,
+        heightCm: Double,
+        age: Int
+    ): Double {
+        val base = (10.0 * weightKg) + (6.25 * heightCm) - (5.0 * age)
+        return when (gender) {
+            Gender.MALE -> base + 5.0
+            Gender.FEMALE -> base - 161.0
+        }
+    }
+
+    fun tdee(bmr: Double, activity: ActivityLevel): Double =
+        bmr * activity.multiplier
+
+    fun dailyTarget(tdee: Double, goal: Goal): Double =
+        (tdee + goal.calorieOffset).coerceAtLeast(1200.0)
+}
+```
+
+### `App/src/main/java/com/example/fitness/nutrition/domain/ProfileValidator.kt`
+```kotlin
+package com.example.fitness.nutrition.domain
+
+object ProfileValidator {
+    fun validate(age: Int, weightKg: Double, heightCm: Double): Map<String, String> {
+        val errors = mutableMapOf<String, String>()
+        if (age !in 14..90) errors["age"] = "age_out_of_range"
+        if (weightKg !in 30.0..300.0) errors["weight"] = "weight_out_of_range"
+        if (heightCm !in 120.0..230.0) errors["height"] = "height_out_of_range"
+        return errors
+    }
+}
+```
+
+### `App/src/main/java/com/example/fitness/nutrition/domain/MacroCalculator.kt`
+```kotlin
+package com.example.fitness.nutrition.domain
+
+import kotlin.math.roundToInt
+
+data class Macros(val proteinG: Int, val fatG: Int, val carbsG: Int)
+
+object MacroCalculator {
+    fun split(targetKcal: Double, weightKg: Double, goal: Goal): Macros {
+        val proteinPerKg = if (goal == Goal.MUSCLE_GAIN) 2.0 else 1.8
+        val protein = proteinPerKg * weightKg
+        val fat = targetKcal * 0.275 / 9.0
+        val carbs = (targetKcal - protein * 4 - fat * 9) / 4.0
+        return Macros(
+            proteinG = protein.roundToInt(),
+            fatG = fat.roundToInt(),
+            carbsG = carbs.coerceAtLeast(0.0).roundToInt()
+        )
+    }
+}
+```
+
+---
+
+## 3. قاعدة البيانات، المستودع/الـ ViewModels، والواجهات
+
+### `App/src/main/java/com/example/fitness/nutrition/data/DailyLogDao.kt`
+```kotlin
+package com.example.fitness.nutrition.data
+
+import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import kotlinx.coroutines.flow.Flow
+
+@Dao
+interface DailyLogDao {
+    @Query("SELECT * FROM meal_entries WHERE dateEpochDay = :day ORDER BY loggedAt")
+    fun mealsFor(day: Long): Flow<List<MealEntry>>
+
+    @Query("SELECT COALESCE(SUM(kcal), 0) FROM meal_entries WHERE dateEpochDay = :day")
+    fun caloriesFor(day: Long): Flow<Int>
+
+    @Query("SELECT * FROM weight_entries ORDER BY dateEpochDay DESC LIMIT :limit")
+    fun recentWeights(limit: Int): Flow<List<WeightEntry>>
+
+    @Query("SELECT COUNT(*) FROM meal_entries")
+    suspend fun countMeals(): Int
+
+    @Insert
+    suspend fun insertMeal(meal: MealEntry)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertWeight(entry: WeightEntry)
+}
+```
+
+### `App/src/main/java/com/example/fitness/nutrition/data/ProfileDao.kt`
+```kotlin
+package com.example.fitness.nutrition.data
+
+import androidx.room.Dao
+import androidx.room.Query
+import androidx.room.Upsert
+import kotlinx.coroutines.flow.Flow
+
+@Dao
+interface ProfileDao {
+    @Query("SELECT * FROM user_profile WHERE id = 1")
+    fun observe(): Flow<ProfileEntity?>
+
+    @Query("SELECT * FROM user_profile WHERE id = 1")
+    suspend fun getOnce(): ProfileEntity?
+
+    @Upsert
+    suspend fun upsert(profile: ProfileEntity)
+}
+```
+
+### `App/src/main/java/com/example/fitness/data/AppDatabase.kt`
+```kotlin
+package com.example.fitness.data
+
+import android.content.Context
+import androidx.room.Database
+import androidx.room.Room
+import androidx.room.RoomDatabase
+import androidx.room.TypeConverter
+import androidx.room.TypeConverters
+import com.example.fitness.nutrition.data.DailyLogDao
+import com.example.fitness.nutrition.data.MealEntry
+import com.example.fitness.nutrition.data.ProfileDao
+import com.example.fitness.nutrition.data.ProfileEntity
+import com.example.fitness.nutrition.data.WeightEntry
+import com.example.fitness.nutrition.domain.ActivityLevel
+import com.example.fitness.nutrition.domain.Gender
+import com.example.fitness.nutrition.domain.Goal
+import dagger.Module
+import dagger.Provides
+import dagger.hilt.InstallIn
+import dagger.hilt.android.qualifiers.ApplicationContext
+import dagger.hilt.components.SingletonComponent
+import javax.inject.Singleton
+
+class NutritionConverters {
+    @TypeConverter
+    fun fromGender(value: Gender): String = value.name
+
+    @TypeConverter
+    fun toGender(value: String): Gender = Gender.valueOf(value)
+
+    @TypeConverter
+    fun fromActivityLevel(value: ActivityLevel): String = value.name
+
+    @TypeConverter
+    fun toActivityLevel(value: String): ActivityLevel = ActivityLevel.valueOf(value)
+
+    @TypeConverter
+    fun fromGoal(value: Goal): String = value.name
+
+    @TypeConverter
+    fun toGoal(value: String): Goal = Goal.valueOf(value)
+}
+
+@Database(
+    entities = [
+        ProfileEntity::class,
+        MealEntry::class,
+        WeightEntry::class
+    ],
+    version = 1,
+    exportSchema = false
+)
+@TypeConverters(NutritionConverters::class)
+abstract class AppDatabase : RoomDatabase() {
+    abstract fun profileDao(): ProfileDao
+    abstract fun dailyLogDao(): DailyLogDao
+}
+
+@Module
+@InstallIn(SingletonComponent::class)
+object DatabaseModule {
+
+    @Provides
+    @Singleton
+    fun provideAppDatabase(@ApplicationContext context: Context): AppDatabase =
+        Room.databaseBuilder(
+            context,
+            AppDatabase::class.java,
+            "fitness_app.db"
+        ).build()
+
+    @Provides
+    fun provideProfileDao(db: AppDatabase): ProfileDao = db.profileDao()
+
+    @Provides
+    fun provideDailyLogDao(db: AppDatabase): DailyLogDao = db.dailyLogDao()
+}
+```
+
+### `ProfileViewModel.kt`
+```kotlin
+@HiltViewModel
+class ProfileViewModel @Inject constructor(
+    private val profileDao: ProfileDao
+) : ViewModel() {
+
+    private val _errors = MutableStateFlow<Map<String, String>>(emptyMap())
+    val errors: StateFlow<Map<String, String>> = _errors
+
+    fun save(
+        gender: Gender, age: Int, weightKg: Double, heightCm: Double,
+        activity: ActivityLevel, goal: Goal
+    ) {
+        val errs = ProfileValidator.validate(age, weightKg, heightCm)
+        _errors.value = errs
+        if (errs.isNotEmpty()) return
+
+        val bmr = NutritionCalculator.bmr(gender, weightKg, heightCm, age)
+        val tdee = NutritionCalculator.tdee(bmr, activity)
+        val target = NutritionCalculator.dailyTarget(tdee, goal)
+        val macros = MacroCalculator.split(target, weightKg, goal)
+
+        viewModelScope.launch {
+            profileDao.upsert(
+                ProfileEntity(
+                    id = 1,
+                    gender = gender, age = age, weightKg = weightKg, heightCm = heightCm,
+                    activity = activity, goal = goal,
+                    bmr = bmr.roundToInt(), tdee = tdee.roundToInt(),
+                    targetKcal = target.roundToInt(),
+                    proteinG = macros.proteinG, fatG = macros.fatG, carbsG = macros.carbsG
+                )
+            )
+        }
+    }
+}
+```
+
+### `TodayViewModel.kt` و `TodayState`
+```kotlin
+@HiltViewModel
+class TodayViewModel @Inject constructor(
+    private val profileDao: ProfileDao,
+    private val logDao: DailyLogDao
+) : ViewModel() {
+
+    private val today = LocalDate.now().toEpochDay()
+
+    val state: StateFlow<TodayState> = combine(
+        profileDao.observe(),
+        logDao.caloriesFor(today),
+        logDao.mealsFor(today)
+    ) { profile, consumed, meals ->
+        TodayState(
+            targetKcal = profile?.targetKcal ?: 0,
+            consumedKcal = consumed,
+            meals = meals
+        )
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TodayState())
+
+    fun addMeal(name: String, kcal: Int) {
+        viewModelScope.launch {
+            logDao.insertMeal(
+                MealEntry(
+                    name = name,
+                    kcal = kcal,
+                    dateEpochDay = today,
+                    loggedAt = System.currentTimeMillis()
+                )
+            )
+        }
+    }
+}
+
+data class TodayState(
+    val targetKcal: Int = 0,
+    val consumedKcal: Int = 0,
+    val meals: List<MealEntry> = emptyList()
+)
+```
+
+### مكون `CalorieProgress`
+```kotlin
+@Composable
+fun CalorieProgress(consumed: Int, target: Int) {
+    val progress = if (target > 0) (consumed.toFloat() / target).coerceIn(0f, 1f) else 0f
+    Column(Modifier.padding(16.dp)) {
+        Text("$consumed / $target kcal", style = MaterialTheme.typography.titleMedium)
+        LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
+    }
+}
+```
+
+---
+
+## 4. الموارد النصية واختبار الاستمرارية
+
+### `App/src/main/res/values/strings.xml`
+```xml
+<resources>
+    <string name="deload_title">Consider a lighter week</string>
+    <string name="deload_body">Your training volume has dropped for three sessions in a row. A deload or extra rest may help recovery.</string>
+    <string name="age_out_of_range">Age must be between 14 and 90</string>
+    <string name="weight_out_of_range">Weight must be between 30 and 300 kg</string>
+    <string name="height_out_of_range">Height must be between 120 and 230 cm</string>
+</resources>
+```
+
+### `App/src/main/res/values-ar/strings.xml`
+```xml
+<resources>
+    <string name="deload_title">فكّر في أسبوع أخف</string>
+    <string name="deload_body">انخفض حجم تدريبك ثلاث جلسات متتالية. قد يساعد التخفيف أو الراحة الإضافية على التعافي.</string>
+    <string name="age_out_of_range">يجب أن يكون العمر بين 14 و 90 سنة</string>
+    <string name="weight_out_of_range">يجب أن يكون الوزن بين 30 و 300 كغ</string>
+    <string name="height_out_of_range">يجب أن يكون الطول بين 120 و 230 سم</string>
+</resources>
+```
+
+### `App/src/androidTest/java/com/example/fitness/nutrition/data/PersistenceTest.kt`
+```kotlin
+package com.example.fitness.nutrition.data
+
+import android.content.Context
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class PersistenceTest {
+
+    @Test
+    fun profileAndMealsSurviveReopen() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val dbName = "test_persistence.db"
+        val db = Room.databaseBuilder(context, AppDatabase::class.java, dbName).build()
+        try {
+            db.profileDao().upsert(sampleProfile())
+            db.dailyLogDao().insertMeal(sampleMeal())
+            db.close()
+
+            val reopened = Room.databaseBuilder(context, AppDatabase::class.java, dbName).build()
+            try {
+                assertNotNull(reopened.profileDao().getOnce())
+                assertEquals(1, reopened.dailyLogDao().countMeals())
+            } finally {
+                reopened.close()
+            }
+        } finally {
+            context.deleteDatabase(dbName)
+        }
+    }
+}
+```

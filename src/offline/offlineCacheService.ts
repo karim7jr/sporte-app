@@ -1,0 +1,275 @@
+import { EXERCISE_CATALOG, WORKOUT_TEMPLATES, WorkoutTemplate } from '../domain/exerciseCatalog';
+import { Exercise, SavedWorkoutSession } from '../domain/types';
+import {
+  syncCompletedSession,
+  syncTraineeProgress,
+  TraineeProgressDoc,
+} from '../firebase/coachService';
+import { isOfflineOrNetworkError } from '../firebase/firebase';
+
+export const CATALOG_CACHE_NAME = 'qowafit-catalog-cache';
+export const HISTORY_CACHE_NAME = 'qowafit-history-cache';
+export const CATALOG_CACHE_URL = '/offline-api/catalog.json';
+export const HISTORY_CACHE_URL = '/offline-api/history.json';
+const PENDING_QUEUE_STORAGE_KEY = 'qowafit_pending_sync_v1';
+
+export interface CachedCatalogPayload {
+  exercises: Exercise[];
+  templates: WorkoutTemplate[];
+  cachedAt: number;
+}
+
+export interface CachedHistoryPayload {
+  sessions: SavedWorkoutSession[];
+  cachedAt: number;
+}
+
+export type PendingSyncMutation =
+  | {
+      kind: 'completed_session';
+      id: string;
+      traineeUid: string;
+      coachId: string;
+      session: SavedWorkoutSession;
+      queuedAt: number;
+    }
+  | {
+      kind: 'progress_snapshot';
+      id: string;
+      traineeUid: string;
+      coachId: string;
+      displayName: string;
+      payload: Omit<TraineeProgressDoc, 'traineeId' | 'coachId' | 'displayName'>;
+      queuedAt: number;
+    };
+
+function hasCacheStorage(): boolean {
+  return typeof window !== 'undefined' && 'caches' in window;
+}
+
+export async function syncCatalogToServiceWorkerCache(): Promise<boolean> {
+  if (!hasCacheStorage()) return false;
+  try {
+    const cache = await caches.open(CATALOG_CACHE_NAME);
+    const body: CachedCatalogPayload = {
+      exercises: EXERCISE_CATALOG,
+      templates: WORKOUT_TEMPLATES,
+      cachedAt: Date.now(),
+    };
+    const response = new Response(JSON.stringify(body), {
+      status: 200,
+      headers: {
+        'Content-Type': 'application/json; charset=utf-8',
+        'Cache-Control': 'max-age=2592000',
+      },
+    });
+    await cache.put(CATALOG_CACHE_URL, response);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function readCachedCatalog(): Promise<CachedCatalogPayload | null> {
+  if (!hasCacheStorage()) return null;
+  try {
+    const cache = await caches.open(CATALOG_CACHE_NAME);
+    const match = await cache.match(CATALOG_CACHE_URL);
+    if (!match) return null;
+    const data = (await match.json()) as Partial<CachedCatalogPayload>;
+    if (!Array.isArray(data.exercises) || !Array.isArray(data.templates)) {
+      return null;
+    }
+    return {
+      exercises: data.exercises,
+      templates: data.templates,
+      cachedAt: typeof data.cachedAt === 'number' ? data.cachedAt : Date.now(),
+    };
+  } catch {
+    return null;
+  }
+}
+
+export async function syncHistoryToServiceWorkerCache(
+  sessions: SavedWorkoutSession[]
+): Promise<boolean> {
+  if (!hasCacheStorage()) return false;
+  try {
+    const cache = await caches.open(HISTORY_CACHE_NAME);
+    const body: CachedHistoryPayload = {
+      sessions,
+      cachedAt: Date.now(),
+    };
+    const response = new Response(JSON.stringify(body), {
+      status: 200,
+      headers: {
+        'Content-Type': 'application/json; charset=utf-8',
+        'Cache-Control': 'no-cache',
+      },
+    });
+    await cache.put(HISTORY_CACHE_URL, response);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function readCachedHistory(): Promise<SavedWorkoutSession[]> {
+  if (!hasCacheStorage()) return [];
+  try {
+    const cache = await caches.open(HISTORY_CACHE_NAME);
+    const match = await cache.match(HISTORY_CACHE_URL);
+    if (!match) return [];
+    const data = (await match.json()) as Partial<CachedHistoryPayload>;
+    return Array.isArray(data.sessions) ? data.sessions : [];
+  } catch {
+    return [];
+  }
+}
+
+export function loadPendingSyncQueue(): PendingSyncMutation[] {
+  try {
+    const raw = localStorage.getItem(PENDING_QUEUE_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as PendingSyncMutation[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function savePendingSyncQueue(queue: PendingSyncMutation[]): void {
+  try {
+    localStorage.setItem(PENDING_QUEUE_STORAGE_KEY, JSON.stringify(queue));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+async function registerBackgroundSyncTag(): Promise<void> {
+  if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
+  try {
+    const reg = await navigator.serviceWorker.ready;
+    const syncMgr = (reg as ServiceWorkerRegistration & {
+      sync?: { register: (tag: string) => Promise<void> };
+    }).sync;
+    if (syncMgr) {
+      await syncMgr.register('qowafit-sync-pending');
+    }
+  } catch {
+    // Background Sync API optional across browsers
+  }
+}
+
+export function enqueueCompletedSessionSync(
+  traineeUid: string,
+  coachId: string,
+  session: SavedWorkoutSession
+): PendingSyncMutation[] {
+  const current = loadPendingSyncQueue();
+  const deduped = current.filter(
+    (item) => !(item.kind === 'completed_session' && item.id === session.id)
+  );
+  const next: PendingSyncMutation[] = [
+    ...deduped,
+    {
+      kind: 'completed_session',
+      id: session.id,
+      traineeUid,
+      coachId,
+      session,
+      queuedAt: Date.now(),
+    },
+  ];
+  savePendingSyncQueue(next);
+  void registerBackgroundSyncTag();
+  return next;
+}
+
+export function enqueueProgressSnapshotSync(
+  traineeUid: string,
+  coachId: string,
+  displayName: string,
+  payload: Omit<TraineeProgressDoc, 'traineeId' | 'coachId' | 'displayName'>
+): PendingSyncMutation[] {
+  const current = loadPendingSyncQueue();
+  const deduped = current.filter(
+    (item) => !(item.kind === 'progress_snapshot' && item.traineeUid === traineeUid)
+  );
+  const next: PendingSyncMutation[] = [
+    ...deduped,
+    {
+      kind: 'progress_snapshot',
+      id: `progress_${traineeUid}`,
+      traineeUid,
+      coachId,
+      displayName,
+      payload,
+      queuedAt: Date.now(),
+    },
+  ];
+  savePendingSyncQueue(next);
+  void registerBackgroundSyncTag();
+  return next;
+}
+
+export interface FlushResult {
+  syncedCount: number;
+  remainingCount: number;
+  fatalError?: unknown;
+}
+
+export async function flushPendingSyncQueue(
+  activeTraineeUid?: string
+): Promise<FlushResult> {
+  if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    const q = loadPendingSyncQueue();
+    return { syncedCount: 0, remainingCount: q.length };
+  }
+
+  const queue = loadPendingSyncQueue();
+  if (queue.length === 0) {
+    return { syncedCount: 0, remainingCount: 0 };
+  }
+
+  const remaining: PendingSyncMutation[] = [];
+  let syncedCount = 0;
+
+  for (let i = 0; i < queue.length; i++) {
+    const item = queue[i];
+    if (activeTraineeUid && item.traineeUid !== activeTraineeUid) {
+      remaining.push(item);
+      continue;
+    }
+
+    try {
+      if (item.kind === 'completed_session') {
+        await syncCompletedSession(item.traineeUid, item.coachId, item.session);
+      } else {
+        await syncTraineeProgress(
+          item.traineeUid,
+          item.coachId,
+          item.displayName,
+          item.payload
+        );
+      }
+      syncedCount += 1;
+    } catch (err) {
+      if (isOfflineOrNetworkError(err)) {
+        // Keep this and all remaining items queued until connectivity stabilizes
+        remaining.push(...queue.slice(i));
+        savePendingSyncQueue(remaining);
+        return { syncedCount, remainingCount: remaining.length };
+      }
+      savePendingSyncQueue(queue.slice(i));
+      return {
+        syncedCount,
+        remainingCount: queue.length - i,
+        fatalError: err,
+      };
+    }
+  }
+
+  savePendingSyncQueue(remaining);
+  return { syncedCount, remainingCount: remaining.length };
+}

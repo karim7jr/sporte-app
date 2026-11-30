@@ -1,0 +1,819 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { onAuthStateChanged, signInWithPopup, signOut, User } from 'firebase/auth';
+import {
+  BookOpen,
+  CalendarDays,
+  Dumbbell,
+  Globe,
+  Moon,
+  Sun,
+  User as UserIcon,
+  Users,
+} from 'lucide-react';
+import { CatalogTab } from './components/CatalogTab';
+import { CoachTab } from './components/CoachTab';
+import { ExerciseVideoModal } from './components/ExerciseVideoModal';
+import { OfflineSyncBanner } from './components/OfflineSyncBanner';
+import { ProfileTab } from './components/ProfileTab';
+import { ProMembershipModal } from './components/ProMembershipModal';
+import { PWAInstallButton } from './components/PWAInstallButton';
+import { RestTimerBar } from './components/RestTimerBar';
+import { TodayTab } from './components/TodayTab';
+import { WorkoutTab } from './components/WorkoutTab';
+import { EXERCISE_CATALOG, WorkoutTemplate } from './domain/exerciseCatalog';
+import { getStrings } from './domain/i18n';
+import { getLocalEpochDay } from './domain/nutrition';
+import { ProgressionEngine } from './domain/progressionEngine';
+import {
+  Exercise,
+  MealEntry,
+  PlanTier,
+  SavedWorkoutSession,
+  SessionExercise,
+  SetLog,
+  ThemeMode,
+  UserProfile,
+  WeightUnit,
+} from './domain/types';
+import {
+  subscribeTraineeSelfProgress,
+  subscribeUserAccount,
+  syncCompletedSession,
+  syncTraineeProgress,
+  TraineeProgressDoc,
+  UserAccount,
+} from './firebase/coachService';
+import { auth, googleProvider, isOfflineOrNetworkError } from './firebase/firebase';
+import { useOfflineSync } from './hooks/useOfflineSync';
+import { useRestTimer } from './hooks/useRestTimer';
+import {
+  AppPersistedData,
+  getRecentSessionsForExercise,
+  loadAppData,
+  saveAppData,
+} from './storage/fitnessStore';
+
+type TabKey = 'today' | 'workout' | 'catalog' | 'profile' | 'coach';
+
+function buildDefaultSets(
+  exercise: Exercise,
+  history: SavedWorkoutSession[],
+  unit: WeightUnit
+): SetLog[] {
+  const recent = getRecentSessionsForExercise(history, exercise.id, 4);
+  const deload = ProgressionEngine.needsDeload(recent);
+  const suggestion = ProgressionEngine.suggestNextTarget(
+    exercise,
+    recent,
+    deload,
+    unit
+  );
+  const weight = suggestion?.recommendedWeightKg ?? (exercise.isCompound ? 40 : 12);
+  const reps = suggestion?.recommendedReps ?? exercise.repRangeMin;
+
+  return Array.from({ length: exercise.defaultSets }, (_, i) => ({
+    index: i + 1,
+    weight,
+    reps,
+    rpe: 8,
+    done: false,
+  }));
+}
+
+export default function App() {
+  const [data, setData] = useState<AppPersistedData>(() => loadAppData());
+  const [activeTab, setActiveTab] = useState<TabKey>('today');
+  const [todayEpochDay, setTodayEpochDay] = useState<number>(() =>
+    getLocalEpochDay()
+  );
+
+  const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
+  const [authLoading, setAuthLoading] = useState(true);
+  const [account, setAccount] = useState<UserAccount | null>(null);
+  const [firestoreError, setFirestoreError] = useState<Error | null>(null);
+  const [videoExercise, setVideoExercise] = useState<Exercise | null>(null);
+  const [showProModal, setShowProModal] = useState(false);
+  const lastSyncedSnapshotRef = useRef<string>('');
+
+  const lang = data.language;
+  const theme = data.theme;
+  const weightUnit = data.weightUnit;
+  const planTier = data.planTier;
+  const t = getStrings(lang);
+
+  const restTimer = useRestTimer(lang);
+
+  if (firestoreError) {
+    throw firestoreError;
+  }
+
+  const handleAsyncError = useCallback((err: unknown) => {
+    if (isOfflineOrNetworkError(err)) {
+      return;
+    }
+    setFirestoreError(err instanceof Error ? err : new Error(String(err)));
+  }, []);
+
+  const handleHydrateCachedHistory = useCallback(
+    (cachedSessions: SavedWorkoutSession[]) => {
+      setData((prev) => {
+        if (prev.workoutHistory.length === 0) {
+          return { ...prev, workoutHistory: cachedSessions };
+        }
+        const existingIds = new Set(prev.workoutHistory.map((s) => s.id));
+        const missing = cachedSessions.filter((s) => !existingIds.has(s.id));
+        if (missing.length === 0) return prev;
+        return {
+          ...prev,
+          workoutHistory: [...prev.workoutHistory, ...missing].sort(
+            (a, b) => b.startedAt - a.startedAt
+          ),
+        };
+      });
+    },
+    []
+  );
+
+  const offlineSync = useOfflineSync({
+    workoutHistory: data.workoutHistory,
+    activeTraineeUid:
+      account?.accountType === 'trainee' ? account.uid : undefined,
+    onHydrateCachedHistory: handleHydrateCachedHistory,
+    onSyncFatalError: handleAsyncError,
+  });
+
+  useEffect(() => {
+    saveAppData(data);
+  }, [data]);
+
+  useEffect(() => {
+    document.documentElement.lang = lang;
+    document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
+  }, [lang]);
+
+  useEffect(() => {
+    document.documentElement.classList.toggle('dark', theme === 'dark');
+  }, [theme]);
+
+  useEffect(() => {
+    const syncDay = () => {
+      const current = getLocalEpochDay();
+      setTodayEpochDay((prev) => (prev === current ? prev : current));
+    };
+    const id = window.setInterval(syncDay, 60_000);
+    window.addEventListener('focus', syncDay);
+    return () => {
+      window.clearInterval(id);
+      window.removeEventListener('focus', syncDay);
+    };
+  }, []);
+
+  useEffect(() => {
+    const unsubAuth = onAuthStateChanged(auth, (user) => {
+      setFirebaseUser(user);
+      setAuthLoading(false);
+      if (!user) {
+        setAccount(null);
+      }
+    });
+    return () => unsubAuth();
+  }, []);
+
+  useEffect(() => {
+    if (!firebaseUser) return;
+    const unsubAcc = subscribeUserAccount(
+      firebaseUser.uid,
+      (acc) => {
+        setAccount(acc);
+      },
+      handleAsyncError
+    );
+    return () => unsubAcc();
+  }, [firebaseUser, handleAsyncError]);
+
+  const progressPayload: Omit<
+    TraineeProgressDoc,
+    'traineeId' | 'coachId' | 'displayName'
+  > = useMemo(() => {
+    const jsDay = new Date(todayEpochDay * 86_400_000).getUTCDay();
+    const offset = lang === 'ar' ? (jsDay + 1) % 7 : (jsDay + 6) % 7;
+    const weekStart = todayEpochDay - offset;
+    const weekEnd = weekStart + 6;
+
+    const completedWorkoutsThisWeek = data.workoutHistory.filter((s) => {
+      const d = getLocalEpochDay(new Date(s.startedAt));
+      return d >= weekStart && d <= weekEnd;
+    }).length;
+
+    const sortedHistory = [...data.workoutHistory].sort(
+      (a, b) => b.startedAt - a.startedAt
+    );
+    const latestSession = sortedHistory[0];
+
+    const deloadSuggested = EXERCISE_CATALOG.some((ex) => {
+      const recent = getRecentSessionsForExercise(data.workoutHistory, ex.id, 4);
+      return ProgressionEngine.needsDeload(recent);
+    });
+
+    const todayMeals = data.meals.filter(
+      (m) => m.dateEpochDay === todayEpochDay
+    );
+    const todayConsumedKcal = todayMeals.reduce((sum, m) => sum + m.kcal, 0);
+    const latestWeight = [...data.weights].sort(
+      (a, b) => b.dateEpochDay - a.dateEpochDay
+    )[0];
+
+    return {
+      weeklyWorkoutGoal: data.weeklyWorkoutGoal,
+      completedWorkoutsThisWeek,
+      totalWorkouts: data.workoutHistory.length,
+      deloadSuggested,
+      lastWorkoutTitle: latestSession ? latestSession.title[lang] : '',
+      lastWorkoutVolumeKg: latestSession ? latestSession.totalVolumeKg : 0,
+      lastWorkoutAt: latestSession ? latestSession.startedAt : 0,
+      targetKcal: data.profile?.targetKcal ?? 0,
+      todayConsumedKcal,
+      todayEpochDay,
+      proteinG: data.profile?.proteinG ?? 0,
+      carbsG: data.profile?.carbsG ?? 0,
+      fatG: data.profile?.fatG ?? 0,
+      latestWeightKg: latestWeight?.weightKg ?? 0,
+    };
+  }, [
+    data.meals,
+    data.profile,
+    data.weeklyWorkoutGoal,
+    data.weights,
+    data.workoutHistory,
+    lang,
+    todayEpochDay,
+  ]);
+
+  useEffect(() => {
+    if (!account || account.accountType !== 'trainee') return;
+    const unsubSelf = subscribeTraineeSelfProgress(
+      account.uid,
+      (remote) => {
+        if (!remote) return;
+        setData((prev) => {
+          if (prev.weeklyWorkoutGoal === remote.weeklyWorkoutGoal) return prev;
+          const nextPayload = {
+            ...progressPayload,
+            weeklyWorkoutGoal: remote.weeklyWorkoutGoal,
+          };
+          lastSyncedSnapshotRef.current = JSON.stringify({
+            coachId: account.coachId,
+            displayName: account.displayName,
+            payload: nextPayload,
+          });
+          return { ...prev, weeklyWorkoutGoal: remote.weeklyWorkoutGoal };
+        });
+      },
+      handleAsyncError
+    );
+    return () => unsubSelf();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [account?.uid, account?.accountType]);
+
+  useEffect(() => {
+    if (!account || account.accountType !== 'trainee') return;
+    const serialized = JSON.stringify({
+      coachId: account.coachId,
+      displayName: account.displayName,
+      payload: progressPayload,
+    });
+    if (serialized === lastSyncedSnapshotRef.current) return;
+    lastSyncedSnapshotRef.current = serialized;
+
+    if (!offlineSync.isOnline) {
+      offlineSync.queueProgressSync(
+        account.uid,
+        account.coachId,
+        account.displayName,
+        progressPayload
+      );
+      return;
+    }
+
+    void syncTraineeProgress(
+      account.uid,
+      account.coachId,
+      account.displayName,
+      progressPayload
+    ).catch((err) => {
+      if (isOfflineOrNetworkError(err)) {
+        offlineSync.queueProgressSync(
+          account.uid,
+          account.coachId,
+          account.displayName,
+          progressPayload
+        );
+      } else {
+        handleAsyncError(err);
+      }
+    });
+  }, [
+    account,
+    progressPayload,
+    handleAsyncError,
+    offlineSync.isOnline,
+    offlineSync.queueProgressSync,
+  ]);
+
+  const handleSignIn = async () => {
+    await signInWithPopup(auth, googleProvider);
+  };
+
+  const handleSignOut = async () => {
+    lastSyncedSnapshotRef.current = '';
+    await signOut(auth);
+  };
+
+  const toggleLanguage = () => {
+    setData((prev) => ({
+      ...prev,
+      language: prev.language === 'ar' ? 'en' : 'ar',
+    }));
+  };
+
+  const toggleTheme = () => {
+    setData((prev) => ({
+      ...prev,
+      theme: prev.theme === 'light' ? 'dark' : ('light' as ThemeMode),
+    }));
+  };
+
+  const handleChangeWeightUnit = (unit: WeightUnit) => {
+    setData((prev) => ({ ...prev, weightUnit: unit }));
+  };
+
+  const handleChangePlanTier = (tier: PlanTier) => {
+    setData((prev) => ({ ...prev, planTier: tier }));
+  };
+
+  const handleSaveProfile = (profile: UserProfile) => {
+    setData((prev) => ({ ...prev, profile }));
+  };
+
+  const handleAddMeal = (meal: {
+    name: string;
+    kcal: number;
+    proteinG?: number;
+    carbsG?: number;
+    fatG?: number;
+  }) => {
+    const day = getLocalEpochDay();
+    setTodayEpochDay(day);
+    const entry: MealEntry = {
+      id: `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+      name: meal.name,
+      kcal: meal.kcal,
+      proteinG: meal.proteinG,
+      carbsG: meal.carbsG,
+      fatG: meal.fatG,
+      dateEpochDay: day,
+      loggedAt: Date.now(),
+    };
+    setData((prev) => ({ ...prev, meals: [entry, ...prev.meals] }));
+  };
+
+  const handleDeleteMeal = (id: string) => {
+    setData((prev) => ({
+      ...prev,
+      meals: prev.meals.filter((m) => m.id !== id),
+    }));
+  };
+
+  const handleLogWeight = (weightKg: number) => {
+    const day = getLocalEpochDay();
+    setTodayEpochDay(day);
+    setData((prev) => {
+      const filtered = prev.weights.filter((w) => w.dateEpochDay !== day);
+      return {
+        ...prev,
+        weights: [
+          ...filtered,
+          { dateEpochDay: day, weightKg, loggedAt: Date.now() },
+        ],
+      };
+    });
+  };
+
+  const handleStartTemplate = (template: WorkoutTemplate) => {
+    const exercises: SessionExercise[] = template.exerciseIds
+      .map((id) => EXERCISE_CATALOG.find((e) => e.id === id))
+      .filter((e): e is Exercise => Boolean(e))
+      .map((exercise) => ({
+        exercise,
+        sets: buildDefaultSets(exercise, data.workoutHistory, weightUnit),
+      }));
+
+    setData((prev) => ({
+      ...prev,
+      activeSession: {
+        startedAt: Date.now(),
+        exercises,
+      },
+    }));
+  };
+
+  const handleAddExerciseToSession = (exercise: Exercise) => {
+    setData((prev) => {
+      const current = prev.activeSession;
+      if (current && current.exercises.some((e) => e.exercise.id === exercise.id)) {
+        return prev;
+      }
+      const newEx: SessionExercise = {
+        exercise,
+        sets: buildDefaultSets(exercise, prev.workoutHistory, prev.weightUnit),
+      };
+      return {
+        ...prev,
+        activeSession: current
+          ? { ...current, exercises: [...current.exercises, newEx] }
+          : { startedAt: Date.now(), exercises: [newEx] },
+      };
+    });
+    setActiveTab('workout');
+  };
+
+  const handleUpdateSet = (
+    exerciseId: string,
+    setIndex: number,
+    patch: Partial<{ weight: number; reps: number; rpe: number; done: boolean }>
+  ) => {
+    setData((prev) => {
+      if (!prev.activeSession) return prev;
+      return {
+        ...prev,
+        activeSession: {
+          ...prev.activeSession,
+          exercises: prev.activeSession.exercises.map((ex) => {
+            if (ex.exercise.id !== exerciseId) return ex;
+            return {
+              ...ex,
+              sets: ex.sets.map((s) =>
+                s.index === setIndex ? { ...s, ...patch } : s
+              ),
+            };
+          }),
+        },
+      };
+    });
+
+    if (patch.done === true) {
+      restTimer.start();
+    }
+  };
+
+  const handleAddSet = (exerciseId: string) => {
+    setData((prev) => {
+      if (!prev.activeSession) return prev;
+      return {
+        ...prev,
+        activeSession: {
+          ...prev.activeSession,
+          exercises: prev.activeSession.exercises.map((ex) => {
+            if (ex.exercise.id !== exerciseId) return ex;
+            const last = ex.sets[ex.sets.length - 1];
+            const nextSet: SetLog = {
+              index: ex.sets.length + 1,
+              weight: last?.weight ?? 20,
+              reps: last?.reps ?? ex.exercise.repRangeMin,
+              rpe: last?.rpe ?? 8,
+              done: false,
+            };
+            return { ...ex, sets: [...ex.sets, nextSet] };
+          }),
+        },
+      };
+    });
+  };
+
+  const handleUpdateExerciseNotes = (exerciseId: string, notes: string) => {
+    setData((prev) => {
+      if (!prev.activeSession) return prev;
+      return {
+        ...prev,
+        activeSession: {
+          ...prev.activeSession,
+          exercises: prev.activeSession.exercises.map((ex) =>
+            ex.exercise.id === exerciseId ? { ...ex, notes } : ex
+          ),
+        },
+      };
+    });
+  };
+
+  const handleRemoveExercise = (exerciseId: string) => {
+    setData((prev) => {
+      if (!prev.activeSession) return prev;
+      const remaining = prev.activeSession.exercises.filter(
+        (ex) => ex.exercise.id !== exerciseId
+      );
+      return {
+        ...prev,
+        activeSession:
+          remaining.length > 0
+            ? { ...prev.activeSession, exercises: remaining }
+            : null,
+      };
+    });
+  };
+
+  const handleFinishSession = (deloadActive: boolean): boolean => {
+    const current = data.activeSession;
+    if (!current) return false;
+
+    const exercisesWithDone = current.exercises
+      .map((ex) => {
+        const trimmedNotes = ex.notes?.trim().slice(0, 300);
+        return {
+          exerciseId: ex.exercise.id,
+          exerciseName: ex.exercise.name,
+          muscle: ex.exercise.muscle,
+          sets: ex.sets.filter((s) => s.done),
+          ...(trimmedNotes ? { notes: trimmedNotes } : {}),
+        };
+      })
+      .filter((ex) => ex.sets.length > 0);
+
+    if (exercisesWithDone.length === 0) return false;
+
+    const totalVolumeKg = exercisesWithDone.reduce(
+      (sum, ex) =>
+        sum + ex.sets.reduce((sSum, s) => sSum + s.weight * s.reps, 0),
+      0
+    );
+
+    const saved: SavedWorkoutSession = {
+      id: `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+      title: {
+        ar:
+          exercisesWithDone.length === 1
+            ? exercisesWithDone[0].exerciseName.ar
+            : `جلسة تمرين (${exercisesWithDone.length} تمارين)`,
+        en:
+          exercisesWithDone.length === 1
+            ? exercisesWithDone[0].exerciseName.en
+            : `Workout Session (${exercisesWithDone.length} exercises)`,
+      },
+      startedAt: current.startedAt,
+      finishedAt: Date.now(),
+      exercises: exercisesWithDone,
+      totalVolumeKg,
+      deloadActive,
+    };
+
+    setData((prev) => ({
+      ...prev,
+      workoutHistory: [saved, ...prev.workoutHistory],
+      activeSession: null,
+    }));
+    if (account?.accountType === 'trainee') {
+      if (!offlineSync.isOnline) {
+        offlineSync.queueSessionSync(account.uid, account.coachId, saved);
+      } else {
+        void syncCompletedSession(account.uid, account.coachId, saved).catch(
+          (err) => {
+            if (isOfflineOrNetworkError(err)) {
+              offlineSync.queueSessionSync(account.uid, account.coachId, saved);
+            } else {
+              handleAsyncError(err);
+            }
+          }
+        );
+      }
+    }
+    restTimer.reset();
+    return true;
+  };
+
+  const handleDiscardSession = () => {
+    setData((prev) => ({ ...prev, activeSession: null }));
+  };
+
+  const navItems: { key: TabKey; label: string; icon: typeof CalendarDays }[] = [
+    { key: 'today', label: t.tabs.today, icon: CalendarDays },
+    { key: 'workout', label: t.tabs.workout, icon: Dumbbell },
+    { key: 'catalog', label: t.tabs.catalog, icon: BookOpen },
+    { key: 'profile', label: t.tabs.profile, icon: UserIcon },
+    { key: 'coach', label: t.tabs.coach, icon: Users },
+  ];
+
+  return (
+    <div className="min-h-screen flex flex-col bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100">
+      {/* Top Bar: 3-zone contract on desktop, compact 52px bar on mobile */}
+      <header className="sticky top-0 z-30 h-14 border-b border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-slate-900/90 backdrop-blur-md">
+        <div className="max-w-6xl mx-auto h-full px-4 sm:px-6 flex items-center justify-between gap-8">
+          <button
+            type="button"
+            onClick={() => setActiveTab('today')}
+            className="text-lg font-bold tracking-tight text-slate-900 dark:text-slate-50 whitespace-nowrap shrink-0"
+          >
+            {t.appName}
+          </button>
+
+          <nav className="hidden md:flex items-center gap-6">
+            {navItems.map((item) => {
+              const active = activeTab === item.key;
+              return (
+                <button
+                  key={item.key}
+                  type="button"
+                  onClick={() => setActiveTab(item.key)}
+                  className={`py-1.5 text-sm font-medium whitespace-nowrap shrink-0 border-b-2 transition-colors ${
+                    active
+                      ? 'border-teal-600 dark:border-teal-400 text-teal-700 dark:text-teal-300'
+                      : 'border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+                  }`}
+                >
+                  {item.label}
+                </button>
+              );
+            })}
+          </nav>
+
+          <div className="flex items-center gap-2 shrink-0">
+            <PWAInstallButton lang={lang} />
+            <button
+              type="button"
+              onClick={toggleTheme}
+              aria-label={theme === 'dark' ? t.nav.lightMode : t.nav.darkMode}
+              className="min-h-[40px] min-w-[40px] rounded-xl text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center transition-colors"
+            >
+              {theme === 'dark' ? (
+                <Sun className="w-4 h-4" />
+              ) : (
+                <Moon className="w-4 h-4" />
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={toggleLanguage}
+              className="min-h-[40px] px-3.5 py-1.5 rounded-xl bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
+            >
+              <Globe className="w-3.5 h-3.5" />
+              <span>{t.nav.switchLang}</span>
+            </button>
+          </div>
+        </div>
+      </header>
+
+      {/* Main Content */}
+      <main className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 pt-6 pb-24 md:pb-12">
+        <OfflineSyncBanner
+          lang={lang}
+          isOnline={offlineSync.isOnline}
+          pendingCount={offlineSync.pendingCount}
+          isSyncing={offlineSync.isSyncing}
+          justSyncedCount={offlineSync.justSyncedCount}
+          catalogCached={offlineSync.catalogCached}
+          historyCachedCount={offlineSync.historyCachedCount}
+          onSyncNow={() => void offlineSync.triggerSync()}
+        />
+        {activeTab === 'today' && (
+          <TodayTab
+            lang={lang}
+            weightUnit={weightUnit}
+            planTier={planTier}
+            onChangeWeightUnit={handleChangeWeightUnit}
+            todayEpochDay={todayEpochDay}
+            profile={data.profile}
+            meals={data.meals}
+            weights={data.weights}
+            workoutHistory={data.workoutHistory}
+            weeklyGoal={data.weeklyWorkoutGoal}
+            onUpdateWeeklyGoal={(goal) =>
+              setData((prev) => ({
+                ...prev,
+                weeklyWorkoutGoal: Math.min(7, Math.max(1, goal)),
+              }))
+            }
+            onAddMeal={handleAddMeal}
+            onDeleteMeal={handleDeleteMeal}
+            onLogWeight={handleLogWeight}
+            onNavigateToProfile={() => setActiveTab('profile')}
+            onNavigateToWorkout={() => setActiveTab('workout')}
+            onOpenProModal={() => setShowProModal(true)}
+          />
+        )}
+
+        {activeTab === 'workout' && (
+          <WorkoutTab
+            lang={lang}
+            weightUnit={weightUnit}
+            onChangeWeightUnit={handleChangeWeightUnit}
+            activeSession={data.activeSession}
+            workoutHistory={data.workoutHistory}
+            restTimerNode={
+              <RestTimerBar
+                lang={lang}
+                durationSec={restTimer.durationSec}
+                remainingSec={restTimer.remainingSec}
+                isRunning={restTimer.isRunning}
+                isPaused={restTimer.isPaused}
+                justFinished={restTimer.justFinished}
+                notificationPermission={restTimer.notificationPermission}
+                onStart={restTimer.start}
+                onPause={restTimer.pause}
+                onReset={restTimer.reset}
+                onAdjust={restTimer.adjust}
+                onRequestNotifications={restTimer.requestNotificationPermission}
+              />
+            }
+            onStartTemplate={handleStartTemplate}
+            onUpdateSet={handleUpdateSet}
+            onAddSet={handleAddSet}
+            onUpdateExerciseNotes={handleUpdateExerciseNotes}
+            onRemoveExercise={handleRemoveExercise}
+            onFinishSession={handleFinishSession}
+            onDiscardSession={handleDiscardSession}
+            onBrowseCatalog={() => setActiveTab('catalog')}
+            onWatchVideo={setVideoExercise}
+          />
+        )}
+
+        {activeTab === 'catalog' && (
+          <CatalogTab
+            lang={lang}
+            planTier={planTier}
+            activeExerciseIds={
+              data.activeSession?.exercises.map((e) => e.exercise.id) ?? []
+            }
+            onAddExercise={handleAddExerciseToSession}
+            onWatchVideo={setVideoExercise}
+            onOpenProModal={() => setShowProModal(true)}
+          />
+        )}
+
+        {activeTab === 'profile' && (
+          <ProfileTab
+            lang={lang}
+            weightUnit={weightUnit}
+            onChangeWeightUnit={handleChangeWeightUnit}
+            profile={data.profile}
+            onSaveProfile={handleSaveProfile}
+          />
+        )}
+
+        {activeTab === 'coach' && (
+          <CoachTab
+            lang={lang}
+            weightUnit={weightUnit}
+            firebaseUser={firebaseUser}
+            authLoading={authLoading}
+            account={account}
+            initialProgressPayload={progressPayload}
+            onSignIn={handleSignIn}
+            onSignOut={handleSignOut}
+            onAccountCreated={(acc) => setAccount(acc)}
+            onError={handleAsyncError}
+          />
+        )}
+      </main>
+
+      {/* Fixed Mobile Bottom Navigation Bar */}
+      <nav
+        aria-label="Primary"
+        className="md:hidden fixed bottom-0 left-0 right-0 z-40 h-16 border-t border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md grid grid-cols-5 items-center"
+      >
+        {navItems.map((item) => {
+          const Icon = item.icon;
+          const active = activeTab === item.key;
+          return (
+            <button
+              key={item.key}
+              type="button"
+              onClick={() => setActiveTab(item.key)}
+              className={`min-h-[44px] h-full px-1 flex flex-col items-center justify-center gap-1 transition-colors ${
+                active
+                  ? 'text-teal-600 dark:text-teal-400'
+                  : 'text-slate-500 dark:text-slate-400'
+              }`}
+            >
+              <Icon className="w-5 h-5" />
+              <span className="text-[10px] font-medium whitespace-nowrap truncate max-w-full">
+                {item.label}
+              </span>
+            </button>
+          );
+        })}
+      </nav>
+
+      <ExerciseVideoModal
+        exercise={videoExercise}
+        lang={lang}
+        onClose={() => setVideoExercise(null)}
+      />
+
+      <ProMembershipModal
+        isOpen={showProModal}
+        lang={lang}
+        planTier={planTier}
+        onChangePlanTier={handleChangePlanTier}
+        onClose={() => setShowProModal(false)}
+      />
+    </div>
+  );
+}

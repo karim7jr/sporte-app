@@ -1,0 +1,323 @@
+{
+  "entities": {
+    "UserAccount": {
+      "title": "UserAccount",
+      "description": "Non-PII account profile defining role (coach or trainee) and coaching link.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "accountType": {
+          "type": "string",
+          "enum": ["trainee", "coach"]
+        },
+        "coachCode": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 12
+        },
+        "coachId": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "displayName", "accountType", "coachCode", "coachId", "createdAt", "updatedAt"]
+    },
+    "UserPrivateInfo": {
+      "title": "UserPrivateInfo",
+      "description": "Isolated PII document containing email strictly accessible to the owner.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 254
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "updatedAt"]
+    },
+    "CoachCodeLookup": {
+      "title": "CoachCodeLookup",
+      "description": "Single-document lookup mapping a coach invite code to coachId and displayName.",
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 12,
+          "pattern": "^[A-Z0-9]+$"
+        },
+        "coachId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "coachName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["code", "coachId", "coachName", "createdAt"]
+    },
+    "TraineeProgress": {
+      "title": "TraineeProgress",
+      "description": "Synced workout and nutrition metrics for a trainee, readable by their linked coach.",
+      "type": "object",
+      "properties": {
+        "traineeId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "coachId": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 128
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "weeklyWorkoutGoal": {
+          "type": "integer"
+        },
+        "completedWorkoutsThisWeek": {
+          "type": "integer"
+        },
+        "totalWorkouts": {
+          "type": "integer"
+        },
+        "deloadSuggested": {
+          "type": "boolean"
+        },
+        "lastWorkoutTitle": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "lastWorkoutVolumeKg": {
+          "type": "number"
+        },
+        "lastWorkoutAt": {
+          "type": "integer"
+        },
+        "targetKcal": {
+          "type": "integer"
+        },
+        "todayConsumedKcal": {
+          "type": "integer"
+        },
+        "todayEpochDay": {
+          "type": "integer"
+        },
+        "proteinG": {
+          "type": "integer"
+        },
+        "carbsG": {
+          "type": "integer"
+        },
+        "fatG": {
+          "type": "integer"
+        },
+        "latestWeightKg": {
+          "type": "number"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "traineeId",
+        "coachId",
+        "displayName",
+        "weeklyWorkoutGoal",
+        "completedWorkoutsThisWeek",
+        "totalWorkouts",
+        "deloadSuggested",
+        "lastWorkoutTitle",
+        "lastWorkoutVolumeKg",
+        "lastWorkoutAt",
+        "targetKcal",
+        "todayConsumedKcal",
+        "todayEpochDay",
+        "proteinG",
+        "carbsG",
+        "fatG",
+        "latestWeightKg",
+        "updatedAt"
+      ]
+    },
+    "TraineeSessionRecord": {
+      "title": "TraineeSessionRecord",
+      "description": "Completed workout summary synced to Firestore for coach tracking.",
+      "type": "object",
+      "properties": {
+        "sessionId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "traineeId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "coachId": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 128
+        },
+        "titleAr": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "titleEn": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "startedAt": {
+          "type": "integer"
+        },
+        "finishedAt": {
+          "type": "integer"
+        },
+        "totalVolumeKg": {
+          "type": "number"
+        },
+        "exerciseCount": {
+          "type": "integer"
+        },
+        "setCount": {
+          "type": "integer"
+        },
+        "deloadActive": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "sessionId",
+        "traineeId",
+        "coachId",
+        "titleAr",
+        "titleEn",
+        "startedAt",
+        "finishedAt",
+        "totalVolumeKg",
+        "exerciseCount",
+        "setCount",
+        "deloadActive",
+        "createdAt"
+      ]
+    },
+    "CoachNote": {
+      "title": "CoachNote",
+      "description": "Coaching feedback note sent by a linked coach to a trainee.",
+      "type": "object",
+      "properties": {
+        "noteId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "traineeId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "coachId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "coachName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["noteId", "traineeId", "coachId", "coachName", "message", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserAccount" },
+      "description": "Non-PII account metadata for coach and trainee roles."
+    },
+    "/users/{userId}/private/info": {
+      "schema": { "$ref": "#/entities/UserPrivateInfo" },
+      "description": "Isolated PII document strictly readable and writable by the owner."
+    },
+    "/coach_codes/{code}": {
+      "schema": { "$ref": "#/entities/CoachCodeLookup" },
+      "description": "Invite code lookup for trainees to connect with a coach."
+    },
+    "/trainee_progress/{traineeId}": {
+      "schema": { "$ref": "#/entities/TraineeProgress" },
+      "description": "Trainee live workout and nutrition summary tracked by linked coach."
+    },
+    "/trainee_progress/{traineeId}/sessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/TraineeSessionRecord" },
+      "description": "Completed workout sessions belonging to a trainee."
+    },
+    "/trainee_progress/{traineeId}/coach_notes/{noteId}": {
+      "schema": { "$ref": "#/entities/CoachNote" },
+      "description": "Coaching feedback notes written by the linked coach."
+    }
+  }
+}

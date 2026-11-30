@@ -1,0 +1,933 @@
+import { FormEvent, useEffect, useState } from 'react';
+import { User } from 'firebase/auth';
+import {
+  AlertTriangle,
+  Check,
+  ClipboardCheck,
+  Copy,
+  Dumbbell,
+  Flame,
+  Link2,
+  LogIn,
+  LogOut,
+  MessageSquare,
+  Minus,
+  Plus,
+  Scale,
+  Send,
+  ShieldCheck,
+  Trash2,
+  Unlink,
+  Users,
+} from 'lucide-react';
+import { getStrings } from '../domain/i18n';
+import { formatEpochDay, getLocalEpochDay } from '../domain/nutrition';
+import { Language, WeightUnit } from '../domain/types';
+import {
+  formatWeightNumber,
+  getUnitLabel,
+  toDisplayVolume,
+} from '../domain/units';
+import {
+  AccountType,
+  CoachNoteDoc,
+  createAccount,
+  deleteCoachNote,
+  linkTraineeToCoach,
+  sendCoachNote,
+  subscribeCoachNotes,
+  subscribeCoachTrainees,
+  subscribeTraineeSessions,
+  TraineeProgressDoc,
+  TraineeSessionDoc,
+  unlinkTraineeFromCoach,
+  updateTraineeWeeklyGoalByCoach,
+  UserAccount,
+} from '../firebase/coachService';
+
+interface CoachTabProps {
+  lang: Language;
+  weightUnit: WeightUnit;
+  firebaseUser: User | null;
+  authLoading: boolean;
+  account: UserAccount | null;
+  initialProgressPayload: Omit<
+    TraineeProgressDoc,
+    'traineeId' | 'coachId' | 'displayName'
+  >;
+  onSignIn: () => Promise<void>;
+  onSignOut: () => Promise<void>;
+  onAccountCreated: (acc: UserAccount) => void;
+  onError: (err: unknown) => void;
+}
+
+export function CoachTab({
+  lang,
+  weightUnit,
+  firebaseUser,
+  authLoading,
+  account,
+  initialProgressPayload,
+  onSignIn,
+  onSignOut,
+  onAccountCreated,
+  onError,
+}: CoachTabProps) {
+  const t = getStrings(lang).coach;
+
+  const [selectedRole, setSelectedRole] = useState<AccountType>('trainee');
+  const [displayName, setDisplayName] = useState(
+    firebaseUser?.displayName || ''
+  );
+  const [isCreating, setIsCreating] = useState(false);
+  const [authError, setAuthError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (firebaseUser?.displayName && !displayName) {
+      setDisplayName(firebaseUser.displayName);
+    }
+  }, [firebaseUser, displayName]);
+
+  const handleCreateAccount = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!firebaseUser || isCreating) return;
+    setIsCreating(true);
+    setAuthError(null);
+    try {
+      const created = await createAccount(
+        firebaseUser,
+        selectedRole,
+        displayName || firebaseUser.displayName || 'Athlete',
+        initialProgressPayload
+      );
+      onAccountCreated(created);
+    } catch (err) {
+      onError(err);
+    } finally {
+      setIsCreating(false);
+    }
+  };
+
+  if (authLoading) {
+    return (
+      <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-8 text-center text-sm text-slate-500 dark:text-slate-400">
+        ...
+      </div>
+    );
+  }
+
+  // 1. Not signed in
+  if (!firebaseUser) {
+    return (
+      <div className="space-y-6">
+        <h2 className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-slate-50">
+          {t.sectionTitle}
+        </h2>
+
+        <section className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 sm:p-8 space-y-6">
+          <div className="max-w-2xl space-y-2">
+            <h3 className="text-lg font-bold text-slate-900 dark:text-slate-50">
+              {t.signInTitle}
+            </h3>
+            <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
+              {t.signInSubtitle}
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="rounded-xl border border-slate-200 dark:border-slate-800 p-5 bg-slate-50/70 dark:bg-slate-800/40 space-y-2">
+              <div className="flex items-center gap-2 text-teal-700 dark:text-teal-300 font-semibold text-sm">
+                <Dumbbell className="w-4 h-4" />
+                <span>{t.traineeCardTitle}</span>
+              </div>
+              <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
+                {t.traineeCardDesc}
+              </p>
+            </div>
+
+            <div className="rounded-xl border border-slate-200 dark:border-slate-800 p-5 bg-slate-50/70 dark:bg-slate-800/40 space-y-2">
+              <div className="flex items-center gap-2 text-teal-700 dark:text-teal-300 font-semibold text-sm">
+                <Users className="w-4 h-4" />
+                <span>{t.coachCardTitle}</span>
+              </div>
+              <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
+                {t.coachCardDesc}
+              </p>
+            </div>
+          </div>
+
+          {authError && (
+            <p className="text-xs font-medium text-rose-600 dark:text-rose-400">
+              {authError}
+            </p>
+          )}
+
+          <button
+            type="button"
+            onClick={async () => {
+              setAuthError(null);
+              try {
+                await onSignIn();
+              } catch (err) {
+                setAuthError(
+                  err instanceof Error ? err.message : 'Sign-in failed'
+                );
+              }
+            }}
+            className="min-h-[48px] px-6 py-3 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-sm font-semibold inline-flex items-center gap-2 transition-colors"
+          >
+            <LogIn className="w-4 h-4" />
+            <span>{t.signInWithGoogle}</span>
+          </button>
+        </section>
+      </div>
+    );
+  }
+
+  // 2. Signed in with Google, needs to choose Coach vs Trainee account type
+  if (!account) {
+    return (
+      <div className="space-y-6">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-slate-50">
+            {t.chooseRoleTitle}
+          </h2>
+          <button
+            type="button"
+            onClick={() => void onSignOut()}
+            className="min-h-[44px] px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 inline-flex items-center gap-1.5 transition-colors"
+          >
+            <LogOut className="w-4 h-4" />
+            <span>{t.switchAccount}</span>
+          </button>
+        </div>
+
+        <form
+          onSubmit={handleCreateAccount}
+          className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 sm:p-6 space-y-5"
+        >
+          <p className="text-sm text-slate-600 dark:text-slate-400">
+            {t.chooseRoleSubtitle}
+          </p>
+
+          <div>
+            <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1.5">
+              {t.displayNameLabel}
+            </label>
+            <input
+              type="text"
+              required
+              maxLength={80}
+              value={displayName}
+              onChange={(e) => setDisplayName(e.target.value)}
+              placeholder={t.displayNamePlaceholder}
+              className="w-full max-w-md min-h-[44px] px-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500"
+            />
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <button
+              type="button"
+              onClick={() => setSelectedRole('trainee')}
+              className={`text-start rounded-xl border p-5 transition-colors space-y-1.5 ${
+                selectedRole === 'trainee'
+                  ? 'border-teal-500 bg-teal-50/70 dark:bg-teal-950/40'
+                  : 'border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/40'
+              }`}
+            >
+              <div className="flex items-center justify-between">
+                <span className="text-sm font-bold text-slate-900 dark:text-slate-100">
+                  {t.traineeCardTitle}
+                </span>
+                {selectedRole === 'trainee' && (
+                  <Check className="w-4 h-4 text-teal-600 dark:text-teal-400" />
+                )}
+              </div>
+              <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                {t.traineeCardDesc}
+              </p>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setSelectedRole('coach')}
+              className={`text-start rounded-xl border p-5 transition-colors space-y-1.5 ${
+                selectedRole === 'coach'
+                  ? 'border-teal-500 bg-teal-50/70 dark:bg-teal-950/40'
+                  : 'border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/40'
+              }`}
+            >
+              <div className="flex items-center justify-between">
+                <span className="text-sm font-bold text-slate-900 dark:text-slate-100">
+                  {t.coachCardTitle}
+                </span>
+                {selectedRole === 'coach' && (
+                  <Check className="w-4 h-4 text-teal-600 dark:text-teal-400" />
+                )}
+              </div>
+              <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                {t.coachCardDesc}
+              </p>
+            </button>
+          </div>
+
+          <button
+            type="submit"
+            disabled={isCreating}
+            className="min-h-[48px] px-6 py-3 rounded-xl bg-teal-600 hover:bg-teal-700 disabled:opacity-60 text-white text-sm font-semibold transition-colors"
+          >
+            {isCreating ? t.creatingAccount : t.createAccountBtn}
+          </button>
+        </form>
+      </div>
+    );
+  }
+
+  // 3. Signed in as Trainee
+  if (account.accountType === 'trainee') {
+    return (
+      <TraineeAccountView
+        lang={lang}
+        account={account}
+        onSignOut={onSignOut}
+        onError={onError}
+      />
+    );
+  }
+
+  // 4. Signed in as Coach
+  return (
+    <CoachDashboardView
+      lang={lang}
+      weightUnit={weightUnit}
+      account={account}
+      onSignOut={onSignOut}
+      onError={onError}
+    />
+  );
+}
+
+function TraineeAccountView({
+  lang,
+  account,
+  onSignOut,
+  onError,
+}: {
+  lang: Language;
+  account: UserAccount;
+  onSignOut: () => Promise<void>;
+  onError: (err: unknown) => void;
+}) {
+  const t = getStrings(lang).coach;
+  const [coachCodeInput, setCoachCodeInput] = useState('');
+  const [linkStatus, setLinkStatus] = useState<'idle' | 'loading' | 'success' | 'error'>('idle');
+  const [notes, setNotes] = useState<CoachNoteDoc[]>([]);
+
+  useEffect(() => {
+    const unsub = subscribeCoachNotes(
+      account.uid,
+      account.uid,
+      false,
+      setNotes,
+      onError
+    );
+    return () => unsub();
+  }, [account.uid, onError]);
+
+  const handleLink = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!coachCodeInput.trim()) return;
+    setLinkStatus('loading');
+    try {
+      const linked = await linkTraineeToCoach(account.uid, coachCodeInput);
+      if (!linked) {
+        setLinkStatus('error');
+        return;
+      }
+      setLinkStatus('success');
+      setCoachCodeInput('');
+    } catch (err) {
+      setLinkStatus('error');
+      onError(err);
+    }
+  };
+
+  const handleUnlink = async () => {
+    try {
+      await unlinkTraineeFromCoach(account.uid);
+      setLinkStatus('idle');
+    } catch (err) {
+      onError(err);
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-slate-50">
+            {account.displayName}
+          </h2>
+          <p className="text-xs text-slate-500 dark:text-slate-400">
+            {t.accountBadgeTrainee} · {t.syncStatusLive}
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => void onSignOut()}
+          className="min-h-[44px] px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 inline-flex items-center gap-1.5 transition-colors"
+        >
+          <LogOut className="w-4 h-4" />
+          <span>{t.switchAccount}</span>
+        </button>
+      </div>
+
+      {/* Link with Coach */}
+      <section className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 sm:p-6 space-y-4">
+        <div className="flex items-center gap-2">
+          <Link2 className="w-4 h-4 text-teal-600 dark:text-teal-400" />
+          <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">
+            {t.linkedCoachTitle}
+          </h3>
+        </div>
+
+        {account.coachId ? (
+          <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-teal-200 dark:border-teal-800/60 bg-teal-50/70 dark:bg-teal-950/30 p-4">
+            <div className="flex items-center gap-2.5 text-sm font-medium text-teal-900 dark:text-teal-200">
+              <ShieldCheck className="w-5 h-5 text-teal-600 dark:text-teal-400 shrink-0" />
+              <span>{t.linkedWithCoach(account.coachId)}</span>
+            </div>
+            <button
+              type="button"
+              onClick={handleUnlink}
+              className="min-h-[44px] px-4 py-2 rounded-xl border border-rose-200 dark:border-rose-800 text-xs font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 inline-flex items-center gap-1.5 transition-colors"
+            >
+              <Unlink className="w-4 h-4" />
+              <span>{t.unlinkCoachBtn}</span>
+            </button>
+          </div>
+        ) : (
+          <form onSubmit={handleLink} className="space-y-3">
+            <p className="text-sm text-slate-600 dark:text-slate-400">
+              {t.notLinkedDesc}
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <input
+                type="text"
+                maxLength={12}
+                value={coachCodeInput}
+                onChange={(e) => setCoachCodeInput(e.target.value.toUpperCase())}
+                placeholder={t.coachCodeInputPlaceholder}
+                className="w-48 min-h-[44px] px-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 font-mono text-sm uppercase tracking-wider text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500"
+              />
+              <button
+                type="submit"
+                disabled={linkStatus === 'loading'}
+                className="min-h-[44px] px-5 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-sm font-semibold transition-colors"
+              >
+                {t.linkCoachBtn}
+              </button>
+            </div>
+            {linkStatus === 'error' && (
+              <p className="text-xs font-medium text-rose-600 dark:text-rose-400">
+                {t.invalidCodeError}
+              </p>
+            )}
+            {linkStatus === 'success' && (
+              <p className="text-xs font-medium text-teal-700 dark:text-teal-300">
+                {t.linkSuccess}
+              </p>
+            )}
+          </form>
+        )}
+      </section>
+
+      {/* Coaching Notes received by Trainee */}
+      <section className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 sm:p-6 space-y-4">
+        <div className="flex items-center gap-2">
+          <MessageSquare className="w-4 h-4 text-teal-600 dark:text-teal-400" />
+          <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">
+            {t.coachNotesTitle}
+          </h3>
+        </div>
+
+        {notes.length === 0 ? (
+          <p className="text-sm text-slate-500 dark:text-slate-400">
+            {t.noCoachNotes}
+          </p>
+        ) : (
+          <ul className="divide-y divide-slate-100 dark:divide-slate-800">
+            {notes.map((note) => (
+              <li key={note.noteId} className="py-3.5 space-y-1">
+                <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
+                  <span className="font-semibold text-slate-800 dark:text-slate-200">
+                    {note.coachName}
+                  </span>
+                  <span>
+                    {formatEpochDay(
+                      getLocalEpochDay(new Date(note.createdAtMs)),
+                      lang
+                    )}
+                  </span>
+                </div>
+                <p className="text-sm text-slate-700 dark:text-slate-300 leading-relaxed">
+                  {note.message}
+                </p>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+    </div>
+  );
+}
+
+function CoachDashboardView({
+  lang,
+  weightUnit,
+  account,
+  onSignOut,
+  onError,
+}: {
+  lang: Language;
+  weightUnit: WeightUnit;
+  account: UserAccount;
+  onSignOut: () => Promise<void>;
+  onError: (err: unknown) => void;
+}) {
+  const t = getStrings(lang).coach;
+  const unitLabel = getUnitLabel(weightUnit, lang);
+  const [trainees, setTrainees] = useState<TraineeProgressDoc[]>([]);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [sessions, setSessions] = useState<TraineeSessionDoc[]>([]);
+  const [notes, setNotes] = useState<CoachNoteDoc[]>([]);
+  const [noteInput, setNoteInput] = useState('');
+  const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    const unsub = subscribeCoachTrainees(
+      account.uid,
+      (list) => {
+        setTrainees(list);
+        setSelectedId((prev) =>
+          prev && list.some((tr) => tr.traineeId === prev)
+            ? prev
+            : list[0]?.traineeId ?? null
+        );
+      },
+      onError
+    );
+    return () => unsub();
+  }, [account.uid, onError]);
+
+  const selectedTrainee =
+    trainees.find((tr) => tr.traineeId === selectedId) ?? null;
+
+  useEffect(() => {
+    if (!selectedTrainee) {
+      setSessions([]);
+      setNotes([]);
+      return;
+    }
+    const unsubSessions = subscribeTraineeSessions(
+      selectedTrainee.traineeId,
+      account.uid,
+      true,
+      setSessions,
+      onError
+    );
+    const unsubNotes = subscribeCoachNotes(
+      selectedTrainee.traineeId,
+      account.uid,
+      true,
+      setNotes,
+      onError
+    );
+    return () => {
+      unsubSessions();
+      unsubNotes();
+    };
+  }, [selectedTrainee, account.uid, onError]);
+
+  const handleCopyCode = async () => {
+    try {
+      await navigator.clipboard.writeText(account.coachCode);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2000);
+    } catch {
+      // Clipboard blocked in some browsers
+    }
+  };
+
+  const handleSendNote = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!selectedTrainee || !noteInput.trim()) return;
+    try {
+      await sendCoachNote(
+        account.uid,
+        account.displayName,
+        selectedTrainee.traineeId,
+        noteInput
+      );
+      setNoteInput('');
+    } catch (err) {
+      onError(err);
+    }
+  };
+
+  const handleGoalStep = async (delta: number) => {
+    if (!selectedTrainee) return;
+    const nextGoal = Math.min(
+      7,
+      Math.max(1, selectedTrainee.weeklyWorkoutGoal + delta)
+    );
+    if (nextGoal === selectedTrainee.weeklyWorkoutGoal) return;
+    try {
+      await updateTraineeWeeklyGoalByCoach(selectedTrainee.traineeId, nextGoal);
+    } catch (err) {
+      onError(err);
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-slate-50">
+            {t.dashboardTitle}
+          </h2>
+          <p className="text-xs text-slate-500 dark:text-slate-400">
+            {account.displayName} · {t.accountBadgeCoach}
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => void onSignOut()}
+          className="min-h-[44px] px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 inline-flex items-center gap-1.5 transition-colors"
+        >
+          <LogOut className="w-4 h-4" />
+          <span>{t.switchAccount}</span>
+        </button>
+      </div>
+
+      {/* Coach Invite Code */}
+      <section className="rounded-2xl border border-teal-200 dark:border-teal-800/70 bg-teal-50/70 dark:bg-teal-950/30 p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h3 className="text-sm font-semibold text-teal-950 dark:text-teal-100">
+            {t.inviteCodeTitle}
+          </h3>
+          <p className="mt-1 text-xs text-teal-800 dark:text-teal-300">
+            {t.inviteCodeHint}
+          </p>
+        </div>
+
+        <div className="flex items-center gap-3">
+          <span className="px-4 py-2 rounded-xl bg-white dark:bg-slate-900 border border-teal-200 dark:border-teal-800 font-mono text-lg font-bold tracking-widest text-teal-900 dark:text-teal-200 select-all">
+            {account.coachCode}
+          </span>
+          <button
+            type="button"
+            onClick={() => void handleCopyCode()}
+            className="min-h-[44px] px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
+          >
+            {copied ? (
+              <ClipboardCheck className="w-4 h-4" />
+            ) : (
+              <Copy className="w-4 h-4" />
+            )}
+            <span>{copied ? t.copiedCode : t.copyCode}</span>
+          </button>
+        </div>
+      </section>
+
+      {/* Trainees List + Selected Trainee Detail */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <section className="lg:col-span-4 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 sm:p-5 space-y-3">
+          <div className="flex items-center justify-between">
+            <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+              {t.traineesListTitle}
+            </h3>
+            <span className="font-mono text-xs tabular-nums text-slate-500 dark:text-slate-400">
+              {trainees.length}
+            </span>
+          </div>
+
+          {trainees.length === 0 ? (
+            <p className="text-sm text-slate-500 dark:text-slate-400 py-4 leading-relaxed">
+              {t.noTraineesYet}
+            </p>
+          ) : (
+            <ul className="space-y-2">
+              {trainees.map((tr) => {
+                const active = tr.traineeId === selectedTrainee?.traineeId;
+                return (
+                  <li key={tr.traineeId}>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedId(tr.traineeId)}
+                      className={`w-full text-start rounded-xl border p-3.5 transition-colors ${
+                        active
+                          ? 'border-teal-500 bg-teal-50/70 dark:bg-teal-950/40'
+                          : 'border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/40'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-sm font-semibold text-slate-900 dark:text-slate-100 truncate">
+                          {tr.displayName}
+                        </span>
+                        <span className="font-mono text-xs font-bold tabular-nums text-teal-700 dark:text-teal-300 shrink-0">
+                          {tr.completedWorkoutsThisWeek}/{tr.weeklyWorkoutGoal}
+                        </span>
+                      </div>
+                      <p className="mt-1 text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums">
+                        {tr.todayConsumedKcal} / {tr.targetKcal} kcal
+                        {tr.latestWeightKg > 0
+                          ? ` · ${formatWeightNumber(tr.latestWeightKg, weightUnit, 1)} ${unitLabel}`
+                          : ''}
+                      </p>
+                      {tr.deloadSuggested && (
+                        <p className="mt-1 text-xs font-medium text-amber-700 dark:text-amber-400 flex items-center gap-1">
+                          <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                          <span>{t.deloadAlert}</span>
+                        </p>
+                      )}
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </section>
+
+        <section className="lg:col-span-8 space-y-6">
+          {!selectedTrainee ? (
+            <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-8 text-center text-sm text-slate-500 dark:text-slate-400">
+              {t.selectTraineePrompt}
+            </div>
+          ) : (
+            <>
+              {/* Trainee KPI Summary */}
+              <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 sm:p-6 space-y-5">
+                <div className="flex flex-wrap items-center justify-between gap-4">
+                  <div>
+                    <h3 className="text-lg font-bold text-slate-900 dark:text-slate-50">
+                      {selectedTrainee.displayName}
+                    </h3>
+                    {selectedTrainee.deloadSuggested && (
+                      <p className="mt-1 text-xs font-medium text-amber-700 dark:text-amber-400 flex items-center gap-1.5">
+                        <AlertTriangle className="w-4 h-4 shrink-0" />
+                        <span>{t.deloadAlert}</span>
+                      </p>
+                    )}
+                  </div>
+
+                  {/* Coach Goal Stepper */}
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs text-slate-500 dark:text-slate-400">
+                      {t.adjustWeeklyGoal}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => void handleGoalStep(-1)}
+                      disabled={selectedTrainee.weeklyWorkoutGoal <= 1}
+                      className="min-h-[44px] min-w-[44px] rounded-xl border border-slate-200 dark:border-slate-700 flex items-center justify-center text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-40"
+                    >
+                      <Minus className="w-4 h-4" />
+                    </button>
+                    <span className="w-7 text-center font-mono text-sm font-bold tabular-nums">
+                      {selectedTrainee.weeklyWorkoutGoal}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => void handleGoalStep(1)}
+                      disabled={selectedTrainee.weeklyWorkoutGoal >= 7}
+                      className="min-h-[44px] min-w-[44px] rounded-xl border border-slate-200 dark:border-slate-700 flex items-center justify-center text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-40"
+                    >
+                      <Plus className="w-4 h-4" />
+                    </button>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-3 border-t border-slate-100 dark:border-slate-800">
+                  <div className="rounded-xl bg-slate-50 dark:bg-slate-800/50 p-4 flex items-center gap-3">
+                    <MiniRing
+                      done={selectedTrainee.completedWorkoutsThisWeek}
+                      goal={selectedTrainee.weeklyWorkoutGoal}
+                    />
+                    <div>
+                      <p className="text-xs text-slate-500 dark:text-slate-400">
+                        {t.weeklyProgress}
+                      </p>
+                      <p className="font-mono text-base font-bold tabular-nums text-slate-900 dark:text-slate-100">
+                        {selectedTrainee.completedWorkoutsThisWeek} /{' '}
+                        {selectedTrainee.weeklyWorkoutGoal}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="rounded-xl bg-slate-50 dark:bg-slate-800/50 p-4">
+                    <div className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
+                      <Flame className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400" />
+                      <span>{t.nutritionToday}</span>
+                    </div>
+                    <p className="mt-1 font-mono text-base font-bold tabular-nums text-slate-900 dark:text-slate-100">
+                      {selectedTrainee.todayConsumedKcal} /{' '}
+                      {selectedTrainee.targetKcal} kcal
+                    </p>
+                    <p className="mt-0.5 text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
+                      P {selectedTrainee.proteinG}g · C {selectedTrainee.carbsG}g · F{' '}
+                      {selectedTrainee.fatG}g
+                    </p>
+                  </div>
+
+                  <div className="rounded-xl bg-slate-50 dark:bg-slate-800/50 p-4">
+                    <div className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
+                      <Scale className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400" />
+                      <span>{t.latestWeight}</span>
+                    </div>
+                    <p className="mt-1 font-mono text-base font-bold tabular-nums text-slate-900 dark:text-slate-100">
+                      {selectedTrainee.latestWeightKg > 0
+                        ? `${formatWeightNumber(selectedTrainee.latestWeightKg, weightUnit, 1)} ${unitLabel}`
+                        : '—'}
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              {/* Trainee Recent Sessions */}
+              <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 sm:p-6 space-y-3">
+                <h4 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                  {t.recentSessions}
+                </h4>
+                {sessions.length === 0 ? (
+                  <p className="text-sm text-slate-500 dark:text-slate-400">
+                    {t.noSessions}
+                  </p>
+                ) : (
+                  <ul className="divide-y divide-slate-100 dark:divide-slate-800">
+                    {sessions.slice(0, 6).map((s) => (
+                      <li
+                        key={s.sessionId}
+                        className="py-3 flex flex-wrap items-center justify-between gap-2"
+                      >
+                        <div>
+                          <p className="text-sm font-medium text-slate-900 dark:text-slate-100">
+                            {lang === 'ar' ? s.titleAr : s.titleEn}
+                          </p>
+                          <p className="text-xs text-slate-500 dark:text-slate-400">
+                            {formatEpochDay(
+                              getLocalEpochDay(new Date(s.startedAt)),
+                              lang
+                            )}{' '}
+                            · {s.exerciseCount} ex · {s.setCount} sets
+                          </p>
+                        </div>
+                        <span className="font-mono text-sm font-semibold tabular-nums text-teal-700 dark:text-teal-400">
+                          {toDisplayVolume(s.totalVolumeKg, weightUnit)} {unitLabel}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+
+              {/* Send Coaching Note & History */}
+              <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 sm:p-6 space-y-4">
+                <h4 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                  {t.sendNoteTitle}
+                </h4>
+                <form onSubmit={handleSendNote} className="flex flex-col sm:flex-row gap-2">
+                  <input
+                    type="text"
+                    maxLength={500}
+                    value={noteInput}
+                    onChange={(e) => setNoteInput(e.target.value)}
+                    placeholder={t.notePlaceholder}
+                    className="flex-1 min-h-[44px] px-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500"
+                  />
+                  <button
+                    type="submit"
+                    className="min-h-[44px] px-5 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-sm font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
+                  >
+                    <Send className="w-4 h-4" />
+                    <span>{t.sendNoteBtn}</span>
+                  </button>
+                </form>
+
+                {notes.length > 0 && (
+                  <ul className="divide-y divide-slate-100 dark:divide-slate-800 pt-2">
+                    {notes.map((note) => (
+                      <li
+                        key={note.noteId}
+                        className="py-3 flex items-start justify-between gap-3"
+                      >
+                        <div className="min-w-0">
+                          <p className="text-sm text-slate-800 dark:text-slate-200 leading-relaxed">
+                            {note.message}
+                          </p>
+                          <p className="mt-0.5 text-xs text-slate-400">
+                            {formatEpochDay(
+                              getLocalEpochDay(new Date(note.createdAtMs)),
+                              lang
+                            )}
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            void deleteCoachNote(
+                              selectedTrainee.traineeId,
+                              note.noteId
+                            )
+                          }
+                          aria-label={t.deleteNote}
+                          className="min-h-[44px] min-w-[44px] rounded-xl text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 flex items-center justify-center shrink-0"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            </>
+          )}
+        </section>
+      </div>
+    </div>
+  );
+}
+
+function MiniRing({ done, goal }: { done: number; goal: number }) {
+  const size = 48;
+  const strokeWidth = 5;
+  const radius = (size - strokeWidth) / 2;
+  const circumference = 2 * Math.PI * radius;
+  const ratio = Math.min(1, Math.max(0, done / Math.max(1, goal)));
+  const offset = circumference * (1 - ratio);
+
+  return (
+    <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="-rotate-90 shrink-0">
+      <circle
+        cx={size / 2}
+        cy={size / 2}
+        r={radius}
+        fill="none"
+        strokeWidth={strokeWidth}
+        className="stroke-slate-200 dark:stroke-slate-700"
+      />
+      <circle
+        cx={size / 2}
+        cy={size / 2}
+        r={radius}
+        fill="none"
+        strokeWidth={strokeWidth}
+        strokeDasharray={circumference}
+        strokeDashoffset={offset}
+        strokeLinecap="round"
+        className="stroke-teal-600 dark:stroke-teal-400 transition-[stroke-dashoffset] duration-300"
+      />
+    </svg>
+  );
+}
