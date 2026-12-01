@@ -439,9 +439,12 @@ export const STRINGS = {
       syncStatusLive: 'تتم المزامنة لحظياً مع حسابك السحابي',
       checkingAccount: 'جارٍ التحقق من حالة الحساب...',
       signedInAs: (email: string) => `مسجّل الدخول بـ ${email}`,
+      openInNewTabBtn: 'فتح التطبيق في المتصفح لتسجيل الدخول',
+      iframeSignInHint:
+        'إذا لم تفتح نافذة تسجيل الدخول بـ Google داخل المعاينة (خاصة على الهاتف)، افتح التطبيق في نافذة متصفح مستقلة ثم اضغط تسجيل الدخول.',
       errors: {
         popupBlocked:
-          'تم حظر نافذة تسجيل الدخول من المتصفح. اسمح بالنوافذ المنبثقة لهذا الموقع ثم أعد المحاولة.',
+          'تم حظر نافذة تسجيل الدخول من المتصفح. اسمح بالنوافذ المنبثقة أو افتح التطبيق في نافذة متصفح مستقلة.',
         popupClosed: 'تم إغلاق نافذة تسجيل الدخول قبل إتمام العملية. حاول مرة أخرى.',
         unauthorizedDomain:
           'نطاق المعاينة الحالي غير مفعّل في مصادقة Firebase. تأكد من إعدادات النطاق المصرّح به.',
@@ -451,7 +454,7 @@ export const STRINGS = {
           'يجب أن يكون البريد الإلكتروني موثقاً لإكمال التسجيل السحابي.',
         permissionDenied:
           'تعذر حفظ الحساب بسبب صلاحيات قاعدة البيانات. أعد المحاولة أو تواصل مع الدعم.',
-        genericSignIn: 'تعذر تسجيل الدخول بحساب Google. حاول مرة أخرى.',
+        genericSignIn: 'تعذر تسجيل الدخول بحساب Google. حاول مرة أخرى أو افتح التطبيق في المتصفح.',
         genericCreate: 'حدث خطأ أثناء إنشاء الحساب. يرجى المحاولة مرة أخرى.',
         retryBtn: 'إعادة المحاولة',
       },
@@ -886,9 +889,12 @@ export const STRINGS = {
       syncStatusLive: 'Synced live with your cloud account',
       checkingAccount: 'Checking your cloud account...',
       signedInAs: (email: string) => `Signed in as ${email}`,
+      openInNewTabBtn: 'Open in Browser Tab to Sign In',
+      iframeSignInHint:
+        'If Google sign-in is blocked inside the embedded preview (especially on mobile), open the app in a standalone browser tab and sign in there.',
       errors: {
         popupBlocked:
-          'Google sign-in popup was blocked by your browser. Allow popups for this site and try again.',
+          'Google sign-in popup was blocked by your browser. Allow popups or open the app in a standalone browser tab.',
         popupClosed: 'Sign-in window was closed before completing. Please try again.',
         unauthorizedDomain:
           'This domain is not authorized for Firebase sign-in. Check Firebase Auth authorized domains.',
@@ -898,7 +904,7 @@ export const STRINGS = {
           'Your email address must be verified to register a cloud account.',
         permissionDenied:
           'Account save was rejected by database permissions. Please retry or check account status.',
-        genericSignIn: 'Could not sign in with Google. Please try again.',
+        genericSignIn: 'Could not sign in with Google. Try again or open in a standalone browser tab.',
         genericCreate: 'Failed to create account. Please try again.',
         retryBtn: 'Retry',
       },

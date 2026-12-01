@@ -1,6 +1,6 @@
 const CATALOG_CACHE = 'qowafit-catalog-cache';
 const HISTORY_CACHE = 'qowafit-history-cache';
-const RUNTIME_CACHE = 'qowafit-runtime-v3';
+const RUNTIME_CACHE = 'qowafit-runtime-v4';
 
 self.addEventListener('install', () => {
   self.skipWaiting();
@@ -59,7 +59,11 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  if (url.origin === self.location.origin && !url.pathname.startsWith('/@')) {
+  if (
+    url.origin === self.location.origin &&
+    !url.pathname.startsWith('/@') &&
+    !url.pathname.startsWith('/__')
+  ) {
     event.respondWith(
       caches.open(RUNTIME_CACHE).then(async (cache) => {
         try {

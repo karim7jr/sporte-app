@@ -61,6 +61,7 @@ export default defineConfig(() => {
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2,json}'],
           globIgnores: ['**/dev-sw.js'],
           navigateFallback: '/index.html',
+          navigateFallbackDenylist: [/^\/__/, /^\/api/],
           runtimeCaching: [
             {
               urlPattern: /\/offline-api\/catalog(\.json)?$/i,

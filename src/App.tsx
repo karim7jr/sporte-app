@@ -1,5 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { onAuthStateChanged, signInWithPopup, signOut, User } from 'firebase/auth';
+import {
+  getRedirectResult,
+  onAuthStateChanged,
+  signInWithPopup,
+  signInWithRedirect,
+  signOut,
+  User,
+} from 'firebase/auth';
 import {
   BookOpen,
   CalendarDays,
@@ -91,6 +98,7 @@ export default function App() {
   const [authLoading, setAuthLoading] = useState(true);
   const [accountLoading, setAccountLoading] = useState(false);
   const [account, setAccount] = useState<UserAccount | null>(null);
+  const [redirectAuthError, setRedirectAuthError] = useState<unknown>(null);
   const [firestoreError, setFirestoreError] = useState<Error | null>(null);
   const [videoExercise, setVideoExercise] = useState<Exercise | null>(null);
   const [showProModal, setShowProModal] = useState(false);
@@ -170,6 +178,9 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    void getRedirectResult(auth).catch((err) => {
+      setRedirectAuthError(err);
+    });
     const unsubAuth = onAuthStateChanged(auth, (user) => {
       setFirebaseUser(user);
       setAuthLoading(false);
@@ -178,6 +189,7 @@ export default function App() {
         setAccountLoading(false);
       } else {
         setAccountLoading(true);
+        setRedirectAuthError(null);
       }
     });
     return () => unsubAuth();
@@ -333,7 +345,26 @@ export default function App() {
   ]);
 
   const handleSignIn = async () => {
-    await signInWithPopup(auth, googleProvider);
+    setRedirectAuthError(null);
+    try {
+      await signInWithPopup(auth, googleProvider);
+    } catch (err) {
+      const code =
+        typeof err === 'object' && err !== null && 'code' in err
+          ? String((err as { code?: unknown }).code)
+          : '';
+      const isTopLevel =
+        typeof window !== 'undefined' && window.self === window.top;
+      if (
+        isTopLevel &&
+        (code === 'auth/popup-blocked' ||
+          code === 'auth/operation-not-supported-in-this-environment')
+      ) {
+        await signInWithRedirect(auth, googleProvider);
+        return;
+      }
+      throw err;
+    }
   };
 
   const handleSignOut = async () => {
@@ -806,6 +837,7 @@ export default function App() {
             authLoading={authLoading}
             accountLoading={accountLoading}
             account={account}
+            redirectAuthError={redirectAuthError}
             initialProgressPayload={progressPayload}
             onSignIn={handleSignIn}
             onSignOut={handleSignOut}

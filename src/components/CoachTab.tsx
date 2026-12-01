@@ -6,6 +6,7 @@ import {
   ClipboardCheck,
   Copy,
   Dumbbell,
+  ExternalLink,
   Flame,
   Link2,
   LogIn,
@@ -52,6 +53,7 @@ interface CoachTabProps {
   authLoading: boolean;
   accountLoading: boolean;
   account: UserAccount | null;
+  redirectAuthError?: unknown;
   initialProgressPayload: Omit<
     TraineeProgressDoc,
     'traineeId' | 'coachId' | 'displayName'
@@ -75,24 +77,22 @@ function getFriendlyAuthError(
     err instanceof Error ? err.message : String(err)
   ).toLowerCase();
 
+  let base: string;
   if (code === 'auth/popup-blocked' || msg.includes('popup-blocked')) {
-    return t.errors.popupBlocked;
-  }
-  if (
+    base = t.errors.popupBlocked;
+  } else if (
     code === 'auth/popup-closed-by-user' ||
     code === 'auth/cancelled-popup-request' ||
     msg.includes('popup-closed-by-user') ||
     msg.includes('cancelled-popup-request')
   ) {
-    return t.errors.popupClosed;
-  }
-  if (
+    base = t.errors.popupClosed;
+  } else if (
     code === 'auth/unauthorized-domain' ||
     msg.includes('unauthorized-domain')
   ) {
-    return t.errors.unauthorizedDomain;
-  }
-  if (
+    base = t.errors.unauthorizedDomain;
+  } else if (
     code === 'auth/network-request-failed' ||
     msg.includes('network-request-failed') ||
     msg.includes('client is offline') ||
@@ -100,16 +100,18 @@ function getFriendlyAuthError(
     msg.includes('failed to fetch') ||
     msg.includes('network error')
   ) {
-    return t.errors.networkError;
-  }
-  if (
+    base = t.errors.networkError;
+  } else if (
     code === 'permission-denied' ||
     msg.includes('permission-denied') ||
     msg.includes('missing or insufficient permissions')
   ) {
-    return t.errors.permissionDenied;
+    base = t.errors.permissionDenied;
+  } else {
+    base = phase === 'signin' ? t.errors.genericSignIn : t.errors.genericCreate;
   }
-  return phase === 'signin' ? t.errors.genericSignIn : t.errors.genericCreate;
+
+  return code ? `${base} (${code})` : base;
 }
 
 export function CoachTab({
@@ -119,6 +121,7 @@ export function CoachTab({
   authLoading,
   accountLoading,
   account,
+  redirectAuthError,
   initialProgressPayload,
   onSignIn,
   onSignOut,
@@ -134,6 +137,8 @@ export function CoachTab({
   const [isSigningIn, setIsSigningIn] = useState(false);
   const [isCreating, setIsCreating] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
+  const isInIframe =
+    typeof window !== 'undefined' && window.self !== window.top;
 
   useEffect(() => {
     if (firebaseUser?.displayName && !displayName) {
@@ -144,6 +149,12 @@ export function CoachTab({
   useEffect(() => {
     setAuthError(null);
   }, [firebaseUser?.uid, account?.uid]);
+
+  useEffect(() => {
+    if (redirectAuthError) {
+      setAuthError(getFriendlyAuthError(redirectAuthError, t, 'signin'));
+    }
+  }, [redirectAuthError, t]);
 
   const handleCreateAccount = async (e: FormEvent) => {
     e.preventDefault();
@@ -227,26 +238,46 @@ export function CoachTab({
             </div>
           )}
 
-          <button
-            type="button"
-            disabled={isSigningIn}
-            onClick={async () => {
-              if (isSigningIn) return;
-              setAuthError(null);
-              setIsSigningIn(true);
-              try {
-                await onSignIn();
-              } catch (err) {
-                setAuthError(getFriendlyAuthError(err, t, 'signin'));
-              } finally {
-                setIsSigningIn(false);
-              }
-            }}
-            className="min-h-[48px] px-6 py-3 rounded-xl bg-teal-600 hover:bg-teal-700 disabled:opacity-60 text-white text-sm font-semibold inline-flex items-center gap-2 transition-colors"
-          >
-            <LogIn className="w-4 h-4" />
-            <span>{t.signInWithGoogle}</span>
-          </button>
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              disabled={isSigningIn}
+              onClick={async () => {
+                if (isSigningIn) return;
+                setAuthError(null);
+                setIsSigningIn(true);
+                try {
+                  await onSignIn();
+                } catch (err) {
+                  setAuthError(getFriendlyAuthError(err, t, 'signin'));
+                } finally {
+                  setIsSigningIn(false);
+                }
+              }}
+              className="min-h-[48px] px-6 py-3 rounded-xl bg-teal-600 hover:bg-teal-700 disabled:opacity-60 text-white text-sm font-semibold inline-flex items-center gap-2 transition-colors"
+            >
+              <LogIn className="w-4 h-4" />
+              <span>{t.signInWithGoogle}</span>
+            </button>
+
+            {(isInIframe || authError) && typeof window !== 'undefined' && (
+              <a
+                href={window.location.href}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="min-h-[48px] px-5 py-3 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 text-sm font-semibold inline-flex items-center gap-2 transition-colors"
+              >
+                <ExternalLink className="w-4 h-4 shrink-0" />
+                <span>{t.openInNewTabBtn}</span>
+              </a>
+            )}
+          </div>
+
+          {isInIframe && (
+            <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+              {t.iframeSignInHint}
+            </p>
+          )}
         </section>
       </div>
     );
