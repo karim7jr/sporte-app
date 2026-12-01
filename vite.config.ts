@@ -63,7 +63,7 @@ export default defineConfig(() => {
         workbox: {
           maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2,json}'],
-          globIgnores: ['**/dev-sw.js'],
+          globIgnores: ['**/dev-sw.js', 'downloads/**'],
           navigateFallback: '/index.html',
           navigateFallbackDenylist: [/^\/__/, /^\/api/, /^\/downloads\//, /\.apk$/i],
           runtimeCaching: [
@@ -174,7 +174,9 @@ export default defineConfig(() => {
               next();
               return;
             }
+            const stat = fs.statSync(apkPath);
             res.setHeader('Content-Type', 'application/vnd.android.package-archive');
+            res.setHeader('Content-Length', String(stat.size));
             res.setHeader('Content-Disposition', 'attachment; filename="AzmFit.apk"');
             fs.createReadStream(apkPath).pipe(res);
           });
