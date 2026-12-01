@@ -2,34 +2,31 @@ import { initializeApp } from 'firebase/app';
 import { getAuth, GoogleAuthProvider } from 'firebase/auth';
 import {
   doc,
-  Firestore,
   getDocFromServer,
   getFirestore,
-  initializeFirestore,
-  persistentLocalCache,
-  persistentMultipleTabManager,
 } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
 
 const app = initializeApp(firebaseConfig);
 
-function createFirestoreInstance(): Firestore {
-  try {
-    return initializeFirestore(
-      app,
-      {
-        localCache: persistentLocalCache({
-          tabManager: persistentMultipleTabManager(),
-        }),
-      },
-      firebaseConfig.firestoreDatabaseId
-    );
-  } catch {
-    return getFirestore(app, firebaseConfig.firestoreDatabaseId);
-  }
+// Clear any legacy Firestore IndexedDB caches from earlier builds so stale
+// multi-tab primary leases or clock-skewed timestamps never linger.
+if (typeof indexedDB !== 'undefined' && typeof indexedDB.databases === 'function') {
+  void indexedDB
+    .databases()
+    .then((dbs) => {
+      for (const info of dbs) {
+        if (info.name && info.name.startsWith('firestore/')) {
+          indexedDB.deleteDatabase(info.name);
+        }
+      }
+    })
+    .catch(() => {
+      // Ignore environments where indexedDB.databases() is restricted
+    });
 }
 
-export const db = createFirestoreInstance();
+export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
 export const auth = getAuth(app);
 export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });

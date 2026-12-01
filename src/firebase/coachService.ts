@@ -90,6 +90,46 @@ function clampStr(value: string, maxLen: number, fallback = ''): string {
   return clean.slice(0, maxLen);
 }
 
+function safeInt(value: unknown, min: number, max: number, fallback = min): number {
+  const n = typeof value === 'number' ? value : Number(value);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.min(max, Math.max(min, Math.round(n)));
+}
+
+function safeNum(value: unknown, min: number, max: number, fallback = min): number {
+  const n = typeof value === 'number' ? value : Number(value);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.min(max, Math.max(min, n));
+}
+
+function buildTraineeProgressFields(
+  traineeUid: string,
+  coachId: string,
+  displayName: string,
+  snapshot: Omit<TraineeProgressDoc, 'traineeId' | 'coachId' | 'displayName'>
+) {
+  return {
+    traineeId: traineeUid,
+    coachId,
+    displayName: clampStr(displayName, 80, 'Athlete'),
+    weeklyWorkoutGoal: safeInt(snapshot.weeklyWorkoutGoal, 1, 7, 4),
+    completedWorkoutsThisWeek: safeInt(snapshot.completedWorkoutsThisWeek, 0, 100, 0),
+    totalWorkouts: safeInt(snapshot.totalWorkouts, 0, 100000, 0),
+    deloadSuggested: Boolean(snapshot.deloadSuggested),
+    lastWorkoutTitle: clampStr(snapshot.lastWorkoutTitle || '', 120),
+    lastWorkoutVolumeKg: safeNum(snapshot.lastWorkoutVolumeKg, 0, 10_000_000, 0),
+    lastWorkoutAt: safeInt(snapshot.lastWorkoutAt, 0, Number.MAX_SAFE_INTEGER, 0),
+    targetKcal: safeInt(snapshot.targetKcal, 0, 20000, 0),
+    todayConsumedKcal: safeInt(snapshot.todayConsumedKcal, 0, 50000, 0),
+    todayEpochDay: safeInt(snapshot.todayEpochDay, 0, Number.MAX_SAFE_INTEGER, 0),
+    proteinG: safeInt(snapshot.proteinG, 0, 1000, 0),
+    carbsG: safeInt(snapshot.carbsG, 0, 2000, 0),
+    fatG: safeInt(snapshot.fatG, 0, 1000, 0),
+    latestWeightKg: safeNum(snapshot.latestWeightKg, 0, 400, 0),
+    updatedAt: serverTimestamp(),
+  };
+}
+
 export async function fetchUserAccount(uid: string): Promise<UserAccount | null> {
   const path = `users/${uid}`;
   try {
@@ -115,25 +155,74 @@ export async function createAccount(
   initialSnapshot: Omit<TraineeProgressDoc, 'traineeId' | 'coachId' | 'displayName'>
 ): Promise<UserAccount> {
   const displayName = clampStr(rawDisplayName || user.displayName || 'Athlete', 80, 'Athlete');
-  const batch = writeBatch(db);
   const userRef = doc(db, 'users', user.uid);
   const privateRef = doc(db, 'users', user.uid, 'private', 'info');
 
+  // If the account document already exists on the server, recover it cleanly
+  // instead of attempting a duplicate create that security rules would reject.
+  try {
+    const existingUserSnap = await getDoc(userRef);
+    if (existingUserSnap.exists()) {
+      const d = existingUserSnap.data();
+      const existingAcc: UserAccount = {
+        uid: String(d.uid ?? user.uid),
+        displayName: String(d.displayName ?? displayName),
+        accountType: d.accountType === 'coach' ? 'coach' : 'trainee',
+        coachCode: String(d.coachCode ?? ''),
+        coachId: String(d.coachId ?? ''),
+      };
+
+      if (existingAcc.accountType === 'coach' && existingAcc.coachCode) {
+        const codeSnap = await getDoc(doc(db, 'coach_codes', existingAcc.coachCode));
+        if (!codeSnap.exists()) {
+          await setDoc(doc(db, 'coach_codes', existingAcc.coachCode), {
+            code: existingAcc.coachCode,
+            coachId: existingAcc.uid,
+            coachName: clampStr(existingAcc.displayName, 80, 'Coach'),
+            createdAt: serverTimestamp(),
+          });
+        }
+      } else if (existingAcc.accountType === 'trainee') {
+        const progSnap = await getDoc(doc(db, 'trainee_progress', existingAcc.uid));
+        if (!progSnap.exists()) {
+          await setDoc(
+            doc(db, 'trainee_progress', existingAcc.uid),
+            buildTraineeProgressFields(
+              existingAcc.uid,
+              existingAcc.coachId,
+              existingAcc.displayName,
+              initialSnapshot
+            )
+          );
+        }
+      }
+
+      return existingAcc;
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, `users/${user.uid}`);
+  }
+
   let coachCode = '';
   if (accountType === 'coach') {
-    // Pick an unused coach code
     for (let attempt = 0; attempt < 5; attempt++) {
       const candidate = generateCoachCode();
-      const existing = await getDoc(doc(db, 'coach_codes', candidate));
-      if (!existing.exists()) {
-        coachCode = candidate;
-        break;
+      try {
+        const existing = await getDoc(doc(db, 'coach_codes', candidate));
+        if (!existing.exists()) {
+          coachCode = candidate;
+          break;
+        }
+      } catch (error) {
+        handleFirestoreError(error, OperationType.GET, `coach_codes/${candidate}`);
       }
     }
     if (!coachCode) {
       coachCode = `${generateCoachCode()}${user.uid.slice(0, 2).toUpperCase().replace(/[^A-Z0-9]/g, 'X')}`;
     }
   }
+
+  const batch = writeBatch(db);
 
   batch.set(userRef, {
     uid: user.uid,
@@ -161,26 +250,10 @@ export async function createAccount(
     });
   } else {
     const progressRef = doc(db, 'trainee_progress', user.uid);
-    batch.set(progressRef, {
-      traineeId: user.uid,
-      coachId: '',
-      displayName,
-      weeklyWorkoutGoal: Math.min(7, Math.max(1, Math.round(initialSnapshot.weeklyWorkoutGoal))),
-      completedWorkoutsThisWeek: Math.min(100, Math.max(0, Math.round(initialSnapshot.completedWorkoutsThisWeek))),
-      totalWorkouts: Math.min(100000, Math.max(0, Math.round(initialSnapshot.totalWorkouts))),
-      deloadSuggested: Boolean(initialSnapshot.deloadSuggested),
-      lastWorkoutTitle: clampStr(initialSnapshot.lastWorkoutTitle, 120),
-      lastWorkoutVolumeKg: Math.max(0, Number(initialSnapshot.lastWorkoutVolumeKg) || 0),
-      lastWorkoutAt: Math.max(0, Math.round(initialSnapshot.lastWorkoutAt)),
-      targetKcal: Math.min(20000, Math.max(0, Math.round(initialSnapshot.targetKcal))),
-      todayConsumedKcal: Math.min(50000, Math.max(0, Math.round(initialSnapshot.todayConsumedKcal))),
-      todayEpochDay: Math.max(0, Math.round(initialSnapshot.todayEpochDay)),
-      proteinG: Math.min(1000, Math.max(0, Math.round(initialSnapshot.proteinG))),
-      carbsG: Math.min(2000, Math.max(0, Math.round(initialSnapshot.carbsG))),
-      fatG: Math.min(1000, Math.max(0, Math.round(initialSnapshot.fatG))),
-      latestWeightKg: Math.min(400, Math.max(0, Number(initialSnapshot.latestWeightKg) || 0)),
-      updatedAt: serverTimestamp(),
-    });
+    batch.set(
+      progressRef,
+      buildTraineeProgressFields(user.uid, '', displayName, initialSnapshot)
+    );
   }
 
   try {
@@ -283,25 +356,10 @@ export async function syncTraineeProgress(
 ): Promise<void> {
   const path = `trainee_progress/${traineeUid}`;
   try {
-    await updateDoc(doc(db, 'trainee_progress', traineeUid), {
-      coachId,
-      displayName: clampStr(displayName, 80, 'Athlete'),
-      weeklyWorkoutGoal: Math.min(7, Math.max(1, Math.round(payload.weeklyWorkoutGoal))),
-      completedWorkoutsThisWeek: Math.min(100, Math.max(0, Math.round(payload.completedWorkoutsThisWeek))),
-      totalWorkouts: Math.min(100000, Math.max(0, Math.round(payload.totalWorkouts))),
-      deloadSuggested: Boolean(payload.deloadSuggested),
-      lastWorkoutTitle: clampStr(payload.lastWorkoutTitle, 120),
-      lastWorkoutVolumeKg: Math.max(0, Number(payload.lastWorkoutVolumeKg) || 0),
-      lastWorkoutAt: Math.max(0, Math.round(payload.lastWorkoutAt)),
-      targetKcal: Math.min(20000, Math.max(0, Math.round(payload.targetKcal))),
-      todayConsumedKcal: Math.min(50000, Math.max(0, Math.round(payload.todayConsumedKcal))),
-      todayEpochDay: Math.max(0, Math.round(payload.todayEpochDay)),
-      proteinG: Math.min(1000, Math.max(0, Math.round(payload.proteinG))),
-      carbsG: Math.min(2000, Math.max(0, Math.round(payload.carbsG))),
-      fatG: Math.min(1000, Math.max(0, Math.round(payload.fatG))),
-      latestWeightKg: Math.min(400, Math.max(0, Number(payload.latestWeightKg) || 0)),
-      updatedAt: serverTimestamp(),
-    });
+    const fields = buildTraineeProgressFields(traineeUid, coachId, displayName, payload);
+    const { traineeId: _tid, ...updateFields } = fields;
+    void _tid;
+    await updateDoc(doc(db, 'trainee_progress', traineeUid), updateFields);
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
   }
@@ -318,6 +376,8 @@ export async function syncCompletedSession(
     1,
     session.exercises.reduce((sum, e) => sum + e.sets.length, 0)
   );
+  const startedAt = safeInt(session.startedAt, 0, Number.MAX_SAFE_INTEGER, Date.now());
+  const finishedAt = Math.max(startedAt, safeInt(session.finishedAt, startedAt, Number.MAX_SAFE_INTEGER, startedAt));
   try {
     await setDoc(doc(db, 'trainee_progress', traineeUid, 'sessions', safeId), {
       sessionId: safeId,
@@ -325,11 +385,11 @@ export async function syncCompletedSession(
       coachId,
       titleAr: clampStr(session.title.ar, 120, 'جلسة تمرين'),
       titleEn: clampStr(session.title.en, 120, 'Workout Session'),
-      startedAt: Math.max(0, Math.round(session.startedAt)),
-      finishedAt: Math.max(Math.round(session.startedAt), Math.round(session.finishedAt)),
-      totalVolumeKg: Math.max(0, Number(session.totalVolumeKg) || 0),
-      exerciseCount: Math.min(50, Math.max(1, session.exercises.length)),
-      setCount: Math.min(300, setCount),
+      startedAt,
+      finishedAt,
+      totalVolumeKg: safeNum(session.totalVolumeKg, 0, 10_000_000, 0),
+      exerciseCount: safeInt(session.exercises.length, 1, 50, 1),
+      setCount: safeInt(setCount, 1, 300, 1),
       deloadActive: Boolean(session.deloadActive),
       createdAt: serverTimestamp(),
     });
@@ -345,7 +405,7 @@ export async function updateTraineeWeeklyGoalByCoach(
   const path = `trainee_progress/${traineeId}`;
   try {
     await updateDoc(doc(db, 'trainee_progress', traineeId), {
-      weeklyWorkoutGoal: Math.min(7, Math.max(1, Math.round(weeklyWorkoutGoal))),
+      weeklyWorkoutGoal: safeInt(weeklyWorkoutGoal, 1, 7, 4),
       updatedAt: serverTimestamp(),
     });
   } catch (error) {

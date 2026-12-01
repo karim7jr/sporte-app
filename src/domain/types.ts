@@ -124,3 +124,12 @@ export interface WeightEntry {
   weightKg: number;
   loggedAt: number;
 }
+
+export interface RecoveryCheckIn {
+  dateEpochDay: number;
+  sleepHours: number;
+  sleepQuality: 1 | 2 | 3 | 4 | 5;
+  sorenessLevel: 1 | 2 | 3 | 4 | 5;
+  updatedAt: number;
+}
+

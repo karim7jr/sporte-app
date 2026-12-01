@@ -196,6 +196,54 @@ export const STRINGS = {
           form: 'الأداء الصحيح',
         },
       },
+      recovery: {
+        title: 'مؤشر التعافي اليومي',
+        subtitle: 'تحليل اتجاهات النوم وإجهاد العضلات وشدة التمرين',
+        checkInPrompt: 'سجّل نومك وإجهاد العضلات اليوم لتوصية أدق',
+        checkInSaved: 'مُحدّث اليوم',
+        editCheckIn: 'تعديل قراءة اليوم',
+        sleepHoursLabel: 'ساعات النوم',
+        sleepQualityLabel: 'جودة النوم',
+        sorenessLabel: 'إجهاد العضلات',
+        sorenessLevels: ['ممتاز', 'خفيف', 'متوسط', 'عالي', 'شديد'] as readonly string[],
+        sleepQualities: ['ضعيف', 'مقبول', 'جيد', 'جيد جداً', 'ممتاز'] as readonly string[],
+        saveCheckInBtn: 'تحديث مؤشر التعافي',
+        scoreSuffix: '/ 100',
+        pillars: {
+          sleepTitle: 'النوم',
+          sleepValue: (hours: number) => `${hours} س متوسط`,
+          sorenessTitle: 'إجهاد العضلات',
+          sorenessValue: (avg: number) => `${avg.toFixed(1)} / 5`,
+          intensityTitle: 'شدة التمرين',
+          intensityValue: (rpe: number | null, sessions: number) =>
+            rpe !== null ? `RPE ${rpe.toFixed(1)} · ${sessions} جلسات` : `${sessions} جلسات / 7 أيام`,
+        },
+        trends: {
+          up: 'متحسن',
+          stable: 'مستقر',
+          down: 'مجهد',
+        },
+        recommendations: {
+          high_intensity: {
+            headline: 'توصية اليوم: تمرين عالي الشدة',
+            detail:
+              'تعافيك ممتاز والنوم منتظم مع انخفاض الإجهاد العضلي. يوم مثالي لكسر الأرقام وزيادة الأوزان التدريجية.',
+            cta: 'ابدأ تمريناً عالي الشدة',
+          },
+          moderate: {
+            headline: 'توصية اليوم: تمرين متوسط الشدة',
+            detail:
+              'جسمك في حالة متوازنة. ركّز على الأداء التقني المضبوط وحافظ على شدة معتدلة (RPE 7–8) دون إرهاق مفرط.',
+            cta: 'ابدأ تمريناً متوازناً',
+          },
+          recovery_focused: {
+            headline: 'توصية اليوم: جلسة تعافي خفيفة أو راحة',
+            detail:
+              'تشير مؤشرات النوم أو إجهاد العضلات وشدة الجلسات الأخيرة إلى تراكم التعب. يُنصح بتمرين استشفاء خفيف أو إطالات.',
+            cta: 'ابدأ جلسة تعافي خفيفة',
+          },
+        },
+      },
     },
     workout: {
       title: 'جلسة التمرين المباشرة',
@@ -389,6 +437,24 @@ export const STRINGS = {
       sendNoteBtn: 'إرسال الملاحظة',
       deleteNote: 'حذف',
       syncStatusLive: 'تتم المزامنة لحظياً مع حسابك السحابي',
+      checkingAccount: 'جارٍ التحقق من حالة الحساب...',
+      signedInAs: (email: string) => `مسجّل الدخول بـ ${email}`,
+      errors: {
+        popupBlocked:
+          'تم حظر نافذة تسجيل الدخول من المتصفح. اسمح بالنوافذ المنبثقة لهذا الموقع ثم أعد المحاولة.',
+        popupClosed: 'تم إغلاق نافذة تسجيل الدخول قبل إتمام العملية. حاول مرة أخرى.',
+        unauthorizedDomain:
+          'نطاق المعاينة الحالي غير مفعّل في مصادقة Firebase. تأكد من إعدادات النطاق المصرّح به.',
+        networkError:
+          'تعذر الاتصال بالخادم حالياً. تحقق من اتصال الإنترنت وأعد المحاولة.',
+        emailNotVerified:
+          'يجب أن يكون البريد الإلكتروني موثقاً لإكمال التسجيل السحابي.',
+        permissionDenied:
+          'تعذر حفظ الحساب بسبب صلاحيات قاعدة البيانات. أعد المحاولة أو تواصل مع الدعم.',
+        genericSignIn: 'تعذر تسجيل الدخول بحساب Google. حاول مرة أخرى.',
+        genericCreate: 'حدث خطأ أثناء إنشاء الحساب. يرجى المحاولة مرة أخرى.',
+        retryBtn: 'إعادة المحاولة',
+      },
     },
   },
   en: {
@@ -575,6 +641,54 @@ export const STRINGS = {
           recovery: 'Recovery',
           nutrition: 'Nutrition',
           form: 'Lifting Form',
+        },
+      },
+      recovery: {
+        title: 'Daily Recovery Score',
+        subtitle: 'Analyzes sleep, muscle soreness, and recent workout intensity trends',
+        checkInPrompt: "Log today's sleep & soreness for tailored guidance",
+        checkInSaved: 'Updated today',
+        editCheckIn: "Edit today's check-in",
+        sleepHoursLabel: 'Sleep Hours',
+        sleepQualityLabel: 'Sleep Quality',
+        sorenessLabel: 'Muscle Soreness',
+        sorenessLevels: ['Fresh', 'Mild', 'Moderate', 'High', 'Severe'] as readonly string[],
+        sleepQualities: ['Poor', 'Fair', 'Good', 'Great', 'Optimal'] as readonly string[],
+        saveCheckInBtn: 'Update Recovery Score',
+        scoreSuffix: '/ 100',
+        pillars: {
+          sleepTitle: 'Sleep',
+          sleepValue: (hours: number) => `${hours}h avg`,
+          sorenessTitle: 'Soreness',
+          sorenessValue: (avg: number) => `${avg.toFixed(1)} / 5`,
+          intensityTitle: 'Training Load',
+          intensityValue: (rpe: number | null, sessions: number) =>
+            rpe !== null ? `RPE ${rpe.toFixed(1)} · ${sessions} sessions` : `${sessions} sessions / 7d`,
+        },
+        trends: {
+          up: 'Improving',
+          stable: 'Steady',
+          down: 'Strained',
+        },
+        recommendations: {
+          high_intensity: {
+            headline: 'Recommended: High-Intensity Workout',
+            detail:
+              'Your sleep, soreness, and training load point to prime readiness. Push progressive overload or heavy compound sets today.',
+            cta: 'Start High-Intensity Session',
+          },
+          moderate: {
+            headline: 'Recommended: Moderate Controlled Workout',
+            detail:
+              'Readiness is balanced. Keep crisp technique at a steady RPE 7–8 without pushing to absolute failure.',
+            cta: 'Start Moderate Session',
+          },
+          recovery_focused: {
+            headline: 'Recommended: Recovery-Focused Session',
+            detail:
+              'Recent fatigue, elevated soreness, or lighter sleep suggest prioritizing recovery. Choose mobility drills, light technique work, or rest.',
+            cta: 'Start Recovery Session',
+          },
         },
       },
     },
@@ -770,6 +884,24 @@ export const STRINGS = {
       sendNoteBtn: 'Send Note',
       deleteNote: 'Delete',
       syncStatusLive: 'Synced live with your cloud account',
+      checkingAccount: 'Checking your cloud account...',
+      signedInAs: (email: string) => `Signed in as ${email}`,
+      errors: {
+        popupBlocked:
+          'Google sign-in popup was blocked by your browser. Allow popups for this site and try again.',
+        popupClosed: 'Sign-in window was closed before completing. Please try again.',
+        unauthorizedDomain:
+          'This domain is not authorized for Firebase sign-in. Check Firebase Auth authorized domains.',
+        networkError:
+          'Unable to reach the server right now. Check your internet connection and try again.',
+        emailNotVerified:
+          'Your email address must be verified to register a cloud account.',
+        permissionDenied:
+          'Account save was rejected by database permissions. Please retry or check account status.',
+        genericSignIn: 'Could not sign in with Google. Please try again.',
+        genericCreate: 'Failed to create account. Please try again.',
+        retryBtn: 'Retry',
+      },
     },
   },
 } as const;

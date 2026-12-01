@@ -6,6 +6,7 @@ import {
   Language,
   MealEntry,
   PlanTier,
+  RecoveryCheckIn,
   SavedWorkoutSession,
   UserProfile,
   WeightEntry,
@@ -17,6 +18,7 @@ import {
   getUnitLabel,
 } from '../domain/units';
 import { DailyFitnessTipCard } from './DailyFitnessTipCard';
+import { DailyRecoveryCard } from './DailyRecoveryCard';
 import { GoogleAdSenseBanner } from './GoogleAdSenseBanner';
 import { MembershipSummaryCard } from './MembershipSummaryCard';
 import { UnitToggle } from './UnitToggle';
@@ -35,8 +37,14 @@ interface TodayTabProps {
   meals: MealEntry[];
   weights: WeightEntry[];
   workoutHistory: SavedWorkoutSession[];
+  recoveryCheckIns: RecoveryCheckIn[];
   weeklyGoal: number;
   onUpdateWeeklyGoal: (goal: number) => void;
+  onSaveRecoveryCheckIn: (entry: {
+    sleepHours: number;
+    sleepQuality: 1 | 2 | 3 | 4 | 5;
+    sorenessLevel: 1 | 2 | 3 | 4 | 5;
+  }) => void;
   onAddMeal: (meal: {
     name: string;
     kcal: number;
@@ -61,8 +69,10 @@ export function TodayTab({
   meals,
   weights,
   workoutHistory,
+  recoveryCheckIns,
   weeklyGoal,
   onUpdateWeeklyGoal,
+  onSaveRecoveryCheckIn,
   onAddMeal,
   onDeleteMeal,
   onLogWeight,
@@ -159,6 +169,16 @@ export function TodayTab({
 
       {/* Daily Fitness Tip */}
       <DailyFitnessTipCard lang={lang} />
+
+      {/* Daily Recovery Score Widget */}
+      <DailyRecoveryCard
+        lang={lang}
+        todayEpochDay={todayEpochDay}
+        checkIns={recoveryCheckIns}
+        workoutHistory={workoutHistory}
+        onSaveCheckIn={onSaveRecoveryCheckIn}
+        onStartWorkout={onNavigateToWorkout}
+      />
 
       {/* Weekly Workout Frequency Tracker */}
       <WeeklyFrequencyCard

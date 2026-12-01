@@ -50,6 +50,7 @@ interface CoachTabProps {
   weightUnit: WeightUnit;
   firebaseUser: User | null;
   authLoading: boolean;
+  accountLoading: boolean;
   account: UserAccount | null;
   initialProgressPayload: Omit<
     TraineeProgressDoc,
@@ -61,11 +62,62 @@ interface CoachTabProps {
   onError: (err: unknown) => void;
 }
 
+function getFriendlyAuthError(
+  err: unknown,
+  t: ReturnType<typeof getStrings>['coach'],
+  phase: 'signin' | 'create'
+): string {
+  const code =
+    typeof err === 'object' && err !== null && 'code' in err
+      ? String((err as { code?: unknown }).code)
+      : '';
+  const msg = (
+    err instanceof Error ? err.message : String(err)
+  ).toLowerCase();
+
+  if (code === 'auth/popup-blocked' || msg.includes('popup-blocked')) {
+    return t.errors.popupBlocked;
+  }
+  if (
+    code === 'auth/popup-closed-by-user' ||
+    code === 'auth/cancelled-popup-request' ||
+    msg.includes('popup-closed-by-user') ||
+    msg.includes('cancelled-popup-request')
+  ) {
+    return t.errors.popupClosed;
+  }
+  if (
+    code === 'auth/unauthorized-domain' ||
+    msg.includes('unauthorized-domain')
+  ) {
+    return t.errors.unauthorizedDomain;
+  }
+  if (
+    code === 'auth/network-request-failed' ||
+    msg.includes('network-request-failed') ||
+    msg.includes('client is offline') ||
+    msg.includes('unavailable') ||
+    msg.includes('failed to fetch') ||
+    msg.includes('network error')
+  ) {
+    return t.errors.networkError;
+  }
+  if (
+    code === 'permission-denied' ||
+    msg.includes('permission-denied') ||
+    msg.includes('missing or insufficient permissions')
+  ) {
+    return t.errors.permissionDenied;
+  }
+  return phase === 'signin' ? t.errors.genericSignIn : t.errors.genericCreate;
+}
+
 export function CoachTab({
   lang,
   weightUnit,
   firebaseUser,
   authLoading,
+  accountLoading,
   account,
   initialProgressPayload,
   onSignIn,
@@ -79,6 +131,7 @@ export function CoachTab({
   const [displayName, setDisplayName] = useState(
     firebaseUser?.displayName || ''
   );
+  const [isSigningIn, setIsSigningIn] = useState(false);
   const [isCreating, setIsCreating] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
 
@@ -88,9 +141,17 @@ export function CoachTab({
     }
   }, [firebaseUser, displayName]);
 
+  useEffect(() => {
+    setAuthError(null);
+  }, [firebaseUser?.uid, account?.uid]);
+
   const handleCreateAccount = async (e: FormEvent) => {
     e.preventDefault();
     if (!firebaseUser || isCreating) return;
+    if (!firebaseUser.emailVerified) {
+      setAuthError(t.errors.emailNotVerified);
+      return;
+    }
     setIsCreating(true);
     setAuthError(null);
     try {
@@ -102,16 +163,16 @@ export function CoachTab({
       );
       onAccountCreated(created);
     } catch (err) {
-      onError(err);
+      setAuthError(getFriendlyAuthError(err, t, 'create'));
     } finally {
       setIsCreating(false);
     }
   };
 
-  if (authLoading) {
+  if (authLoading || (firebaseUser && accountLoading && !account)) {
     return (
       <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-8 text-center text-sm text-slate-500 dark:text-slate-400">
-        ...
+        {t.checkingAccount}
       </div>
     );
   }
@@ -157,24 +218,31 @@ export function CoachTab({
           </div>
 
           {authError && (
-            <p className="text-xs font-medium text-rose-600 dark:text-rose-400">
-              {authError}
-            </p>
+            <div
+              role="alert"
+              className="rounded-xl border border-rose-200 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/30 p-3.5 flex items-start gap-2.5 text-xs sm:text-sm font-medium text-rose-700 dark:text-rose-300"
+            >
+              <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+              <span>{authError}</span>
+            </div>
           )}
 
           <button
             type="button"
+            disabled={isSigningIn}
             onClick={async () => {
+              if (isSigningIn) return;
               setAuthError(null);
+              setIsSigningIn(true);
               try {
                 await onSignIn();
               } catch (err) {
-                setAuthError(
-                  err instanceof Error ? err.message : 'Sign-in failed'
-                );
+                setAuthError(getFriendlyAuthError(err, t, 'signin'));
+              } finally {
+                setIsSigningIn(false);
               }
             }}
-            className="min-h-[48px] px-6 py-3 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-sm font-semibold inline-flex items-center gap-2 transition-colors"
+            className="min-h-[48px] px-6 py-3 rounded-xl bg-teal-600 hover:bg-teal-700 disabled:opacity-60 text-white text-sm font-semibold inline-flex items-center gap-2 transition-colors"
           >
             <LogIn className="w-4 h-4" />
             <span>{t.signInWithGoogle}</span>
@@ -189,9 +257,16 @@ export function CoachTab({
     return (
       <div className="space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-slate-50">
-            {t.chooseRoleTitle}
-          </h2>
+          <div>
+            <h2 className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-slate-50">
+              {t.chooseRoleTitle}
+            </h2>
+            {firebaseUser.email && (
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                {t.signedInAs(firebaseUser.email)}
+              </p>
+            )}
+          </div>
           <button
             type="button"
             onClick={() => void onSignOut()}
@@ -270,6 +345,16 @@ export function CoachTab({
               </p>
             </button>
           </div>
+
+          {authError && (
+            <div
+              role="alert"
+              className="rounded-xl border border-rose-200 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/30 p-3.5 flex items-start gap-2.5 text-xs sm:text-sm font-medium text-rose-700 dark:text-rose-300"
+            >
+              <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+              <span>{authError}</span>
+            </div>
+          )}
 
           <button
             type="submit"

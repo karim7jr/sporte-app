@@ -89,6 +89,7 @@ export default function App() {
 
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
+  const [accountLoading, setAccountLoading] = useState(false);
   const [account, setAccount] = useState<UserAccount | null>(null);
   const [firestoreError, setFirestoreError] = useState<Error | null>(null);
   const [videoExercise, setVideoExercise] = useState<Exercise | null>(null);
@@ -174,19 +175,30 @@ export default function App() {
       setAuthLoading(false);
       if (!user) {
         setAccount(null);
+        setAccountLoading(false);
+      } else {
+        setAccountLoading(true);
       }
     });
     return () => unsubAuth();
   }, []);
 
   useEffect(() => {
-    if (!firebaseUser) return;
+    if (!firebaseUser) {
+      setAccountLoading(false);
+      return;
+    }
+    setAccountLoading(true);
     const unsubAcc = subscribeUserAccount(
       firebaseUser.uid,
       (acc) => {
         setAccount(acc);
+        setAccountLoading(false);
       },
-      handleAsyncError
+      (err) => {
+        setAccountLoading(false);
+        handleAsyncError(err);
+      }
     );
     return () => unsubAcc();
   }, [firebaseUser, handleAsyncError]);
@@ -394,6 +406,33 @@ export default function App() {
         weights: [
           ...filtered,
           { dateEpochDay: day, weightKg, loggedAt: Date.now() },
+        ],
+      };
+    });
+  };
+
+  const handleSaveRecoveryCheckIn = (entry: {
+    sleepHours: number;
+    sleepQuality: 1 | 2 | 3 | 4 | 5;
+    sorenessLevel: 1 | 2 | 3 | 4 | 5;
+  }) => {
+    const day = getLocalEpochDay();
+    setTodayEpochDay(day);
+    setData((prev) => {
+      const filtered = prev.recoveryCheckIns.filter(
+        (c) => c.dateEpochDay !== day
+      );
+      return {
+        ...prev,
+        recoveryCheckIns: [
+          ...filtered,
+          {
+            dateEpochDay: day,
+            sleepHours: entry.sleepHours,
+            sleepQuality: entry.sleepQuality,
+            sorenessLevel: entry.sorenessLevel,
+            updatedAt: Date.now(),
+          },
         ],
       };
     });
@@ -683,6 +722,7 @@ export default function App() {
             meals={data.meals}
             weights={data.weights}
             workoutHistory={data.workoutHistory}
+            recoveryCheckIns={data.recoveryCheckIns}
             weeklyGoal={data.weeklyWorkoutGoal}
             onUpdateWeeklyGoal={(goal) =>
               setData((prev) => ({
@@ -690,6 +730,7 @@ export default function App() {
                 weeklyWorkoutGoal: Math.min(7, Math.max(1, goal)),
               }))
             }
+            onSaveRecoveryCheckIn={handleSaveRecoveryCheckIn}
             onAddMeal={handleAddMeal}
             onDeleteMeal={handleDeleteMeal}
             onLogWeight={handleLogWeight}
@@ -763,11 +804,15 @@ export default function App() {
             weightUnit={weightUnit}
             firebaseUser={firebaseUser}
             authLoading={authLoading}
+            accountLoading={accountLoading}
             account={account}
             initialProgressPayload={progressPayload}
             onSignIn={handleSignIn}
             onSignOut={handleSignOut}
-            onAccountCreated={(acc) => setAccount(acc)}
+            onAccountCreated={(acc) => {
+              setAccount(acc);
+              setAccountLoading(false);
+            }}
             onError={handleAsyncError}
           />
         )}
