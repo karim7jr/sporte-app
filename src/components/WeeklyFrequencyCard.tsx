@@ -112,7 +112,7 @@ export function WeeklyFrequencyCard({
   return (
     <section
       aria-label={t.title}
-      className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 sm:p-6"
+      className="rounded-2xl border border-slate-200 bg-white dm-card p-5 sm:p-6"
     >
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
         {/* Progress Ring + Consistency Streak + Summary */}
@@ -133,7 +133,7 @@ export function WeeklyFrequencyCard({
                   r={radius}
                   fill="none"
                   strokeWidth={strokeWidth}
-                  className="stroke-slate-100 dark:stroke-slate-800"
+                  className="stroke-slate-100 dark:stroke-[#1d283b]"
                 />
                 <circle
                   cx={size / 2}
@@ -163,7 +163,7 @@ export function WeeklyFrequencyCard({
                 className={`w-11 h-11 rounded-xl border flex items-center justify-center shrink-0 transition-colors ${
                   streak > 0
                     ? 'bg-amber-50 dark:bg-amber-950/50 border-amber-200 dark:border-amber-800/80 text-amber-600 dark:text-amber-400'
-                    : 'bg-slate-50 dark:bg-slate-800/70 border-slate-200 dark:border-slate-700 text-slate-400 dark:text-slate-500'
+                    : 'bg-slate-50 border-slate-200 dm-block text-slate-400 dark:text-slate-500'
                 }`}
               >
                 <Flame className="w-5 h-5" />
@@ -194,7 +194,7 @@ export function WeeklyFrequencyCard({
             </div>
           </div>
 
-          <div className="hidden sm:block h-12 w-px bg-slate-200 dark:bg-slate-800 shrink-0" aria-hidden="true" />
+          <div className="hidden sm:block h-12 w-px bg-slate-200 dark:bg-[#1d2738] shrink-0" aria-hidden="true" />
 
           <div className="min-w-0">
             <div className="flex items-center gap-2 text-sm font-medium text-slate-600 dark:text-slate-400">
@@ -227,7 +227,7 @@ export function WeeklyFrequencyCard({
               onClick={() => onUpdateWeeklyGoal(Math.max(1, weeklyGoal - 1))}
               disabled={weeklyGoal <= 1}
               aria-label={t.decreaseGoal}
-              className="min-h-[44px] min-w-[44px] rounded-xl border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-40 flex items-center justify-center transition-colors"
+              className="min-h-[44px] min-w-[44px] rounded-xl border border-slate-200 dm-btn-secondary text-slate-700 dark:text-slate-200 hover:bg-slate-50 disabled:opacity-40 flex items-center justify-center transition-colors"
             >
               <Minus className="w-4 h-4" />
             </button>
@@ -239,7 +239,7 @@ export function WeeklyFrequencyCard({
               onClick={() => onUpdateWeeklyGoal(Math.min(7, weeklyGoal + 1))}
               disabled={weeklyGoal >= 7}
               aria-label={t.increaseGoal}
-              className="min-h-[44px] min-w-[44px] rounded-xl border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-40 flex items-center justify-center transition-colors"
+              className="min-h-[44px] min-w-[44px] rounded-xl border border-slate-200 dm-btn-secondary text-slate-700 dark:text-slate-200 hover:bg-slate-50 disabled:opacity-40 flex items-center justify-center transition-colors"
             >
               <Plus className="w-4 h-4" />
             </button>
@@ -258,7 +258,7 @@ export function WeeklyFrequencyCard({
       </div>
 
       {/* 7-Day Week Activity Strip */}
-      <div className="mt-5 pt-4 border-t border-slate-100 dark:border-slate-800 grid grid-cols-7 gap-2">
+      <div className="mt-5 pt-4 border-t border-slate-100 dm-divider grid grid-cols-7 gap-2">
         {weekEpochDays.map((day, idx) => {
           const done = activeDays.has(day);
           const isToday = day === todayEpochDay;
@@ -279,7 +279,7 @@ export function WeeklyFrequencyCard({
                     ? 'bg-teal-600 dark:bg-teal-500 text-white'
                     : isToday
                     ? 'border-2 border-teal-600 dark:border-teal-400 text-teal-700 dark:text-teal-300'
-                    : 'bg-slate-100 dark:bg-slate-800 text-slate-400 dark:text-slate-500'
+                    : 'bg-slate-100 dark:bg-[#1a2435] border border-transparent dark:border-[#27354b] text-slate-400 dark:text-slate-500'
                 }`}
               >
                 {done ? (

@@ -201,13 +201,13 @@ export function ProfileTab({
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         <form
           onSubmit={handleSubmit}
-          className="lg:col-span-7 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 sm:p-6 space-y-5"
+          className="lg:col-span-7 rounded-2xl border border-slate-200 bg-white dm-card p-5 sm:p-6 space-y-5"
         >
           <div>
             <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">
               {t.gender}
             </label>
-            <div className="grid grid-cols-2 gap-2 p-1 rounded-xl bg-slate-100 dark:bg-slate-800">
+            <div className="grid grid-cols-2 gap-2 p-1 rounded-xl border border-slate-200/80 bg-slate-100 dm-track">
               {[Gender.MALE, Gender.FEMALE].map((g) => (
                 <button
                   key={g}
@@ -215,7 +215,7 @@ export function ProfileTab({
                   onClick={() => setGender(g)}
                   className={`min-h-[44px] rounded-lg text-sm font-semibold transition-colors ${
                     gender === g
-                      ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-50 shadow-sm'
+                      ? 'bg-white text-slate-900 shadow-sm dm-thumb dark:text-slate-50'
                       : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
                   }`}
                 >
@@ -235,7 +235,7 @@ export function ProfileTab({
                 inputMode="numeric"
                 value={age}
                 onChange={(e) => setAge(e.target.value)}
-                className="w-full min-h-[44px] px-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 text-sm font-mono tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500"
+                className="w-full min-h-[44px] px-3.5 rounded-xl border border-slate-200 bg-slate-50 dm-input text-sm font-mono tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500"
               />
               {errors.age && (
                 <p className="mt-1 text-xs text-rose-600 dark:text-rose-400">
@@ -254,7 +254,7 @@ export function ProfileTab({
                 inputMode="decimal"
                 value={weightInput}
                 onChange={(e) => setWeightInput(e.target.value)}
-                className="w-full min-h-[44px] px-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 text-sm font-mono tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500"
+                className="w-full min-h-[44px] px-3.5 rounded-xl border border-slate-200 bg-slate-50 dm-input text-sm font-mono tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500"
               />
               {errors.weight && (
                 <p className="mt-1 text-xs text-rose-600 dark:text-rose-400">
@@ -273,7 +273,7 @@ export function ProfileTab({
                 inputMode="decimal"
                 value={heightCm}
                 onChange={(e) => setHeightCm(e.target.value)}
-                className="w-full min-h-[44px] px-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 text-sm font-mono tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500"
+                className="w-full min-h-[44px] px-3.5 rounded-xl border border-slate-200 bg-slate-50 dm-input text-sm font-mono tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500"
               />
               {errors.height && (
                 <p className="mt-1 text-xs text-rose-600 dark:text-rose-400">
@@ -290,7 +290,7 @@ export function ProfileTab({
             <select
               value={activity}
               onChange={(e) => setActivity(e.target.value as ActivityLevel)}
-              className="w-full min-h-[44px] px-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500"
+              className="w-full min-h-[44px] px-3.5 rounded-xl border border-slate-200 bg-slate-50 dm-input text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500"
             >
               {Object.values(ActivityLevel).map((lvl) => (
                 <option key={lvl} value={lvl}>
@@ -312,8 +312,8 @@ export function ProfileTab({
                   onClick={() => setGoal(g)}
                   className={`min-h-[44px] px-3 py-2 rounded-xl border text-xs font-semibold transition-colors ${
                     goal === g
-                      ? 'bg-teal-50 dark:bg-teal-950/60 border-teal-500 text-teal-800 dark:text-teal-200'
-                      : 'border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
+                      ? 'bg-teal-50 dark:bg-[#10252b] border-teal-500 text-teal-800 dark:text-teal-200'
+                      : 'border-slate-200 dm-btn-secondary text-slate-700 dark:text-slate-300 hover:bg-slate-50'
                   }`}
                 >
                   {t.goals[g]}
@@ -338,14 +338,14 @@ export function ProfileTab({
           </button>
         </form>
 
-        <section className="lg:col-span-5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 sm:p-6 space-y-5">
+        <section className="lg:col-span-5 rounded-2xl border border-slate-200 bg-white dm-card p-5 sm:p-6 space-y-5">
           <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">
             {t.resultsTitle}
           </h3>
 
           {profile ? (
             <div className="space-y-4">
-              <div className="rounded-xl bg-teal-50 dark:bg-teal-950/40 border border-teal-200 dark:border-teal-800/60 p-4">
+              <div className="rounded-xl bg-teal-50 dark:bg-[#10252b] border border-teal-200 dark:border-teal-700/60 p-4">
                 <p className="text-xs font-medium text-teal-800 dark:text-teal-300">
                   {t.targetLabel}
                 </p>
@@ -355,7 +355,7 @@ export function ProfileTab({
               </div>
 
               <div className="grid grid-cols-2 gap-3">
-                <div className="rounded-xl border border-slate-200 dark:border-slate-800 p-3.5">
+                <div className="rounded-xl border border-slate-200 bg-slate-50/70 dm-block p-3.5">
                   <p className="text-xs text-slate-500 dark:text-slate-400">
                     {t.bmrLabel}
                   </p>
@@ -363,7 +363,7 @@ export function ProfileTab({
                     {profile.bmr} kcal
                   </p>
                 </div>
-                <div className="rounded-xl border border-slate-200 dark:border-slate-800 p-3.5">
+                <div className="rounded-xl border border-slate-200 bg-slate-50/70 dm-block p-3.5">
                   <p className="text-xs text-slate-500 dark:text-slate-400">
                     {t.tdeeLabel}
                   </p>
@@ -373,7 +373,7 @@ export function ProfileTab({
                 </div>
               </div>
 
-              <div className="grid grid-cols-3 gap-3 pt-2 border-t border-slate-100 dark:border-slate-800">
+              <div className="grid grid-cols-3 gap-3 pt-2 border-t border-slate-100 dm-divider">
                 <div>
                   <p className="text-xs text-slate-500 dark:text-slate-400">
                     {macroLabels.protein}
@@ -412,7 +412,7 @@ export function ProfileTab({
       </div>
 
       {/* Macro Auto-Calculator */}
-      <section className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 sm:p-6 space-y-5">
+      <section className="rounded-2xl border border-slate-200 bg-white dm-card p-5 sm:p-6 space-y-5">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
             <div className="flex items-center gap-2 text-base font-semibold text-slate-900 dark:text-slate-100">
@@ -448,7 +448,7 @@ export function ProfileTab({
                 setAutoCalories(e.target.value);
                 if (autoError) setAutoError(null);
               }}
-              className="w-full min-h-[44px] px-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 text-sm font-mono tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500"
+              className="w-full min-h-[44px] px-3.5 rounded-xl border border-slate-200 bg-slate-50 dm-input text-sm font-mono tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500"
             />
           </div>
 
@@ -463,7 +463,7 @@ export function ProfileTab({
               id="macro-auto-activity"
               value={autoActivity}
               onChange={(e) => setAutoActivity(e.target.value as ActivityLevel)}
-              className="w-full min-h-[44px] px-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500"
+              className="w-full min-h-[44px] px-3.5 rounded-xl border border-slate-200 bg-slate-50 dm-input text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500"
             >
               {Object.values(ActivityLevel).map((lvl) => (
                 <option key={lvl} value={lvl}>
@@ -480,8 +480,8 @@ export function ProfileTab({
           </p>
         )}
 
-        <div className="pt-4 border-t border-slate-100 dark:border-slate-800 space-y-4">
-          <div className="h-2.5 w-full rounded-full overflow-hidden flex bg-slate-100 dark:bg-slate-800">
+        <div className="pt-4 border-t border-slate-100 dm-divider space-y-4">
+          <div className="h-2.5 w-full rounded-full overflow-hidden flex bg-slate-100 dark:bg-[#1a2435]">
             <div
               className="h-full bg-teal-600 dark:bg-teal-400 transition-[width] duration-200"
               style={{ width: `${autoSuggestion.ratios.proteinPct}%` }}
@@ -497,7 +497,7 @@ export function ProfileTab({
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <div className="rounded-xl border border-slate-200 dark:border-slate-800 p-4">
+            <div className="rounded-xl border border-slate-200 bg-slate-50/70 dm-block p-4">
               <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
                 <span className="font-medium text-teal-700 dark:text-teal-400">
                   {macroLabels.protein}
@@ -515,7 +515,7 @@ export function ProfileTab({
               </p>
             </div>
 
-            <div className="rounded-xl border border-slate-200 dark:border-slate-800 p-4">
+            <div className="rounded-xl border border-slate-200 bg-slate-50/70 dm-block p-4">
               <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
                 <span className="font-medium text-sky-700 dark:text-sky-400">
                   {macroLabels.carbs}
@@ -533,7 +533,7 @@ export function ProfileTab({
               </p>
             </div>
 
-            <div className="rounded-xl border border-slate-200 dark:border-slate-800 p-4">
+            <div className="rounded-xl border border-slate-200 bg-slate-50/70 dm-block p-4">
               <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
                 <span className="font-medium text-amber-700 dark:text-amber-400">
                   {macroLabels.fat}

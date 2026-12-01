@@ -7,6 +7,32 @@
     --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
   }
 
+  .dark {
+    color-scheme: dark;
+    --dm-canvas: #090d14;
+    --dm-surface-card: #111824;
+    --dm-surface-card-muted: #0d131d;
+    --dm-surface-block: #172030;
+    --dm-surface-block-hover: #1d283b;
+    --dm-surface-input: #141c2a;
+    --dm-surface-input-focus: #182233;
+    --dm-surface-well: #0f1622;
+    --dm-surface-nav: rgba(18, 26, 39, 0.92);
+    --dm-surface-modal: #151f2f;
+    --dm-surface-thumb: #243248;
+    --dm-border-subtle: #1d2738;
+    --dm-border-card: #212c3f;
+    --dm-border-block: #2a384f;
+    --dm-border-modal: #2f405b;
+    --dm-elev-card: inset 0 1px 0 rgba(255, 255, 255, 0.045), 0 10px 26px -10px rgba(0, 0, 0, 0.55);
+    --dm-elev-card-muted: inset 0 1px 0 rgba(255, 255, 255, 0.025), 0 6px 18px -10px rgba(0, 0, 0, 0.45);
+    --dm-elev-block: inset 0 1px 0 rgba(255, 255, 255, 0.035), 0 4px 12px -4px rgba(0, 0, 0, 0.35);
+    --dm-elev-nav: 0 6px 24px -8px rgba(0, 0, 0, 0.65);
+    --dm-elev-nav-bottom: 0 -6px 24px -8px rgba(0, 0, 0, 0.65);
+    --dm-elev-modal: inset 0 1px 0 rgba(255, 255, 255, 0.065), 0 24px 48px -12px rgba(0, 0, 0, 0.75);
+    --dm-elev-thumb: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 2px 6px rgba(0, 0, 0, 0.38);
+  }
+
   html {
     font-family: var(--font-sans);
     scroll-behavior: smooth;
@@ -14,5 +40,109 @@
 
   .tabular-nums {
     font-variant-numeric: tabular-nums;
+  }
+}
+
+@layer utilities {
+  .dark .dm-canvas {
+    background-color: var(--dm-canvas);
+  }
+
+  .dark .dm-card {
+    background-color: var(--dm-surface-card);
+    border-color: var(--dm-border-card);
+    box-shadow: var(--dm-elev-card);
+  }
+
+  .dark .dm-card-muted {
+    background-color: var(--dm-surface-card-muted);
+    border-color: var(--dm-border-subtle);
+    box-shadow: var(--dm-elev-card-muted);
+  }
+
+  .dark .dm-block {
+    background-color: var(--dm-surface-block);
+    border-color: var(--dm-border-block);
+    box-shadow: var(--dm-elev-block);
+  }
+
+  .dark .dm-block-interactive {
+    background-color: var(--dm-surface-block);
+    border-color: var(--dm-border-block);
+    box-shadow: var(--dm-elev-block);
+  }
+
+  .dark .dm-block-interactive:hover {
+    background-color: var(--dm-surface-block-hover);
+    border-color: #364764;
+  }
+
+  .dark .dm-input {
+    background-color: var(--dm-surface-input);
+    border-color: var(--dm-border-block);
+  }
+
+  .dark .dm-input:focus {
+    background-color: var(--dm-surface-input-focus);
+  }
+
+  .dark .dm-well {
+    background-color: var(--dm-surface-well);
+    border-color: var(--dm-border-block);
+  }
+
+  .dark .dm-track {
+    background-color: var(--dm-surface-input);
+    border-color: var(--dm-border-card);
+  }
+
+  .dark .dm-thumb {
+    background-color: var(--dm-surface-thumb);
+    box-shadow: var(--dm-elev-thumb);
+  }
+
+  .dark .dm-nav {
+    background-color: var(--dm-surface-nav);
+    border-color: var(--dm-border-card);
+    box-shadow: var(--dm-elev-nav);
+  }
+
+  .dark .dm-nav-bottom {
+    background-color: var(--dm-surface-nav);
+    border-color: var(--dm-border-card);
+    box-shadow: var(--dm-elev-nav-bottom);
+  }
+
+  .dark .dm-modal {
+    background-color: var(--dm-surface-modal);
+    border-color: var(--dm-border-modal);
+    box-shadow: var(--dm-elev-modal);
+  }
+
+  .dark .dm-btn-secondary {
+    background-color: var(--dm-surface-block);
+    border-color: var(--dm-border-block);
+  }
+
+  .dark .dm-btn-secondary:hover {
+    background-color: var(--dm-surface-block-hover);
+    border-color: #384a66;
+  }
+
+  .dark .dm-divider {
+    border-color: var(--dm-border-subtle);
+  }
+
+  .dark .dm-divide-list > :not(:last-child) {
+    border-color: var(--dm-border-subtle);
+  }
+
+  .dark .recharts-cartesian-axis-tick-value {
+    fill: #94a3b8;
+  }
+
+  .dark .recharts-cartesian-grid line {
+    stroke: #2c3a50;
+    stroke-opacity: 0.55;
   }
 }

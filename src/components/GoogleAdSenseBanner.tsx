@@ -99,7 +99,7 @@ export function GoogleAdSenseBanner({
   return (
     <aside
       aria-label={t.sponsoredLabel}
-      className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/50 p-4 sm:p-5"
+      className="rounded-2xl border border-slate-200 bg-slate-50/70 dm-card-muted p-4 sm:p-5"
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-500 dark:text-slate-400">
@@ -113,7 +113,7 @@ export function GoogleAdSenseBanner({
         <button
           type="button"
           onClick={onOpenProModal}
-          className="min-h-[44px] px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-100 text-xs font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
+          className="min-h-[44px] px-3.5 py-2 rounded-xl border border-slate-200 bg-white dm-btn-secondary hover:bg-slate-100 text-slate-800 dark:text-slate-100 text-xs font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
         >
           <Crown className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400 shrink-0" />
           <span>{t.removeAdsCta}</span>
@@ -121,7 +121,7 @@ export function GoogleAdSenseBanner({
       </div>
 
       {renderLiveUnit ? (
-        <div className="mt-3 w-full overflow-hidden rounded-xl bg-white/60 dark:bg-slate-950/40 min-h-[90px] flex items-center justify-center">
+        <div className="mt-3 w-full overflow-hidden rounded-xl bg-white/60 dark:bg-[#090d14]/80 min-h-[90px] flex items-center justify-center">
           <ins
             ref={insRef}
             key={`${adClient}-${adSlot}-${placementIndex}`}

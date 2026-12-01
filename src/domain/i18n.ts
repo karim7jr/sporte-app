@@ -2,7 +2,7 @@ import { ActivityLevel, EquipmentType, Gender, Goal, Language, MuscleGroup, Weig
 
 export const STRINGS = {
   ar: {
-    appName: 'قوة فيت',
+    appName: 'عزم فيت',
     tabs: {
       today: 'اليوم',
       workout: 'التمرين',
@@ -18,10 +18,18 @@ export const STRINGS = {
     pwa: {
       installBtn: 'تثبيت التطبيق',
       installIosBtn: 'تثبيت على iOS',
-      iosModalTitle: 'تثبيت قوة فيت على الآيفون / الآيباد',
+      installAndroidBtn: 'تثبيت أندرويد',
+      iosModalTitle: 'تثبيت عزم فيت على الآيفون / الآيباد',
       iosStep1Prefix: 'اضغط على زر المشاركة',
       iosStep1Suffix: 'في شريط سفاري السفلي.',
       iosStep2: 'مرر للأسفل واختر "إضافة إلى الشاشة الرئيسية".',
+      androidModalTitle: 'تثبيت عزم فيت كتطبيق أندرويد',
+      androidStepIframe: 'افتح التطبيق أولاً في متصفح Chrome بنسخة كاملة خارج المعاينة.',
+      androidStep1: 'اضغط على قائمة Chrome (⋮) في أعلى المتصفح.',
+      androidStep2: 'اختر "تثبيت التطبيق" أو "إضافة إلى الشاشة الرئيسية".',
+      androidOpenChromeBtn: 'فتح في Chrome الآن',
+      downloadApkBtn: 'تحميل ملف APK للأندرويد',
+      androidApkReadyNote: 'يمكنك تثبيت التطبيق مباشرة عبر Chrome أو تنزيل ملف APK وتثبيته على أي هاتف أندرويد.',
       close: 'إغلاق',
     },
     offline: {
@@ -42,7 +50,7 @@ export const STRINGS = {
           : `تمت مزامنة ${count} تغييرات معلّقة مع السحابة.`,
     },
     monetization: {
-      cardTitle: 'عضوية قوة فيت والتصدير',
+      cardTitle: 'عضوية عزم فيت والتصدير',
       tierFree: 'الخطة المجانية · إعلانات خفيفة',
       tierMonthly: 'Pro شهري · بدون إعلانات',
       tierAnnual: 'Pro سنوي · بدون إعلانات',
@@ -55,7 +63,7 @@ export const STRINGS = {
       sponsoredLabel: 'إعلان خفيف',
       removeAdsCta: 'إزالة الإعلانات ($2.99/شهر)',
       modalKicker: 'نموذج الاشتراك البسيط',
-      modalTitle: 'قوة فيت Pro — بسيط وبدون إزعاج',
+      modalTitle: 'عزم فيت Pro — بسيط وبدون إزعاج',
       modalSubtitle: 'ادعم التطبيق واستمتع بتجربة خالية من الإعلانات وتصدير كامل لبياناتك بتكلفة شهرية أو سنوية رمزية.',
       close: 'إغلاق',
       billingCycleLabel: 'دورة الفوترة',
@@ -68,7 +76,7 @@ export const STRINGS = {
         'مؤقت الراحة بالخلفية وحاسبة الماكروز',
         'إعلانات خفيفة غير مزعجة أسفل الشاشة',
       ] as readonly string[],
-      proTitle: 'قوة فيت Pro',
+      proTitle: 'عزم فيت Pro',
       proSubtitle: 'تكلفة بسيطة · إلغاء في أي وقت',
       annualSavingsHint: 'وفّر 30% مع الاشتراك السنوي',
       proFeatures: [
@@ -90,6 +98,11 @@ export const STRINGS = {
       lbsShort: 'باوند (lbs)',
     },
     today: {
+      heroCover: {
+        title: 'عزم فيت — بوصلتك للقوة والتعافي',
+        subtitle: 'محرك حمل تدريجي ذكي، تحليل يومي للتعافي، مزامنة أندرويد، وحاسبة تغذية دقيقة.',
+        startBtn: 'ابدأ التمرين',
+      },
       title: 'ملخص اليوم',
       caloriesTitle: 'السعرات الحرارية',
       calorieProgress: (consumed: number, target: number) => `${consumed} / ${target} سعرة`,
@@ -243,6 +256,41 @@ export const STRINGS = {
             cta: 'ابدأ جلسة تعافي خفيفة',
           },
         },
+      },
+      androidHealth: {
+        title: 'نشاط أندرويد والمزامنة الصحية',
+        subtitle: 'تتبع الخطوات والحرق النشط مع استيراد مباشر من Health Connect و Google Fit',
+        stepsLabel: 'الخطوات اليوم',
+        stepsOfGoal: (steps: number, goal: number) =>
+          `${steps.toLocaleString('en-US')} / ${goal.toLocaleString('en-US')} خطوة`,
+        goalReached: 'تحقق هدف الخطوات',
+        remainingSteps: (left: number) => `متبقي ${left.toLocaleString('en-US')} خطوة`,
+        activeBurnLabel: 'الحرق النشط',
+        activeBurnValue: (kcal: number) => `${kcal.toLocaleString('en-US')} سعرة`,
+        stepsGoalLabel: 'هدف الخطوات',
+        decreaseStepsGoal: 'تقليل هدف الخطوات',
+        increaseStepsGoal: 'زيادة هدف الخطوات',
+        quickAdd1k: '+1,000 خطوة',
+        quickAdd2500: '+2,500 خطوة',
+        editTodayBtn: 'تعديل يدوي',
+        saveTodayBtn: 'حفظ القراءة',
+        stepsInputLabel: 'عدد الخطوات',
+        caloriesInputLabel: 'السعرات النشطة',
+        importBtn: 'استيراد من Google Fit / Health Connect',
+        nativeSyncBtn: 'مزامنة Health Connect الفورية',
+        howToExportBtn: 'طريقة تصدير الملف من أندرويد',
+        howToExportBody:
+          'من أندرويد: افتح تطبيق Health Connect ← تصدير البيانات، أو افتح takeout.google.com واختر Google Fit (ملف Daily activity metrics.csv أو JSON)، ثم ارفعه هنا لتحديث الخطوات والنوم والوزن تلقائياً.',
+        sourceLabels: {
+          manual: 'إدخال يدوي',
+          import: 'مستورد من ملف صحي',
+          health_connect: 'متزامن مع Health Connect',
+        },
+        importSuccess: (days: number, sleepDays: number, weightDays: number) =>
+          `تم استيراد ${days} يوم نشاط${sleepDays > 0 ? ` · ${sleepDays} أيام نوم للتعافي` : ''}${weightDays > 0 ? ` · ${weightDays} قياسات وزن` : ''}.`,
+        importEmptyError:
+          'لم يُعثر على أعمدة خطوات أو نوم أو وزن صالحة في الملف. تأكد من رفع CSV أو JSON من Google Fit أو Health Connect.',
+        nativeSyncedNotice: 'تمت مزامنة بيانات Health Connect لليوم.',
       },
     },
     workout: {
@@ -454,14 +502,21 @@ export const STRINGS = {
           'يجب أن يكون البريد الإلكتروني موثقاً لإكمال التسجيل السحابي.',
         permissionDenied:
           'تعذر حفظ الحساب بسبب صلاحيات قاعدة البيانات. أعد المحاولة أو تواصل مع الدعم.',
+        webStorageUnsupported:
+          'المتصفح يعطّل تخزين الجلسات أو ملفات تعريف الارتباط اللازمة لتسجيل الدخول. فعّل الكوكيز أو استخدم Chrome / Safari.',
+        tooManyRequests:
+          'تمت محاولات تسجيل دخول كثيرة خلال وقت قصير. انتظر دقيقة ثم أعد المحاولة.',
+        accountExistsDifferentCred:
+          'هذا البريد مسجل مسبقاً بطريقة دخول مختلفة.',
         genericSignIn: 'تعذر تسجيل الدخول بحساب Google. حاول مرة أخرى أو افتح التطبيق في المتصفح.',
         genericCreate: 'حدث خطأ أثناء إنشاء الحساب. يرجى المحاولة مرة أخرى.',
         retryBtn: 'إعادة المحاولة',
+        dismissError: 'إغلاق التنبيه',
       },
     },
   },
   en: {
-    appName: 'QowaFit',
+    appName: 'AzmFit',
     tabs: {
       today: 'Today',
       workout: 'Workout',
@@ -477,10 +532,18 @@ export const STRINGS = {
     pwa: {
       installBtn: 'Install App',
       installIosBtn: 'Install iOS',
-      iosModalTitle: 'Install QowaFit on iPhone / iPad',
+      installAndroidBtn: 'Install Android',
+      iosModalTitle: 'Install AzmFit on iPhone / iPad',
       iosStep1Prefix: 'Tap the Share button',
       iosStep1Suffix: 'in the Safari toolbar.',
       iosStep2: 'Scroll down and tap "Add to Home Screen".',
+      androidModalTitle: 'Install AzmFit on Android',
+      androidStepIframe: 'Open AzmFit in a standalone Chrome tab first.',
+      androidStep1: 'Tap the Chrome menu (⋮) in the top corner.',
+      androidStep2: 'Tap "Install app" or "Add to Home screen".',
+      androidOpenChromeBtn: 'Open in Chrome Now',
+      downloadApkBtn: 'Download Android APK',
+      androidApkReadyNote: 'Install directly via Chrome or download the Android APK package.',
       close: 'Close',
     },
     offline: {
@@ -501,7 +564,7 @@ export const STRINGS = {
           : `${count} pending changes synced to the cloud.`,
     },
     monetization: {
-      cardTitle: 'QowaFit Membership & Export',
+      cardTitle: 'AzmFit Membership & Export',
       tierFree: 'Free Plan · Light Ads',
       tierMonthly: 'Pro Monthly · Ad-Free',
       tierAnnual: 'Pro Annual · Ad-Free',
@@ -514,7 +577,7 @@ export const STRINGS = {
       sponsoredLabel: 'Sponsored',
       removeAdsCta: 'Remove Ads ($2.99/mo)',
       modalKicker: 'Simple Pricing',
-      modalTitle: 'QowaFit Pro — Clean & Affordable',
+      modalTitle: 'AzmFit Pro — Clean & Affordable',
       modalSubtitle: 'Enjoy a completely ad-free training log and one-click CSV data exports at a simple, low-cost subscription.',
       close: 'Close',
       billingCycleLabel: 'Billing cycle',
@@ -527,7 +590,7 @@ export const STRINGS = {
         'Background rest timer & macro auto-calculator',
         'Light, non-intrusive bottom sponsored placement',
       ] as readonly string[],
-      proTitle: 'QowaFit Pro',
+      proTitle: 'AzmFit Pro',
       proSubtitle: 'Simple pricing · Cancel anytime',
       annualSavingsHint: 'Save 30% with annual billing',
       proFeatures: [
@@ -549,6 +612,11 @@ export const STRINGS = {
       lbsShort: 'lbs',
     },
     today: {
+      heroCover: {
+        title: 'AzmFit — Peak Strength & Recovery',
+        subtitle: 'Smart progressive overload engine, daily recovery analytics, Android Health Connect sync, and precision macros.',
+        startBtn: 'Start Workout',
+      },
       title: 'Daily Overview',
       caloriesTitle: 'Calorie Target',
       calorieProgress: (consumed: number, target: number) => `${consumed} / ${target} kcal`,
@@ -693,6 +761,41 @@ export const STRINGS = {
             cta: 'Start Recovery Session',
           },
         },
+      },
+      androidHealth: {
+        title: 'Android Activity & Health Sync',
+        subtitle: 'Track daily steps & active burn with direct Health Connect & Google Fit file import',
+        stepsLabel: "Today's Steps",
+        stepsOfGoal: (steps: number, goal: number) =>
+          `${steps.toLocaleString('en-US')} / ${goal.toLocaleString('en-US')} steps`,
+        goalReached: 'Daily step goal reached',
+        remainingSteps: (left: number) => `${left.toLocaleString('en-US')} steps remaining`,
+        activeBurnLabel: 'Active Burn',
+        activeBurnValue: (kcal: number) => `${kcal.toLocaleString('en-US')} kcal`,
+        stepsGoalLabel: 'Step goal',
+        decreaseStepsGoal: 'Decrease step goal',
+        increaseStepsGoal: 'Increase step goal',
+        quickAdd1k: '+1,000 steps',
+        quickAdd2500: '+2,500 steps',
+        editTodayBtn: 'Edit manually',
+        saveTodayBtn: 'Save Activity',
+        stepsInputLabel: 'Steps',
+        caloriesInputLabel: 'Active kcal',
+        importBtn: 'Import Google Fit / Health Connect',
+        nativeSyncBtn: 'Sync Health Connect Now',
+        howToExportBtn: 'How to export on Android',
+        howToExportBody:
+          'On Android: open Health Connect export or download Daily activity metrics.csv / JSON from takeout.google.com (Google Fit), then pick the file here to sync steps, sleep, and weight.',
+        sourceLabels: {
+          manual: 'Manual entry',
+          import: 'Imported health file',
+          health_connect: 'Health Connect synced',
+        },
+        importSuccess: (days: number, sleepDays: number, weightDays: number) =>
+          `Imported ${days} activity day(s)${sleepDays > 0 ? ` · ${sleepDays} sleep day(s)` : ''}${weightDays > 0 ? ` · ${weightDays} weight log(s)` : ''}.`,
+        importEmptyError:
+          'No valid steps, sleep, or weight rows found. Upload a CSV or JSON file from Google Fit Takeout or Health Connect.',
+        nativeSyncedNotice: "Synced today's Health Connect metrics.",
       },
     },
     workout: {
@@ -904,9 +1007,16 @@ export const STRINGS = {
           'Your email address must be verified to register a cloud account.',
         permissionDenied:
           'Account save was rejected by database permissions. Please retry or check account status.',
+        webStorageUnsupported:
+          'Browser storage or cookies required for sign-in are disabled. Enable cookies or open in Chrome / Safari.',
+        tooManyRequests:
+          'Too many sign-in attempts in a short time. Please wait a minute and try again.',
+        accountExistsDifferentCred:
+          'An account already exists with the same email using a different sign-in method.',
         genericSignIn: 'Could not sign in with Google. Try again or open in a standalone browser tab.',
         genericCreate: 'Failed to create account. Please try again.',
         retryBtn: 'Retry',
+        dismissError: 'Dismiss',
       },
     },
   },

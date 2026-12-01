@@ -32,7 +32,7 @@ export function WarmupSection({ lang, exercises }: WarmupSectionProps) {
   return (
     <section
       aria-label={t.title}
-      className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 sm:p-5 space-y-4"
+      className="rounded-2xl border border-slate-200 bg-white dm-card p-4 sm:p-5 space-y-4"
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
@@ -60,7 +60,7 @@ export function WarmupSection({ lang, exercises }: WarmupSectionProps) {
           type="button"
           onClick={() => setExpanded((prev) => !prev)}
           aria-expanded={expanded}
-          className="min-h-[44px] px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
+          className="min-h-[44px] px-3.5 py-2 rounded-xl border border-slate-200 dm-btn-secondary text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
         >
           <span>{expanded ? t.toggleHide : t.toggleShow}</span>
           {expanded ? (
@@ -72,7 +72,7 @@ export function WarmupSection({ lang, exercises }: WarmupSectionProps) {
       </div>
 
       {expanded && (
-        <ul className="divide-y divide-slate-100 dark:divide-slate-800 border-t border-slate-100 dark:border-slate-800">
+        <ul className="divide-y divide-slate-100 dm-divide-list border-t border-slate-100 dm-divider">
           {drills.map((drill) => {
             const done = Boolean(checkedIds[drill.id]);
             return (
@@ -81,13 +81,13 @@ export function WarmupSection({ lang, exercises }: WarmupSectionProps) {
                   type="button"
                   onClick={() => toggleDrill(drill.id)}
                   aria-pressed={done}
-                  className="w-full min-h-[44px] text-start flex items-start gap-3 rounded-xl p-1.5 -mx-1.5 hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors"
+                  className="w-full min-h-[44px] text-start flex items-start gap-3 rounded-xl p-1.5 -mx-1.5 hover:bg-slate-50 dark:hover:bg-[#1a2436] transition-colors"
                 >
                   <span
                     className={`mt-0.5 w-6 h-6 rounded-lg flex items-center justify-center shrink-0 transition-colors ${
                       done
                         ? 'bg-teal-600 text-white'
-                        : 'border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-transparent'
+                        : 'border border-slate-300 bg-white dm-well text-transparent'
                     }`}
                   >
                     <Check className="w-3.5 h-3.5" />

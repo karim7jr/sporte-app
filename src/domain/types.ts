@@ -133,3 +133,15 @@ export interface RecoveryCheckIn {
   updatedAt: number;
 }
 
+export type HealthSyncSource = 'manual' | 'import' | 'health_connect';
+
+export interface DailyActivityEntry {
+  dateEpochDay: number;
+  steps: number;
+  activeCalories: number;
+  sleepHours?: number;
+  source: HealthSyncSource;
+  updatedAt: number;
+}
+
+

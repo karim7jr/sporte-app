@@ -1,0 +1,74 @@
+import { useState } from 'react';
+import { Dumbbell } from 'lucide-react';
+import { getStrings } from '../domain/i18n';
+import { Language } from '../domain/types';
+
+interface AppCoverShowcaseProps {
+  lang: Language;
+  onStartWorkout: () => void;
+}
+
+export function AppCoverShowcase({
+  lang,
+  onStartWorkout,
+}: AppCoverShowcaseProps) {
+  const t = getStrings(lang);
+  const cover = t.today.heroCover;
+  const [coverFailed, setCoverFailed] = useState(false);
+
+  return (
+    <section
+      aria-label={t.appName}
+      className="relative overflow-hidden rounded-2xl border border-slate-800 dark:border-[#26354d] bg-slate-950 text-white shadow-sm dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.06),0_12px_30px_-10px_rgba(0,0,0,0.65)]"
+    >
+      {!coverFailed ? (
+        <img
+          src="/src/assets/images/app_cover_banner_1796124231921.jpg"
+          alt={cover.title}
+          referrerPolicy="no-referrer"
+          onError={() => setCoverFailed(true)}
+          className="absolute inset-0 h-full w-full object-cover object-center opacity-85"
+        />
+      ) : (
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 bg-gradient-to-br from-slate-950 via-teal-950/70 to-slate-900"
+        />
+      )}
+
+      {/* Measured contrast scrim for WCAG AA legibility */}
+      <div
+        aria-hidden="true"
+        className="absolute inset-0 bg-gradient-to-t from-slate-950/95 via-slate-950/65 to-slate-950/30"
+      />
+
+      <div className="relative z-10 flex flex-col sm:flex-row sm:items-end justify-between gap-5 p-6 sm:p-8 min-h-[210px] sm:min-h-[230px]">
+        <div className="flex items-start sm:items-center gap-4 max-w-2xl">
+          <img
+            src="/app-logo.png"
+            alt={t.appName}
+            referrerPolicy="no-referrer"
+            className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl border border-white/15 object-cover shrink-0 shadow-lg"
+          />
+          <div className="min-w-0 space-y-1.5">
+            <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-white">
+              {cover.title}
+            </h1>
+            <p className="text-xs sm:text-sm text-slate-200 leading-relaxed">
+              {cover.subtitle}
+            </p>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          onClick={onStartWorkout}
+          className="min-h-[44px] px-5 py-2.5 rounded-xl bg-teal-500 hover:bg-teal-400 text-slate-950 text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 transition-colors"
+        >
+          <Dumbbell className="w-4 h-4 shrink-0" />
+          <span>{cover.startBtn}</span>
+        </button>
+      </div>
+    </section>
+  );
+}

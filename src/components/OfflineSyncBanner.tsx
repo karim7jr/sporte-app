@@ -37,7 +37,7 @@ export function OfflineSyncBanner({
       <section
         role="status"
         aria-live="polite"
-        className="mb-5 rounded-2xl border border-amber-200 dark:border-amber-800/80 bg-amber-50 dark:bg-amber-950/40 px-4 py-3.5 sm:px-5"
+        className="mb-5 rounded-2xl border border-amber-200 dark:border-amber-700/60 bg-amber-50 dark:bg-[#1e1912] px-4 py-3.5 sm:px-5 dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.04),0_8px_20px_-8px_rgba(0,0,0,0.5)]"
       >
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-start gap-3 min-w-0">
@@ -67,7 +67,7 @@ export function OfflineSyncBanner({
       <section
         role="status"
         aria-live="polite"
-        className="mb-5 rounded-2xl border border-teal-200 dark:border-teal-800/80 bg-teal-50 dark:bg-teal-950/40 px-4 py-3 sm:px-5"
+        className="mb-5 rounded-2xl border border-teal-200 dark:border-teal-700/60 bg-teal-50 dark:bg-[#102026] px-4 py-3 sm:px-5 dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.04),0_8px_20px_-8px_rgba(0,0,0,0.5)]"
       >
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
@@ -97,7 +97,7 @@ export function OfflineSyncBanner({
     <section
       role="status"
       aria-live="polite"
-      className="mb-5 rounded-2xl border border-emerald-200 dark:border-emerald-800/80 bg-emerald-50 dark:bg-emerald-950/40 px-4 py-3 sm:px-5"
+      className="mb-5 rounded-2xl border border-emerald-200 dark:border-emerald-700/60 bg-emerald-50 dark:bg-[#10211c] px-4 py-3 sm:px-5 dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.04),0_8px_20px_-8px_rgba(0,0,0,0.5)]"
     >
       <div className="flex items-center gap-2.5 text-sm font-medium text-emerald-900 dark:text-emerald-100">
         <CheckCircle2 className="w-4 h-4 text-emerald-700 dark:text-emerald-400 shrink-0" />

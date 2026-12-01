@@ -46,7 +46,7 @@ export function MembershipSummaryCard({
   return (
     <section
       aria-label={t.cardTitle}
-      className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 sm:p-6"
+      className="rounded-2xl border border-slate-200 bg-white dm-card p-5 sm:p-6"
     >
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="min-w-0">
@@ -85,7 +85,7 @@ export function MembershipSummaryCard({
           <button
             type="button"
             onClick={handleExportCsv}
-            className="min-h-[44px] px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
+            className="min-h-[44px] px-4 py-2 rounded-xl border border-slate-200 dm-btn-secondary text-slate-700 dark:text-slate-200 hover:bg-slate-50 text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
           >
             <Download className="w-4 h-4 shrink-0" />
             <span>{isPro ? t.exportCsvBtn : t.exportCsvProBtn}</span>

@@ -292,16 +292,6 @@ export async function linkTraineeToCoach(traineeUid: string, rawCode: string): P
   const coach = await lookupCoachByCode(rawCode);
   if (!coach) return null;
 
-  const batch = writeBatch(db);
-  batch.update(doc(db, 'users', traineeUid), {
-    coachId: coach.coachId,
-    updatedAt: serverTimestamp(),
-  });
-  batch.update(doc(db, 'trainee_progress', traineeUid), {
-    coachId: coach.coachId,
-    updatedAt: serverTimestamp(),
-  });
-
   try {
     const sessionsSnap = await getDocs(
       query(
@@ -309,11 +299,32 @@ export async function linkTraineeToCoach(traineeUid: string, rawCode: string): P
         where('traineeId', '==', traineeUid)
       )
     );
-    sessionsSnap.forEach((sDoc) => {
-      batch.update(sDoc.ref, { coachId: coach.coachId });
+
+    const primaryBatch = writeBatch(db);
+    primaryBatch.update(doc(db, 'users', traineeUid), {
+      coachId: coach.coachId,
+      updatedAt: serverTimestamp(),
+    });
+    primaryBatch.update(doc(db, 'trainee_progress', traineeUid), {
+      coachId: coach.coachId,
+      updatedAt: serverTimestamp(),
     });
 
-    await batch.commit();
+    const sessionDocs = sessionsSnap.docs;
+    const firstSlice = sessionDocs.slice(0, 450);
+    firstSlice.forEach((sDoc) => {
+      primaryBatch.update(sDoc.ref, { coachId: coach.coachId });
+    });
+    await primaryBatch.commit();
+
+    for (let i = 450; i < sessionDocs.length; i += 450) {
+      const followBatch = writeBatch(db);
+      sessionDocs.slice(i, i + 450).forEach((sDoc) => {
+        followBatch.update(sDoc.ref, { coachId: coach.coachId });
+      });
+      await followBatch.commit();
+    }
+
     return coach;
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, `trainee_progress/${traineeUid}`);
@@ -321,16 +332,6 @@ export async function linkTraineeToCoach(traineeUid: string, rawCode: string): P
 }
 
 export async function unlinkTraineeFromCoach(traineeUid: string): Promise<void> {
-  const batch = writeBatch(db);
-  batch.update(doc(db, 'users', traineeUid), {
-    coachId: '',
-    updatedAt: serverTimestamp(),
-  });
-  batch.update(doc(db, 'trainee_progress', traineeUid), {
-    coachId: '',
-    updatedAt: serverTimestamp(),
-  });
-
   try {
     const sessionsSnap = await getDocs(
       query(
@@ -338,11 +339,30 @@ export async function unlinkTraineeFromCoach(traineeUid: string): Promise<void> 
         where('traineeId', '==', traineeUid)
       )
     );
-    sessionsSnap.forEach((sDoc) => {
-      batch.update(sDoc.ref, { coachId: '' });
+
+    const primaryBatch = writeBatch(db);
+    primaryBatch.update(doc(db, 'users', traineeUid), {
+      coachId: '',
+      updatedAt: serverTimestamp(),
+    });
+    primaryBatch.update(doc(db, 'trainee_progress', traineeUid), {
+      coachId: '',
+      updatedAt: serverTimestamp(),
     });
 
-    await batch.commit();
+    const sessionDocs = sessionsSnap.docs;
+    sessionDocs.slice(0, 450).forEach((sDoc) => {
+      primaryBatch.update(sDoc.ref, { coachId: '' });
+    });
+    await primaryBatch.commit();
+
+    for (let i = 450; i < sessionDocs.length; i += 450) {
+      const followBatch = writeBatch(db);
+      sessionDocs.slice(i, i + 450).forEach((sDoc) => {
+        followBatch.update(sDoc.ref, { coachId: '' });
+      });
+      await followBatch.commit();
+    }
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, `trainee_progress/${traineeUid}`);
   }
@@ -355,12 +375,24 @@ export async function syncTraineeProgress(
   payload: Omit<TraineeProgressDoc, 'traineeId' | 'coachId' | 'displayName'>
 ): Promise<void> {
   const path = `trainee_progress/${traineeUid}`;
+  const fields = buildTraineeProgressFields(traineeUid, coachId, displayName, payload);
   try {
-    const fields = buildTraineeProgressFields(traineeUid, coachId, displayName, payload);
     const { traineeId: _tid, ...updateFields } = fields;
     void _tid;
     await updateDoc(doc(db, 'trainee_progress', traineeUid), updateFields);
   } catch (error) {
+    const code =
+      typeof error === 'object' && error !== null && 'code' in error
+        ? String((error as { code?: unknown }).code)
+        : '';
+    if (code === 'not-found') {
+      try {
+        await setDoc(doc(db, 'trainee_progress', traineeUid), fields);
+        return;
+      } catch (createErr) {
+        handleFirestoreError(createErr, OperationType.CREATE, path);
+      }
+    }
     handleFirestoreError(error, OperationType.UPDATE, path);
   }
 }

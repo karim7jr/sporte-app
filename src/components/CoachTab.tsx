@@ -20,6 +20,7 @@ import {
   Trash2,
   Unlink,
   Users,
+  X,
 } from 'lucide-react';
 import { getStrings } from '../domain/i18n';
 import { formatEpochDay, getLocalEpochDay } from '../domain/nutrition';
@@ -54,6 +55,8 @@ interface CoachTabProps {
   accountLoading: boolean;
   account: UserAccount | null;
   redirectAuthError?: unknown;
+  cloudError?: string | null;
+  onDismissCloudError?: () => void;
   initialProgressPayload: Omit<
     TraineeProgressDoc,
     'traineeId' | 'coachId' | 'displayName'
@@ -93,6 +96,21 @@ function getFriendlyAuthError(
   ) {
     base = t.errors.unauthorizedDomain;
   } else if (
+    code === 'auth/web-storage-unsupported' ||
+    msg.includes('web-storage-unsupported')
+  ) {
+    base = t.errors.webStorageUnsupported;
+  } else if (
+    code === 'auth/too-many-requests' ||
+    msg.includes('too-many-requests')
+  ) {
+    base = t.errors.tooManyRequests;
+  } else if (
+    code === 'auth/account-exists-with-different-credential' ||
+    msg.includes('account-exists-with-different-credential')
+  ) {
+    base = t.errors.accountExistsDifferentCred;
+  } else if (
     code === 'auth/network-request-failed' ||
     msg.includes('network-request-failed') ||
     msg.includes('client is offline') ||
@@ -122,6 +140,8 @@ export function CoachTab({
   accountLoading,
   account,
   redirectAuthError,
+  cloudError,
+  onDismissCloudError,
   initialProgressPayload,
   onSignIn,
   onSignOut,
@@ -132,7 +152,9 @@ export function CoachTab({
 
   const [selectedRole, setSelectedRole] = useState<AccountType>('trainee');
   const [displayName, setDisplayName] = useState(
-    firebaseUser?.displayName || ''
+    firebaseUser?.displayName ||
+      firebaseUser?.email?.split('@')[0] ||
+      ''
   );
   const [isSigningIn, setIsSigningIn] = useState(false);
   const [isCreating, setIsCreating] = useState(false);
@@ -141,10 +163,12 @@ export function CoachTab({
     typeof window !== 'undefined' && window.self !== window.top;
 
   useEffect(() => {
-    if (firebaseUser?.displayName && !displayName) {
-      setDisplayName(firebaseUser.displayName);
-    }
-  }, [firebaseUser, displayName]);
+    const fallbackName =
+      firebaseUser?.displayName ||
+      firebaseUser?.email?.split('@')[0] ||
+      '';
+    setDisplayName(fallbackName);
+  }, [firebaseUser?.uid, firebaseUser?.displayName, firebaseUser?.email]);
 
   useEffect(() => {
     setAuthError(null);
@@ -182,7 +206,7 @@ export function CoachTab({
 
   if (authLoading || (firebaseUser && accountLoading && !account)) {
     return (
-      <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-8 text-center text-sm text-slate-500 dark:text-slate-400">
+      <div className="rounded-2xl border border-slate-200 bg-white dm-card p-8 text-center text-sm text-slate-500 dark:text-slate-400">
         {t.checkingAccount}
       </div>
     );
@@ -196,7 +220,7 @@ export function CoachTab({
           {t.sectionTitle}
         </h2>
 
-        <section className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 sm:p-8 space-y-6">
+        <section className="rounded-2xl border border-slate-200 bg-white dm-card p-6 sm:p-8 space-y-6">
           <div className="max-w-2xl space-y-2">
             <h3 className="text-lg font-bold text-slate-900 dark:text-slate-50">
               {t.signInTitle}
@@ -207,7 +231,7 @@ export function CoachTab({
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div className="rounded-xl border border-slate-200 dark:border-slate-800 p-5 bg-slate-50/70 dark:bg-slate-800/40 space-y-2">
+            <div className="rounded-xl border border-slate-200 p-5 bg-slate-50/70 dm-block space-y-2">
               <div className="flex items-center gap-2 text-teal-700 dark:text-teal-300 font-semibold text-sm">
                 <Dumbbell className="w-4 h-4" />
                 <span>{t.traineeCardTitle}</span>
@@ -217,7 +241,7 @@ export function CoachTab({
               </p>
             </div>
 
-            <div className="rounded-xl border border-slate-200 dark:border-slate-800 p-5 bg-slate-50/70 dark:bg-slate-800/40 space-y-2">
+            <div className="rounded-xl border border-slate-200 p-5 bg-slate-50/70 dm-block space-y-2">
               <div className="flex items-center gap-2 text-teal-700 dark:text-teal-300 font-semibold text-sm">
                 <Users className="w-4 h-4" />
                 <span>{t.coachCardTitle}</span>
@@ -265,7 +289,7 @@ export function CoachTab({
                 href={window.location.href}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="min-h-[48px] px-5 py-3 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 text-sm font-semibold inline-flex items-center gap-2 transition-colors"
+                className="min-h-[48px] px-5 py-3 rounded-xl border border-slate-200 dm-btn-secondary text-slate-700 dark:text-slate-200 hover:bg-slate-50 text-sm font-semibold inline-flex items-center gap-2 transition-colors"
               >
                 <ExternalLink className="w-4 h-4 shrink-0" />
                 <span>{t.openInNewTabBtn}</span>
@@ -301,7 +325,7 @@ export function CoachTab({
           <button
             type="button"
             onClick={() => void onSignOut()}
-            className="min-h-[44px] px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 inline-flex items-center gap-1.5 transition-colors"
+            className="min-h-[44px] px-4 py-2 rounded-xl border border-slate-200 dm-btn-secondary text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 inline-flex items-center gap-1.5 transition-colors"
           >
             <LogOut className="w-4 h-4" />
             <span>{t.switchAccount}</span>
@@ -310,7 +334,7 @@ export function CoachTab({
 
         <form
           onSubmit={handleCreateAccount}
-          className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 sm:p-6 space-y-5"
+          className="rounded-2xl border border-slate-200 bg-white dm-card p-5 sm:p-6 space-y-5"
         >
           <p className="text-sm text-slate-600 dark:text-slate-400">
             {t.chooseRoleSubtitle}
@@ -327,7 +351,7 @@ export function CoachTab({
               value={displayName}
               onChange={(e) => setDisplayName(e.target.value)}
               placeholder={t.displayNamePlaceholder}
-              className="w-full max-w-md min-h-[44px] px-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500"
+              className="w-full max-w-md min-h-[44px] px-3.5 rounded-xl border border-slate-200 bg-slate-50 dm-input text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500"
             />
           </div>
 
@@ -337,8 +361,8 @@ export function CoachTab({
               onClick={() => setSelectedRole('trainee')}
               className={`text-start rounded-xl border p-5 transition-colors space-y-1.5 ${
                 selectedRole === 'trainee'
-                  ? 'border-teal-500 bg-teal-50/70 dark:bg-teal-950/40'
-                  : 'border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/40'
+                  ? 'border-teal-500 bg-teal-50/70 dark:bg-[#10252b]'
+                  : 'border-slate-200 hover:bg-slate-50 dm-block-interactive'
               }`}
             >
               <div className="flex items-center justify-between">
@@ -359,8 +383,8 @@ export function CoachTab({
               onClick={() => setSelectedRole('coach')}
               className={`text-start rounded-xl border p-5 transition-colors space-y-1.5 ${
                 selectedRole === 'coach'
-                  ? 'border-teal-500 bg-teal-50/70 dark:bg-teal-950/40'
-                  : 'border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/40'
+                  ? 'border-teal-500 bg-teal-50/70 dark:bg-[#10252b]'
+                  : 'border-slate-200 hover:bg-slate-50 dm-block-interactive'
               }`}
             >
               <div className="flex items-center justify-between">
@@ -405,6 +429,8 @@ export function CoachTab({
       <TraineeAccountView
         lang={lang}
         account={account}
+        cloudError={cloudError}
+        onDismissCloudError={onDismissCloudError}
         onSignOut={onSignOut}
         onError={onError}
       />
@@ -417,26 +443,66 @@ export function CoachTab({
       lang={lang}
       weightUnit={weightUnit}
       account={account}
+      cloudError={cloudError}
+      onDismissCloudError={onDismissCloudError}
       onSignOut={onSignOut}
       onError={onError}
     />
   );
 }
 
+function CloudErrorBanner({
+  error,
+  dismissLabel,
+  onDismiss,
+}: {
+  error?: string | null;
+  dismissLabel: string;
+  onDismiss?: () => void;
+}) {
+  if (!error) return null;
+  return (
+    <div
+      role="alert"
+      className="rounded-xl border border-rose-200 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/30 p-3.5 flex items-start justify-between gap-3 text-xs sm:text-sm font-medium text-rose-700 dark:text-rose-300"
+    >
+      <div className="flex items-start gap-2.5 min-w-0">
+        <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+        <span className="break-words">{error}</span>
+      </div>
+      {onDismiss && (
+        <button
+          type="button"
+          onClick={onDismiss}
+          aria-label={dismissLabel}
+          className="min-h-[32px] min-w-[32px] rounded-lg hover:bg-rose-100 dark:hover:bg-rose-900/40 flex items-center justify-center shrink-0"
+        >
+          <X className="w-4 h-4" />
+        </button>
+      )}
+    </div>
+  );
+}
+
 function TraineeAccountView({
   lang,
   account,
+  cloudError,
+  onDismissCloudError,
   onSignOut,
   onError,
 }: {
   lang: Language;
   account: UserAccount;
+  cloudError?: string | null;
+  onDismissCloudError?: () => void;
   onSignOut: () => Promise<void>;
   onError: (err: unknown) => void;
 }) {
   const t = getStrings(lang).coach;
   const [coachCodeInput, setCoachCodeInput] = useState('');
   const [linkStatus, setLinkStatus] = useState<'idle' | 'loading' | 'success' | 'error'>('idle');
+  const [isUnlinking, setIsUnlinking] = useState(false);
   const [notes, setNotes] = useState<CoachNoteDoc[]>([]);
 
   useEffect(() => {
@@ -469,16 +535,26 @@ function TraineeAccountView({
   };
 
   const handleUnlink = async () => {
+    if (isUnlinking) return;
+    setIsUnlinking(true);
     try {
       await unlinkTraineeFromCoach(account.uid);
       setLinkStatus('idle');
     } catch (err) {
       onError(err);
+    } finally {
+      setIsUnlinking(false);
     }
   };
 
   return (
     <div className="space-y-6">
+      <CloudErrorBanner
+        error={cloudError}
+        dismissLabel={t.errors.dismissError}
+        onDismiss={onDismissCloudError}
+      />
+
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-slate-50">
@@ -491,7 +567,7 @@ function TraineeAccountView({
         <button
           type="button"
           onClick={() => void onSignOut()}
-          className="min-h-[44px] px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 inline-flex items-center gap-1.5 transition-colors"
+          className="min-h-[44px] px-4 py-2 rounded-xl border border-slate-200 dm-btn-secondary text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 inline-flex items-center gap-1.5 transition-colors"
         >
           <LogOut className="w-4 h-4" />
           <span>{t.switchAccount}</span>
@@ -499,7 +575,7 @@ function TraineeAccountView({
       </div>
 
       {/* Link with Coach */}
-      <section className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 sm:p-6 space-y-4">
+      <section className="rounded-2xl border border-slate-200 bg-white dm-card p-5 sm:p-6 space-y-4">
         <div className="flex items-center gap-2">
           <Link2 className="w-4 h-4 text-teal-600 dark:text-teal-400" />
           <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">
@@ -508,15 +584,16 @@ function TraineeAccountView({
         </div>
 
         {account.coachId ? (
-          <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-teal-200 dark:border-teal-800/60 bg-teal-50/70 dark:bg-teal-950/30 p-4">
+          <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-teal-200 dark:border-teal-700/60 bg-teal-50/70 dark:bg-[#10252b] p-4">
             <div className="flex items-center gap-2.5 text-sm font-medium text-teal-900 dark:text-teal-200">
               <ShieldCheck className="w-5 h-5 text-teal-600 dark:text-teal-400 shrink-0" />
               <span>{t.linkedWithCoach(account.coachId)}</span>
             </div>
             <button
               type="button"
+              disabled={isUnlinking}
               onClick={handleUnlink}
-              className="min-h-[44px] px-4 py-2 rounded-xl border border-rose-200 dark:border-rose-800 text-xs font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 inline-flex items-center gap-1.5 transition-colors"
+              className="min-h-[44px] px-4 py-2 rounded-xl border border-rose-200 dark:border-rose-800 text-xs font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 disabled:opacity-60 inline-flex items-center gap-1.5 transition-colors"
             >
               <Unlink className="w-4 h-4" />
               <span>{t.unlinkCoachBtn}</span>
@@ -534,7 +611,7 @@ function TraineeAccountView({
                 value={coachCodeInput}
                 onChange={(e) => setCoachCodeInput(e.target.value.toUpperCase())}
                 placeholder={t.coachCodeInputPlaceholder}
-                className="w-48 min-h-[44px] px-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 font-mono text-sm uppercase tracking-wider text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500"
+                className="w-48 min-h-[44px] px-3.5 rounded-xl border border-slate-200 bg-slate-50 dm-input font-mono text-sm uppercase tracking-wider text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500"
               />
               <button
                 type="submit"
@@ -559,7 +636,7 @@ function TraineeAccountView({
       </section>
 
       {/* Coaching Notes received by Trainee */}
-      <section className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 sm:p-6 space-y-4">
+      <section className="rounded-2xl border border-slate-200 bg-white dm-card p-5 sm:p-6 space-y-4">
         <div className="flex items-center gap-2">
           <MessageSquare className="w-4 h-4 text-teal-600 dark:text-teal-400" />
           <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">
@@ -572,7 +649,7 @@ function TraineeAccountView({
             {t.noCoachNotes}
           </p>
         ) : (
-          <ul className="divide-y divide-slate-100 dark:divide-slate-800">
+          <ul className="divide-y divide-slate-100 dm-divide-list">
             {notes.map((note) => (
               <li key={note.noteId} className="py-3.5 space-y-1">
                 <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
@@ -602,12 +679,16 @@ function CoachDashboardView({
   lang,
   weightUnit,
   account,
+  cloudError,
+  onDismissCloudError,
   onSignOut,
   onError,
 }: {
   lang: Language;
   weightUnit: WeightUnit;
   account: UserAccount;
+  cloudError?: string | null;
+  onDismissCloudError?: () => void;
   onSignOut: () => Promise<void>;
   onError: (err: unknown) => void;
 }) {
@@ -707,6 +788,12 @@ function CoachDashboardView({
 
   return (
     <div className="space-y-6">
+      <CloudErrorBanner
+        error={cloudError}
+        dismissLabel={t.errors.dismissError}
+        onDismiss={onDismissCloudError}
+      />
+
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-slate-50">
@@ -720,7 +807,7 @@ function CoachDashboardView({
         <button
           type="button"
           onClick={() => void onSignOut()}
-          className="min-h-[44px] px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 inline-flex items-center gap-1.5 transition-colors"
+          className="min-h-[44px] px-4 py-2 rounded-xl border border-slate-200 dm-btn-secondary text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 inline-flex items-center gap-1.5 transition-colors"
         >
           <LogOut className="w-4 h-4" />
           <span>{t.switchAccount}</span>
@@ -728,7 +815,7 @@ function CoachDashboardView({
       </div>
 
       {/* Coach Invite Code */}
-      <section className="rounded-2xl border border-teal-200 dark:border-teal-800/70 bg-teal-50/70 dark:bg-teal-950/30 p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <section className="rounded-2xl border border-teal-200 dark:border-teal-700/60 bg-teal-50/70 dark:bg-[#102329] p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.045),0_10px_26px_-10px_rgba(0,0,0,0.55)]">
         <div>
           <h3 className="text-sm font-semibold text-teal-950 dark:text-teal-100">
             {t.inviteCodeTitle}
@@ -739,7 +826,7 @@ function CoachDashboardView({
         </div>
 
         <div className="flex items-center gap-3">
-          <span className="px-4 py-2 rounded-xl bg-white dark:bg-slate-900 border border-teal-200 dark:border-teal-800 font-mono text-lg font-bold tracking-widest text-teal-900 dark:text-teal-200 select-all">
+          <span className="px-4 py-2 rounded-xl bg-white dm-well border border-teal-200 dark:border-teal-700/70 font-mono text-lg font-bold tracking-widest text-teal-900 dark:text-teal-200 select-all">
             {account.coachCode}
           </span>
           <button
@@ -759,7 +846,7 @@ function CoachDashboardView({
 
       {/* Trainees List + Selected Trainee Detail */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        <section className="lg:col-span-4 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 sm:p-5 space-y-3">
+        <section className="lg:col-span-4 rounded-2xl border border-slate-200 bg-white dm-card p-4 sm:p-5 space-y-3">
           <div className="flex items-center justify-between">
             <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
               {t.traineesListTitle}
@@ -784,8 +871,8 @@ function CoachDashboardView({
                       onClick={() => setSelectedId(tr.traineeId)}
                       className={`w-full text-start rounded-xl border p-3.5 transition-colors ${
                         active
-                          ? 'border-teal-500 bg-teal-50/70 dark:bg-teal-950/40'
-                          : 'border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/40'
+                          ? 'border-teal-500 bg-teal-50/70 dark:bg-[#10252b]'
+                          : 'border-slate-200 hover:bg-slate-50 dm-block-interactive'
                       }`}
                     >
                       <div className="flex items-center justify-between gap-2">
@@ -818,13 +905,13 @@ function CoachDashboardView({
 
         <section className="lg:col-span-8 space-y-6">
           {!selectedTrainee ? (
-            <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-8 text-center text-sm text-slate-500 dark:text-slate-400">
+            <div className="rounded-2xl border border-slate-200 bg-white dm-card p-8 text-center text-sm text-slate-500 dark:text-slate-400">
               {t.selectTraineePrompt}
             </div>
           ) : (
             <>
               {/* Trainee KPI Summary */}
-              <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 sm:p-6 space-y-5">
+              <div className="rounded-2xl border border-slate-200 bg-white dm-card p-5 sm:p-6 space-y-5">
                 <div className="flex flex-wrap items-center justify-between gap-4">
                   <div>
                     <h3 className="text-lg font-bold text-slate-900 dark:text-slate-50">
@@ -847,7 +934,7 @@ function CoachDashboardView({
                       type="button"
                       onClick={() => void handleGoalStep(-1)}
                       disabled={selectedTrainee.weeklyWorkoutGoal <= 1}
-                      className="min-h-[44px] min-w-[44px] rounded-xl border border-slate-200 dark:border-slate-700 flex items-center justify-center text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-40"
+                      className="min-h-[44px] min-w-[44px] rounded-xl border border-slate-200 dm-btn-secondary flex items-center justify-center text-slate-700 dark:text-slate-200 hover:bg-slate-50 disabled:opacity-40"
                     >
                       <Minus className="w-4 h-4" />
                     </button>
@@ -858,15 +945,15 @@ function CoachDashboardView({
                       type="button"
                       onClick={() => void handleGoalStep(1)}
                       disabled={selectedTrainee.weeklyWorkoutGoal >= 7}
-                      className="min-h-[44px] min-w-[44px] rounded-xl border border-slate-200 dark:border-slate-700 flex items-center justify-center text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-40"
+                      className="min-h-[44px] min-w-[44px] rounded-xl border border-slate-200 dm-btn-secondary flex items-center justify-center text-slate-700 dark:text-slate-200 hover:bg-slate-50 disabled:opacity-40"
                     >
                       <Plus className="w-4 h-4" />
                     </button>
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-3 border-t border-slate-100 dark:border-slate-800">
-                  <div className="rounded-xl bg-slate-50 dark:bg-slate-800/50 p-4 flex items-center gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-3 border-t border-slate-100 dm-divider">
+                  <div className="rounded-xl border border-slate-200/70 bg-slate-50 dm-block p-4 flex items-center gap-3">
                     <MiniRing
                       done={selectedTrainee.completedWorkoutsThisWeek}
                       goal={selectedTrainee.weeklyWorkoutGoal}
@@ -882,7 +969,7 @@ function CoachDashboardView({
                     </div>
                   </div>
 
-                  <div className="rounded-xl bg-slate-50 dark:bg-slate-800/50 p-4">
+                  <div className="rounded-xl border border-slate-200/70 bg-slate-50 dm-block p-4">
                     <div className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
                       <Flame className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400" />
                       <span>{t.nutritionToday}</span>
@@ -897,7 +984,7 @@ function CoachDashboardView({
                     </p>
                   </div>
 
-                  <div className="rounded-xl bg-slate-50 dark:bg-slate-800/50 p-4">
+                  <div className="rounded-xl border border-slate-200/70 bg-slate-50 dm-block p-4">
                     <div className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
                       <Scale className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400" />
                       <span>{t.latestWeight}</span>
@@ -912,7 +999,7 @@ function CoachDashboardView({
               </div>
 
               {/* Trainee Recent Sessions */}
-              <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 sm:p-6 space-y-3">
+              <div className="rounded-2xl border border-slate-200 bg-white dm-card p-5 sm:p-6 space-y-3">
                 <h4 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
                   {t.recentSessions}
                 </h4>
@@ -921,7 +1008,7 @@ function CoachDashboardView({
                     {t.noSessions}
                   </p>
                 ) : (
-                  <ul className="divide-y divide-slate-100 dark:divide-slate-800">
+                  <ul className="divide-y divide-slate-100 dm-divide-list">
                     {sessions.slice(0, 6).map((s) => (
                       <li
                         key={s.sessionId}
@@ -949,7 +1036,7 @@ function CoachDashboardView({
               </div>
 
               {/* Send Coaching Note & History */}
-              <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 sm:p-6 space-y-4">
+              <div className="rounded-2xl border border-slate-200 bg-white dm-card p-5 sm:p-6 space-y-4">
                 <h4 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
                   {t.sendNoteTitle}
                 </h4>
@@ -960,7 +1047,7 @@ function CoachDashboardView({
                     value={noteInput}
                     onChange={(e) => setNoteInput(e.target.value)}
                     placeholder={t.notePlaceholder}
-                    className="flex-1 min-h-[44px] px-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500"
+                    className="flex-1 min-h-[44px] px-3.5 rounded-xl border border-slate-200 bg-slate-50 dm-input text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500"
                   />
                   <button
                     type="submit"
@@ -972,7 +1059,7 @@ function CoachDashboardView({
                 </form>
 
                 {notes.length > 0 && (
-                  <ul className="divide-y divide-slate-100 dark:divide-slate-800 pt-2">
+                  <ul className="divide-y divide-slate-100 dm-divide-list pt-2">
                     {notes.map((note) => (
                       <li
                         key={note.noteId}
@@ -991,12 +1078,12 @@ function CoachDashboardView({
                         </div>
                         <button
                           type="button"
-                          onClick={() =>
+                          onClick={() => {
                             void deleteCoachNote(
                               selectedTrainee.traineeId,
                               note.noteId
-                            )
-                          }
+                            ).catch(onError);
+                          }}
                           aria-label={t.deleteNote}
                           className="min-h-[44px] min-w-[44px] rounded-xl text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 flex items-center justify-center shrink-0"
                         >
@@ -1031,7 +1118,7 @@ function MiniRing({ done, goal }: { done: number; goal: number }) {
         r={radius}
         fill="none"
         strokeWidth={strokeWidth}
-        className="stroke-slate-200 dark:stroke-slate-700"
+        className="stroke-slate-200 dark:stroke-[#1d283b]"
       />
       <circle
         cx={size / 2}

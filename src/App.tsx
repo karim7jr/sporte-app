@@ -28,11 +28,13 @@ import { RestTimerBar } from './components/RestTimerBar';
 import { TodayTab } from './components/TodayTab';
 import { WorkoutTab } from './components/WorkoutTab';
 import { EXERCISE_CATALOG, WorkoutTemplate } from './domain/exerciseCatalog';
+import { ParsedHealthRecord } from './domain/healthImport';
 import { getStrings } from './domain/i18n';
 import { getLocalEpochDay } from './domain/nutrition';
 import { ProgressionEngine } from './domain/progressionEngine';
 import {
   Exercise,
+  HealthSyncSource,
   MealEntry,
   PlanTier,
   SavedWorkoutSession,
@@ -51,6 +53,7 @@ import {
   UserAccount,
 } from './firebase/coachService';
 import { auth, googleProvider, isOfflineOrNetworkError } from './firebase/firebase';
+import { useAndroidHealthBridge } from './hooks/useAndroidHealthBridge';
 import { useOfflineSync } from './hooks/useOfflineSync';
 import { useRestTimer } from './hooks/useRestTimer';
 import {
@@ -99,7 +102,7 @@ export default function App() {
   const [accountLoading, setAccountLoading] = useState(false);
   const [account, setAccount] = useState<UserAccount | null>(null);
   const [redirectAuthError, setRedirectAuthError] = useState<unknown>(null);
-  const [firestoreError, setFirestoreError] = useState<Error | null>(null);
+  const [cloudError, setCloudError] = useState<string | null>(null);
   const [videoExercise, setVideoExercise] = useState<Exercise | null>(null);
   const [showProModal, setShowProModal] = useState(false);
   const lastSyncedSnapshotRef = useRef<string>('');
@@ -112,15 +115,21 @@ export default function App() {
 
   const restTimer = useRestTimer(lang);
 
-  if (firestoreError) {
-    throw firestoreError;
-  }
-
   const handleAsyncError = useCallback((err: unknown) => {
     if (isOfflineOrNetworkError(err)) {
       return;
     }
-    setFirestoreError(err instanceof Error ? err : new Error(String(err)));
+    const raw = err instanceof Error ? err.message : String(err);
+    let friendly = raw;
+    try {
+      const parsed = JSON.parse(raw) as { error?: string };
+      if (parsed && typeof parsed.error === 'string') {
+        friendly = parsed.error;
+      }
+    } catch {
+      // Keep raw error message if not JSON
+    }
+    setCloudError(friendly);
   }, []);
 
   const handleHydrateCachedHistory = useCallback(
@@ -469,6 +478,136 @@ export default function App() {
     });
   };
 
+  const handleSaveTodayActivity = useCallback(
+    (entry: {
+      steps: number;
+      activeCalories: number;
+      source?: HealthSyncSource;
+    }) => {
+      const day = getLocalEpochDay();
+      setTodayEpochDay(day);
+      setData((prev) => {
+        const filtered = prev.dailyActivity.filter(
+          (a) => a.dateEpochDay !== day
+        );
+        const prevToday = prev.dailyActivity.find((a) => a.dateEpochDay === day);
+        return {
+          ...prev,
+          dailyActivity: [
+            ...filtered,
+            {
+              dateEpochDay: day,
+              steps: Math.max(0, Math.round(entry.steps)),
+              activeCalories: Math.max(0, Math.round(entry.activeCalories)),
+              sleepHours: prevToday?.sleepHours,
+              source: entry.source ?? 'manual',
+              updatedAt: Date.now(),
+            },
+          ],
+        };
+      });
+    },
+    []
+  );
+
+  const handleImportHealthRecords = useCallback(
+    (records: ParsedHealthRecord[]) => {
+      const now = Date.now();
+      let sleepDaysSynced = 0;
+      let weightDaysSynced = 0;
+
+      for (const rec of records) {
+        if (typeof rec.sleepHours === 'number') sleepDaysSynced += 1;
+        if (typeof rec.weightKg === 'number') weightDaysSynced += 1;
+      }
+
+      setData((prev) => {
+        const activityMap = new Map(
+          prev.dailyActivity.map((entry) => [entry.dateEpochDay, entry])
+        );
+        const weightMap = new Map(
+          prev.weights.map((entry) => [entry.dateEpochDay, entry])
+        );
+        const recoveryMap = new Map(
+          prev.recoveryCheckIns.map((entry) => [entry.dateEpochDay, entry])
+        );
+
+        for (const rec of records) {
+          const existingAct = activityMap.get(rec.dateEpochDay);
+          const steps =
+            typeof rec.steps === 'number'
+              ? Math.round(rec.steps)
+              : existingAct?.steps ?? 0;
+          const activeCalories =
+            typeof rec.activeCalories === 'number'
+              ? Math.round(rec.activeCalories)
+              : existingAct?.activeCalories ?? Math.round(steps * 0.04);
+
+          activityMap.set(rec.dateEpochDay, {
+            dateEpochDay: rec.dateEpochDay,
+            steps,
+            activeCalories,
+            sleepHours: rec.sleepHours ?? existingAct?.sleepHours,
+            source: rec.source,
+            updatedAt: now,
+          });
+
+          if (typeof rec.weightKg === 'number') {
+            weightMap.set(rec.dateEpochDay, {
+              dateEpochDay: rec.dateEpochDay,
+              weightKg: rec.weightKg,
+              loggedAt: now,
+            });
+          }
+
+          if (typeof rec.sleepHours === 'number') {
+            const existingRec = recoveryMap.get(rec.dateEpochDay);
+            const clampedSleep = Math.min(12, Math.max(3, rec.sleepHours));
+            const inferredQuality: 1 | 2 | 3 | 4 | 5 =
+              clampedSleep >= 7.5
+                ? 5
+                : clampedSleep >= 6.5
+                ? 4
+                : clampedSleep >= 5.5
+                ? 3
+                : 2;
+            recoveryMap.set(rec.dateEpochDay, {
+              dateEpochDay: rec.dateEpochDay,
+              sleepHours: Number(clampedSleep.toFixed(1)),
+              sleepQuality: existingRec?.sleepQuality ?? inferredQuality,
+              sorenessLevel: existingRec?.sorenessLevel ?? 2,
+              updatedAt: now,
+            });
+          }
+        }
+
+        return {
+          ...prev,
+          dailyActivity: Array.from(activityMap.values()).sort(
+            (a, b) => b.dateEpochDay - a.dateEpochDay
+          ),
+          weights: Array.from(weightMap.values()).sort(
+            (a, b) => b.dateEpochDay - a.dateEpochDay
+          ),
+          recoveryCheckIns: Array.from(recoveryMap.values()).sort(
+            (a, b) => b.dateEpochDay - a.dateEpochDay
+          ),
+        };
+      });
+
+      return {
+        daysImported: records.length,
+        sleepDaysSynced,
+        weightDaysSynced,
+      };
+    },
+    []
+  );
+
+  const androidHealthBridge = useAndroidHealthBridge((records) => {
+    handleImportHealthRecords(records);
+  });
+
   const handleStartTemplate = (template: WorkoutTemplate) => {
     const exercises: SessionExercise[] = template.exerciseIds
       .map((id) => EXERCISE_CATALOG.find((e) => e.id === id))
@@ -672,16 +811,22 @@ export default function App() {
   ];
 
   return (
-    <div className="min-h-screen flex flex-col bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100">
+    <div className="min-h-screen flex flex-col bg-slate-50 dm-canvas text-slate-900 dark:text-slate-100">
       {/* Top Bar: 3-zone contract on desktop, compact 52px bar on mobile */}
-      <header className="sticky top-0 z-30 h-14 border-b border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-slate-900/90 backdrop-blur-md">
+      <header className="sticky top-0 z-30 h-14 border-b border-slate-200 bg-white/90 dm-nav backdrop-blur-md">
         <div className="max-w-6xl mx-auto h-full px-4 sm:px-6 flex items-center justify-between gap-8">
           <button
             type="button"
             onClick={() => setActiveTab('today')}
-            className="text-lg font-bold tracking-tight text-slate-900 dark:text-slate-50 whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-2.5 text-lg font-bold tracking-tight text-slate-900 dark:text-slate-50 whitespace-nowrap shrink-0"
           >
-            {t.appName}
+            <img
+              src="/app-logo.png"
+              alt={t.appName}
+              referrerPolicy="no-referrer"
+              className="w-8 h-8 rounded-lg object-cover shrink-0 border border-slate-200 dark:border-[#2a384f]"
+            />
+            <span>{t.appName}</span>
           </button>
 
           <nav className="hidden md:flex items-center gap-6">
@@ -710,7 +855,7 @@ export default function App() {
               type="button"
               onClick={toggleTheme}
               aria-label={theme === 'dark' ? t.nav.lightMode : t.nav.darkMode}
-              className="min-h-[40px] min-w-[40px] rounded-xl text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center transition-colors"
+              className="min-h-[40px] min-w-[40px] rounded-xl text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#1e293c] flex items-center justify-center transition-colors"
             >
               {theme === 'dark' ? (
                 <Sun className="w-4 h-4" />
@@ -754,6 +899,18 @@ export default function App() {
             weights={data.weights}
             workoutHistory={data.workoutHistory}
             recoveryCheckIns={data.recoveryCheckIns}
+            dailyActivity={data.dailyActivity}
+            dailyStepsGoal={data.dailyStepsGoal}
+            isNativeBridgeAvailable={androidHealthBridge.isNativeBridgeAvailable}
+            onRequestNativeSync={androidHealthBridge.requestNativeSync}
+            onUpdateStepsGoal={(goal) =>
+              setData((prev) => ({
+                ...prev,
+                dailyStepsGoal: Math.min(30000, Math.max(2000, goal)),
+              }))
+            }
+            onSaveTodayActivity={handleSaveTodayActivity}
+            onImportHealthRecords={handleImportHealthRecords}
             weeklyGoal={data.weeklyWorkoutGoal}
             onUpdateWeeklyGoal={(goal) =>
               setData((prev) => ({
@@ -838,10 +995,20 @@ export default function App() {
             accountLoading={accountLoading}
             account={account}
             redirectAuthError={redirectAuthError}
+            cloudError={cloudError}
+            onDismissCloudError={() => setCloudError(null)}
             initialProgressPayload={progressPayload}
             onSignIn={handleSignIn}
             onSignOut={handleSignOut}
             onAccountCreated={(acc) => {
+              if (acc.accountType === 'trainee') {
+                lastSyncedSnapshotRef.current = JSON.stringify({
+                  coachId: acc.coachId,
+                  displayName: acc.displayName,
+                  payload: progressPayload,
+                });
+              }
+              setCloudError(null);
               setAccount(acc);
               setAccountLoading(false);
             }}
@@ -853,7 +1020,7 @@ export default function App() {
       {/* Fixed Mobile Bottom Navigation Bar */}
       <nav
         aria-label="Primary"
-        className="md:hidden fixed bottom-0 left-0 right-0 z-40 h-16 border-t border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md grid grid-cols-5 items-center"
+        className="md:hidden fixed bottom-0 left-0 right-0 z-40 h-16 border-t border-slate-200 bg-white/95 dm-nav-bottom backdrop-blur-md grid grid-cols-5 items-center"
       >
         {navItems.map((item) => {
           const Icon = item.icon;

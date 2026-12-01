@@ -32,7 +32,7 @@ export function DailyFitnessTipCard({ lang }: DailyFitnessTipCardProps) {
   return (
     <section
       aria-label={t.title}
-      className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 sm:p-6"
+      className="rounded-2xl border border-slate-200 bg-white dm-card p-5 sm:p-6"
     >
       <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
         <div className="min-w-0 flex-1">
@@ -60,7 +60,7 @@ export function DailyFitnessTipCard({ lang }: DailyFitnessTipCardProps) {
         <button
           type="button"
           onClick={handleNextTip}
-          className="min-h-[44px] px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-semibold inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 transition-colors self-start"
+          className="min-h-[44px] px-4 py-2 rounded-xl border border-slate-200 bg-slate-50 dm-btn-secondary hover:bg-slate-100 text-slate-700 dark:text-slate-200 text-xs font-semibold inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 transition-colors self-start"
         >
           <RefreshCw className="w-3.5 h-3.5 shrink-0" />
           <span>{t.nextTip}</span>

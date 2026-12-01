@@ -1,8 +1,11 @@
 import { FormEvent, useState } from 'react';
 import { Flame, Plus, Scale, Trash2 } from 'lucide-react';
+import { ParsedHealthRecord } from '../domain/healthImport';
 import { getStrings } from '../domain/i18n';
 import { formatEpochDay, ProfileValidator } from '../domain/nutrition';
 import {
+  DailyActivityEntry,
+  HealthSyncSource,
   Language,
   MealEntry,
   PlanTier,
@@ -17,6 +20,8 @@ import {
   fromDisplayWeight,
   getUnitLabel,
 } from '../domain/units';
+import { AndroidHealthCard } from './AndroidHealthCard';
+import { AppCoverShowcase } from './AppCoverShowcase';
 import { DailyFitnessTipCard } from './DailyFitnessTipCard';
 import { DailyRecoveryCard } from './DailyRecoveryCard';
 import { GoogleAdSenseBanner } from './GoogleAdSenseBanner';
@@ -38,6 +43,21 @@ interface TodayTabProps {
   weights: WeightEntry[];
   workoutHistory: SavedWorkoutSession[];
   recoveryCheckIns: RecoveryCheckIn[];
+  dailyActivity: DailyActivityEntry[];
+  dailyStepsGoal: number;
+  isNativeBridgeAvailable: boolean;
+  onRequestNativeSync: () => boolean;
+  onUpdateStepsGoal: (goal: number) => void;
+  onSaveTodayActivity: (entry: {
+    steps: number;
+    activeCalories: number;
+    source?: HealthSyncSource;
+  }) => void;
+  onImportHealthRecords: (records: ParsedHealthRecord[]) => {
+    daysImported: number;
+    sleepDaysSynced: number;
+    weightDaysSynced: number;
+  };
   weeklyGoal: number;
   onUpdateWeeklyGoal: (goal: number) => void;
   onSaveRecoveryCheckIn: (entry: {
@@ -70,6 +90,13 @@ export function TodayTab({
   weights,
   workoutHistory,
   recoveryCheckIns,
+  dailyActivity,
+  dailyStepsGoal,
+  isNativeBridgeAvailable,
+  onRequestNativeSync,
+  onUpdateStepsGoal,
+  onSaveTodayActivity,
+  onImportHealthRecords,
   weeklyGoal,
   onUpdateWeeklyGoal,
   onSaveRecoveryCheckIn,
@@ -167,6 +194,9 @@ export function TodayTab({
         <UnitToggle lang={lang} unit={weightUnit} onChange={onChangeWeightUnit} />
       </div>
 
+      {/* Flagship App Cover & Identity */}
+      <AppCoverShowcase lang={lang} onStartWorkout={onNavigateToWorkout} />
+
       {/* Daily Fitness Tip */}
       <DailyFitnessTipCard lang={lang} />
 
@@ -178,6 +208,19 @@ export function TodayTab({
         workoutHistory={workoutHistory}
         onSaveCheckIn={onSaveRecoveryCheckIn}
         onStartWorkout={onNavigateToWorkout}
+      />
+
+      {/* Android Activity, Steps & Health Connect / Google Fit Sync */}
+      <AndroidHealthCard
+        lang={lang}
+        todayEpochDay={todayEpochDay}
+        dailyActivity={dailyActivity}
+        dailyStepsGoal={dailyStepsGoal}
+        isNativeBridgeAvailable={isNativeBridgeAvailable}
+        onRequestNativeSync={onRequestNativeSync}
+        onUpdateStepsGoal={onUpdateStepsGoal}
+        onSaveTodayActivity={onSaveTodayActivity}
+        onImportHealthRecords={onImportHealthRecords}
       />
 
       {/* Weekly Workout Frequency Tracker */}
@@ -216,7 +259,7 @@ export function TodayTab({
       </div>
 
       {/* Calorie & Macro Overview */}
-      <section className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 sm:p-6">
+      <section className="rounded-2xl border border-slate-200 bg-white dm-card p-5 sm:p-6">
         {profile ? (
           <>
             <div className="flex flex-wrap items-start justify-between gap-4">
@@ -240,7 +283,7 @@ export function TodayTab({
               </span>
             </div>
 
-            <div className="mt-4 h-2.5 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+            <div className="mt-4 h-2.5 w-full rounded-full bg-slate-100 dark:bg-[#1a2435] overflow-hidden">
               <div
                 className={`h-full transition-[width] duration-200 ${
                   isOverTarget
@@ -251,7 +294,7 @@ export function TodayTab({
               />
             </div>
 
-            <div className="mt-6 grid grid-cols-1 sm:grid-cols-3 gap-4 pt-5 border-t border-slate-100 dark:border-slate-800">
+            <div className="mt-6 grid grid-cols-1 sm:grid-cols-3 gap-4 pt-5 border-t border-slate-100 dm-divider">
               <MacroItem
                 label={t.macros.protein}
                 consumed={consumedProtein}
@@ -293,7 +336,7 @@ export function TodayTab({
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* Log Meal & Today's Meals */}
-        <section className="lg:col-span-7 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 sm:p-6 space-y-5">
+        <section className="lg:col-span-7 rounded-2xl border border-slate-200 bg-white dm-card p-5 sm:p-6 space-y-5">
           <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">
             {t.addMealTitle}
           </h3>
@@ -305,7 +348,7 @@ export function TodayTab({
                 value={mealName}
                 onChange={(e) => setMealName(e.target.value)}
                 placeholder={t.mealNamePlaceholder}
-                className="sm:col-span-2 min-h-[44px] px-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500"
+                className="sm:col-span-2 min-h-[44px] px-3.5 rounded-xl border border-slate-200 bg-slate-50 dm-input text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500"
               />
               <input
                 type="number"
@@ -314,7 +357,7 @@ export function TodayTab({
                 value={mealKcal}
                 onChange={(e) => setMealKcal(e.target.value)}
                 placeholder={t.mealKcalPlaceholder}
-                className="min-h-[44px] px-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 text-sm font-mono tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500"
+                className="min-h-[44px] px-3.5 rounded-xl border border-slate-200 bg-slate-50 dm-input text-sm font-mono tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500"
               />
             </div>
 
@@ -326,7 +369,7 @@ export function TodayTab({
                 value={mealProtein}
                 onChange={(e) => setMealProtein(e.target.value)}
                 placeholder={t.mealProteinPlaceholder}
-                className="min-h-[44px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 text-xs font-mono tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500"
+                className="min-h-[44px] px-3 rounded-xl border border-slate-200 bg-slate-50 dm-input text-xs font-mono tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500"
               />
               <input
                 type="number"
@@ -335,7 +378,7 @@ export function TodayTab({
                 value={mealCarbs}
                 onChange={(e) => setMealCarbs(e.target.value)}
                 placeholder={t.mealCarbsPlaceholder}
-                className="min-h-[44px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 text-xs font-mono tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500"
+                className="min-h-[44px] px-3 rounded-xl border border-slate-200 bg-slate-50 dm-input text-xs font-mono tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500"
               />
               <input
                 type="number"
@@ -344,7 +387,7 @@ export function TodayTab({
                 value={mealFat}
                 onChange={(e) => setMealFat(e.target.value)}
                 placeholder={t.mealFatPlaceholder}
-                className="min-h-[44px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 text-xs font-mono tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500"
+                className="min-h-[44px] px-3 rounded-xl border border-slate-200 bg-slate-50 dm-input text-xs font-mono tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500"
               />
             </div>
 
@@ -363,7 +406,7 @@ export function TodayTab({
             </button>
           </form>
 
-          <div className="pt-4 border-t border-slate-100 dark:border-slate-800">
+          <div className="pt-4 border-t border-slate-100 dm-divider">
             <h4 className="text-sm font-semibold text-slate-800 dark:text-slate-200 mb-3">
               {t.mealsToday}
             </h4>
@@ -372,7 +415,7 @@ export function TodayTab({
                 {t.noMeals}
               </p>
             ) : (
-              <ul className="divide-y divide-slate-100 dark:divide-slate-800">
+              <ul className="divide-y divide-slate-100 dm-divide-list">
                 {todayMeals.map((meal) => (
                   <li
                     key={meal.id}
@@ -393,7 +436,7 @@ export function TodayTab({
                       type="button"
                       onClick={() => onDeleteMeal(meal.id)}
                       aria-label={t.deleteMeal}
-                      className="min-h-[44px] min-w-[44px] rounded-xl text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center justify-center transition-colors shrink-0"
+                      className="min-h-[44px] min-w-[44px] rounded-xl text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-slate-50 dark:hover:bg-[#1e293c] flex items-center justify-center transition-colors shrink-0"
                     >
                       <Trash2 className="w-4 h-4" />
                     </button>
@@ -405,7 +448,7 @@ export function TodayTab({
         </section>
 
         {/* Weight Tracker */}
-        <section className="lg:col-span-5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 sm:p-6 space-y-5">
+        <section className="lg:col-span-5 rounded-2xl border border-slate-200 bg-white dm-card p-5 sm:p-6 space-y-5">
           <div className="flex items-center gap-2">
             <Scale className="w-4 h-4 text-teal-600 dark:text-teal-400" />
             <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">
@@ -422,7 +465,7 @@ export function TodayTab({
                 value={weightInput}
                 onChange={(e) => setWeightInput(e.target.value)}
                 placeholder={t.weightPlaceholder(unitLabel)}
-                className="flex-1 min-h-[44px] px-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 text-sm font-mono tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500"
+                className="flex-1 min-h-[44px] px-3.5 rounded-xl border border-slate-200 bg-slate-50 dm-input text-sm font-mono tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500"
               />
               <button
                 type="submit"
@@ -438,7 +481,7 @@ export function TodayTab({
             )}
           </form>
 
-          <div className="pt-4 border-t border-slate-100 dark:border-slate-800">
+          <div className="pt-4 border-t border-slate-100 dm-divider">
             <h4 className="text-sm font-semibold text-slate-800 dark:text-slate-200 mb-3">
               {t.recentWeights}
             </h4>
@@ -447,7 +490,7 @@ export function TodayTab({
                 {t.noWeights}
               </p>
             ) : (
-              <ul className="divide-y divide-slate-100 dark:divide-slate-800">
+              <ul className="divide-y divide-slate-100 dm-divide-list">
                 {recentWeights.map((w) => (
                   <li
                     key={w.dateEpochDay}
@@ -510,7 +553,7 @@ function MacroItem({
           {consumed} / {target} {unit}
         </span>
       </div>
-      <div className="h-1.5 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+      <div className="h-1.5 w-full rounded-full bg-slate-100 dark:bg-[#1a2435] overflow-hidden">
         <div className={`h-full ${barColor}`} style={{ width: `${pct}%` }} />
       </div>
     </div>

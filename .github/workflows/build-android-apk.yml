@@ -1,0 +1,73 @@
+name: Build Android APK (AzmFit)
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - 'android-apk/**'
+      - 'public/**'
+      - 'src/**'
+      - 'vite.config.ts'
+      - 'index.html'
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Set up Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install Bubblewrap CLI
+        run: npm install -g @bubblewrap/cli
+
+      - name: Generate Android Keystore if not present
+        working-directory: android-apk
+        run: |
+          if [ ! -f azmfit-release.keystore ]; then
+            keytool -genkeypair -v \
+              -keystore azmfit-release.keystore \
+              -alias azmfit \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -storepass "${{ secrets.KEYSTORE_PASSWORD || 'azmfit2026' }}" \
+              -keypass "${{ secrets.KEY_PASSWORD || 'azmfit2026' }}" \
+              -dname "CN=AzmFit, OU=Mobile, O=AzmFit, L=Riyadh, S=Riyadh, C=SA"
+          fi
+
+      - name: Build signed Android APK via Bubblewrap
+        working-directory: android-apk
+        env:
+          BUBBLEWRAP_KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD || 'azmfit2026' }}
+          BUBBLEWRAP_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD || 'azmfit2026' }}
+        run: |
+          npx --yes @bubblewrap/cli update --manifest=https://ais-pre-7e2sgssjjkgmcy7cowr4ne-708842245069.europe-west3.run.app/manifest.webmanifest || true
+          npx --yes @bubblewrap/cli build --skipPwaValidation
+
+      - name: Rename and stage AzmFit.apk
+        working-directory: android-apk
+        run: |
+          cp app-release-signed.apk AzmFit.apk
+
+      - name: Upload AzmFit.apk artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: AzmFit-Android-APK
+          path: android-apk/AzmFit.apk
+          retention-days: 90

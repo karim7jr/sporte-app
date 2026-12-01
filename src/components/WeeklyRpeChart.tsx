@@ -115,7 +115,7 @@ export function WeeklyRpeChart({
   return (
     <section
       aria-label={t.title}
-      className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 sm:p-6 flex flex-col justify-between"
+      className="rounded-2xl border border-slate-200 bg-white dm-card p-5 sm:p-6 flex flex-col justify-between"
     >
       <div className="flex flex-wrap items-start justify-between gap-3 mb-4">
         <div>
@@ -141,7 +141,7 @@ export function WeeklyRpeChart({
       </div>
 
       {points.length === 0 ? (
-        <div className="flex-1 min-h-[14rem] rounded-xl border border-dashed border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/30 p-5 flex flex-col items-center justify-center text-center gap-3">
+        <div className="flex-1 min-h-[14rem] rounded-xl border border-dashed border-slate-200 bg-slate-50/70 dm-block p-5 flex flex-col items-center justify-center text-center gap-3">
           <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 max-w-xs leading-relaxed">
             {t.emptyHint}
           </p>
@@ -195,7 +195,7 @@ export function WeeklyRpeChart({
                   return (
                     <div
                       dir={lang === 'ar' ? 'rtl' : 'ltr'}
-                      className="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3.5 py-2.5 shadow-sm text-xs space-y-1"
+                      className="rounded-xl border border-slate-200 bg-white dm-modal px-3.5 py-2.5 shadow-sm text-xs space-y-1"
                     >
                       <p className="font-semibold text-slate-900 dark:text-slate-100">
                         {item.title}

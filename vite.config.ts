@@ -10,13 +10,15 @@ const rootDir = path.dirname(fileURLToPath(import.meta.url));
 
 const pwaManifest = {
   id: '/',
-  name: 'QowaFit — Smart Fitness & Nutrition',
-  short_name: 'QowaFit',
+  name: 'AzmFit — Peak Strength & Nutrition | عزم فيت',
+  short_name: 'AzmFit',
   description:
-    'Bilingual fitness & nutrition companion with progressive overload & deload engine, exercise catalog, background rest timer, and macro calculator.',
-  theme_color: '#0d9488',
-  background_color: '#f8fafc',
+    'Bilingual strength, recovery & nutrition companion with progressive overload, Android Health Connect sync, background rest timer, and macro calculator.',
+  theme_color: '#090d14',
+  background_color: '#090d14',
   display: 'standalone' as const,
+  orientation: 'portrait' as const,
+  categories: ['health', 'fitness', 'lifestyle'],
   start_url: '/',
   scope: '/',
   icons: [
@@ -50,6 +52,8 @@ export default defineConfig(() => {
         registerType: 'autoUpdate',
         includeAssets: [
           'icon.svg',
+          'app-logo.png',
+          'og-cover.jpg',
           'apple-touch-icon.png',
           'pwa-192x192.png',
           'pwa-512x512.png',
@@ -146,6 +150,15 @@ export default defineConfig(() => {
       {
         name: 'serve-dev-pwa',
         apply: 'serve',
+        transformIndexHtml(html) {
+          if (html.includes('rel="manifest"')) {
+            return html;
+          }
+          return html.replace(
+            '</head>',
+            '    <link rel="manifest" href="/manifest.webmanifest" />\n  </head>',
+          );
+        },
         configureServer(server) {
           server.middlewares.use('/manifest.webmanifest', (_req, res) => {
             res.setHeader('Content-Type', 'application/manifest+json; charset=utf-8');

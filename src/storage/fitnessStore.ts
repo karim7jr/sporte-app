@@ -1,4 +1,5 @@
 import {
+  DailyActivityEntry,
   Language,
   MealEntry,
   PlanTier,
@@ -24,6 +25,8 @@ export interface AppPersistedData {
   weights: WeightEntry[];
   workoutHistory: SavedWorkoutSession[];
   recoveryCheckIns: RecoveryCheckIn[];
+  dailyActivity: DailyActivityEntry[];
+  dailyStepsGoal: number;
   weeklyWorkoutGoal: number;
   activeSession: {
     startedAt: number;
@@ -41,6 +44,8 @@ const DEFAULT_DATA: AppPersistedData = {
   weights: [],
   workoutHistory: [],
   recoveryCheckIns: [],
+  dailyActivity: [],
+  dailyStepsGoal: 8000,
   weeklyWorkoutGoal: 4,
   activeSession: null,
 };
@@ -55,6 +60,11 @@ export function loadAppData(): AppPersistedData {
       typeof rawGoal === 'number' && Number.isFinite(rawGoal)
         ? Math.min(7, Math.max(1, Math.round(rawGoal)))
         : 4;
+    const rawStepsGoal = parsed.dailyStepsGoal;
+    const dailyStepsGoal =
+      typeof rawStepsGoal === 'number' && Number.isFinite(rawStepsGoal)
+        ? Math.min(30000, Math.max(2000, Math.round(rawStepsGoal)))
+        : 8000;
     const planTier: PlanTier =
       parsed.planTier === 'pro_monthly' || parsed.planTier === 'pro_annual'
         ? parsed.planTier
@@ -69,6 +79,8 @@ export function loadAppData(): AppPersistedData {
       weights: Array.isArray(parsed.weights) ? parsed.weights : [],
       workoutHistory: Array.isArray(parsed.workoutHistory) ? parsed.workoutHistory : [],
       recoveryCheckIns: Array.isArray(parsed.recoveryCheckIns) ? parsed.recoveryCheckIns : [],
+      dailyActivity: Array.isArray(parsed.dailyActivity) ? parsed.dailyActivity : [],
+      dailyStepsGoal,
       weeklyWorkoutGoal,
       activeSession: parsed.activeSession ?? null,
     };

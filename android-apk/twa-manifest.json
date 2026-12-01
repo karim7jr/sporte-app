@@ -1,0 +1,42 @@
+{
+  "packageId": "com.azmfit.app",
+  "host": "ais-pre-7e2sgssjjkgmcy7cowr4ne-708842245069.europe-west3.run.app",
+  "name": "AzmFit — Peak Strength & Nutrition",
+  "launcherName": "AzmFit",
+  "display": "standalone",
+  "themeColor": "#090d14",
+  "themeColorDark": "#090d14",
+  "navigationColor": "#090d14",
+  "navigationColorDark": "#090d14",
+  "navigationDividerColor": "#1d2738",
+  "navigationDividerColorDark": "#1d2738",
+  "backgroundColor": "#090d14",
+  "enableNotifications": true,
+  "startUrl": "/",
+  "iconUrl": "https://ais-pre-7e2sgssjjkgmcy7cowr4ne-708842245069.europe-west3.run.app/pwa-512x512.png",
+  "maskableIconUrl": "https://ais-pre-7e2sgssjjkgmcy7cowr4ne-708842245069.europe-west3.run.app/pwa-maskable-512x512.png",
+  "monochromeIconUrl": "https://ais-pre-7e2sgssjjkgmcy7cowr4ne-708842245069.europe-west3.run.app/pwa-192x192.png",
+  "splashScreenFadeOutDuration": 300,
+  "signingKey": {
+    "path": "./azmfit-release.keystore",
+    "alias": "azmfit"
+  },
+  "appVersionName": "1.0.0",
+  "appVersionCode": 1,
+  "shortcuts": [],
+  "generatorApp": "bubblewrap-cli",
+  "webManifestUrl": "https://ais-pre-7e2sgssjjkgmcy7cowr4ne-708842245069.europe-west3.run.app/manifest.webmanifest",
+  "fallbackType": "customtabs",
+  "features": {},
+  "alphaDependencies": {
+    "enabled": false
+  },
+  "enableSiteSettingsShortcut": "true",
+  "isChromeOSOnly": false,
+  "isMetaQuest": false,
+  "orientation": "portrait",
+  "fingerprints": [],
+  "additionalTrustedOrigins": [],
+  "retainedBundles": [],
+  "appVersion": "1.0.0"
+}

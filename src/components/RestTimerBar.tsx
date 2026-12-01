@@ -48,7 +48,7 @@ export function RestTimerBar({
   return (
     <section
       aria-label={t.title}
-      className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 sm:p-5"
+      className="rounded-2xl border border-slate-200 bg-white dm-card p-4 sm:p-5"
     >
       <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
         <div className="flex items-center gap-2.5">
@@ -70,7 +70,7 @@ export function RestTimerBar({
             type="button"
             onClick={onRequestNotifications}
             disabled={notificationPermission === 'granted'}
-            className="min-h-[44px] px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 text-xs font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-60 inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
+            className="min-h-[44px] px-3 py-2 rounded-xl border border-slate-200 dm-btn-secondary text-xs font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-50 disabled:opacity-60 inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
           >
             {notificationPermission === 'granted' ? (
               <Bell className="w-4 h-4 text-teal-600 dark:text-teal-400" />
@@ -104,14 +104,14 @@ export function RestTimerBar({
           <button
             type="button"
             onClick={() => onAdjust(-15)}
-            className="min-h-[44px] min-w-[44px] px-3 rounded-xl border border-slate-200 dark:border-slate-800 text-xs font-mono font-semibold tabular-nums text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
+            className="min-h-[44px] min-w-[44px] px-3 rounded-xl border border-slate-200 dm-btn-secondary text-xs font-mono font-semibold tabular-nums text-slate-700 dark:text-slate-300 hover:bg-slate-50 transition-colors"
           >
             -15{t.secondsSuffix}
           </button>
           <button
             type="button"
             onClick={() => onAdjust(15)}
-            className="min-h-[44px] min-w-[44px] px-3 rounded-xl border border-slate-200 dark:border-slate-800 text-xs font-mono font-semibold tabular-nums text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
+            className="min-h-[44px] min-w-[44px] px-3 rounded-xl border border-slate-200 dm-btn-secondary text-xs font-mono font-semibold tabular-nums text-slate-700 dark:text-slate-300 hover:bg-slate-50 transition-colors"
           >
             +15{t.secondsSuffix}
           </button>
@@ -140,14 +140,14 @@ export function RestTimerBar({
             type="button"
             onClick={() => onReset()}
             aria-label={t.reset}
-            className="min-h-[44px] min-w-[44px] px-3 rounded-xl border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 inline-flex items-center justify-center transition-colors"
+            className="min-h-[44px] min-w-[44px] px-3 rounded-xl border border-slate-200 dm-btn-secondary text-slate-600 dark:text-slate-300 hover:bg-slate-50 inline-flex items-center justify-center transition-colors"
           >
             <RotateCcw className="w-4 h-4" />
           </button>
         </div>
       </div>
 
-      <div className="mt-4 h-1.5 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+      <div className="mt-4 h-1.5 w-full rounded-full bg-slate-100 dark:bg-[#1a2435] overflow-hidden">
         <div
           className="h-full bg-teal-600 dark:bg-teal-400 transition-[width] duration-200"
           style={{ width: `${Math.round(progress * 100)}%` }}
@@ -164,8 +164,8 @@ export function RestTimerBar({
               onClick={() => onStart(preset)}
               className={`min-h-[44px] px-3.5 py-1.5 rounded-xl text-xs font-mono font-medium tabular-nums transition-colors ${
                 active
-                  ? 'bg-teal-50 dark:bg-teal-950/60 text-teal-700 dark:text-teal-300 border border-teal-200 dark:border-teal-800'
-                  : 'bg-slate-50 dark:bg-slate-800/60 text-slate-600 dark:text-slate-300 border border-transparent hover:border-slate-200 dark:hover:border-slate-700'
+                  ? 'bg-teal-50 dark:bg-[#10252b] text-teal-700 dark:text-teal-300 border border-teal-200 dark:border-teal-700/70'
+                  : 'bg-slate-50 dm-block-interactive text-slate-600 dark:text-slate-300 border border-transparent hover:border-slate-200'
               }`}
             >
               {preset}

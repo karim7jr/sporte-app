@@ -116,7 +116,7 @@ export function WorkoutCalendarCard({
   return (
     <section
       aria-label={t.title}
-      className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 sm:p-6 space-y-5"
+      className="rounded-2xl border border-slate-200 bg-white dm-card p-5 sm:p-6 space-y-5"
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
@@ -134,7 +134,7 @@ export function WorkoutCalendarCard({
             <button
               type="button"
               onClick={jumpToToday}
-              className="min-h-[44px] px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap shrink-0 transition-colors"
+              className="min-h-[44px] px-3 py-1.5 rounded-xl border border-slate-200 dm-btn-secondary text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 whitespace-nowrap shrink-0 transition-colors"
             >
               {t.todayBtn}
             </button>
@@ -143,7 +143,7 @@ export function WorkoutCalendarCard({
             type="button"
             onClick={() => stepMonth(-1)}
             aria-label={t.prevMonth}
-            className="min-h-[44px] min-w-[44px] rounded-xl border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center justify-center transition-colors"
+            className="min-h-[44px] min-w-[44px] rounded-xl border border-slate-200 dm-btn-secondary text-slate-700 dark:text-slate-200 hover:bg-slate-50 flex items-center justify-center transition-colors"
           >
             <PrevIcon className="w-4 h-4" />
           </button>
@@ -154,7 +154,7 @@ export function WorkoutCalendarCard({
             type="button"
             onClick={() => stepMonth(1)}
             aria-label={t.nextMonth}
-            className="min-h-[44px] min-w-[44px] rounded-xl border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center justify-center transition-colors"
+            className="min-h-[44px] min-w-[44px] rounded-xl border border-slate-200 dm-btn-secondary text-slate-700 dark:text-slate-200 hover:bg-slate-50 flex items-center justify-center transition-colors"
           >
             <NextIcon className="w-4 h-4" />
           </button>
@@ -200,10 +200,10 @@ export function WorkoutCalendarCard({
                   ? 'bg-teal-600 dark:bg-teal-500 text-white font-semibold hover:bg-teal-700 dark:hover:bg-teal-600'
                   : isToday
                     ? 'border-2 border-teal-600 dark:border-teal-400 text-teal-700 dark:text-teal-300 font-bold hover:bg-teal-50/50 dark:hover:bg-teal-950/30'
-                    : 'bg-slate-50 dark:bg-slate-800/50 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                    : 'border border-transparent bg-slate-50 dm-block-interactive text-slate-700 dark:text-slate-300 hover:bg-slate-100'
               } ${
                 isSelected
-                  ? 'ring-2 ring-slate-900 dark:ring-slate-100 ring-offset-1 ring-offset-white dark:ring-offset-slate-900'
+                  ? 'ring-2 ring-slate-900 dark:ring-slate-100 ring-offset-1 ring-offset-white dark:ring-offset-[#111824]'
                   : ''
               }`}
             >
@@ -222,7 +222,7 @@ export function WorkoutCalendarCard({
       </div>
 
       {/* Legend + Selected Day Details */}
-      <div className="pt-4 border-t border-slate-100 dark:border-slate-800 space-y-3">
+      <div className="pt-4 border-t border-slate-100 dm-divider space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
           <span className="font-semibold text-slate-800 dark:text-slate-200">
             {formatEpochDay(selectedEpochDay, lang)}
@@ -250,14 +250,14 @@ export function WorkoutCalendarCard({
               <button
                 type="button"
                 onClick={onStartWorkout}
-                className="min-h-[44px] px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap shrink-0 transition-colors"
+                className="min-h-[44px] px-4 py-2 rounded-xl border border-slate-200 dm-btn-secondary text-xs font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-50 whitespace-nowrap shrink-0 transition-colors"
               >
                 {t.startWorkout}
               </button>
             )}
           </div>
         ) : (
-          <ul className="divide-y divide-slate-100 dark:divide-slate-800">
+          <ul className="divide-y divide-slate-100 dm-divide-list">
             {selectedSessions.map((session) => (
               <li
                 key={session.id}

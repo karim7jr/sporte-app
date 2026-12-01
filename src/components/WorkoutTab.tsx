@@ -160,7 +160,7 @@ export function WorkoutTab({
       )}
 
       {!activeSession ? (
-        <section className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 sm:p-6 space-y-5">
+        <section className="rounded-2xl border border-slate-200 bg-white dm-card p-5 sm:p-6 space-y-5">
           <div>
             <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">
               {t.emptyTitle}
@@ -174,7 +174,7 @@ export function WorkoutTab({
             {WORKOUT_TEMPLATES.map((tpl) => (
               <div
                 key={tpl.id}
-                className="rounded-xl border border-slate-200 dark:border-slate-800 p-4 flex flex-col justify-between gap-4 bg-slate-50/70 dark:bg-slate-800/40"
+                className="rounded-xl border border-slate-200 p-4 flex flex-col justify-between gap-4 bg-slate-50/70 dm-block"
               >
                 <div>
                   <h4 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
@@ -199,7 +199,7 @@ export function WorkoutTab({
             <button
               type="button"
               onClick={onBrowseCatalog}
-              className="min-h-[44px] px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-sm font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 inline-flex items-center gap-2 transition-colors"
+              className="min-h-[44px] px-4 py-2 rounded-xl border border-slate-200 dm-btn-secondary text-sm font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 inline-flex items-center gap-2 transition-colors"
             >
               <Dumbbell className="w-4 h-4" />
               <span>{t.browseCatalog}</span>
@@ -209,7 +209,7 @@ export function WorkoutTab({
       ) : (
         <div className="space-y-5">
           {/* Session progress bar */}
-          <div className="h-2 w-full rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+          <div className="h-2 w-full rounded-full bg-slate-200 dark:bg-[#1a2435] overflow-hidden">
             <div
               className="h-full bg-teal-600 dark:bg-teal-400 transition-[width] duration-200"
               style={{ width: `${Math.round(progress * 100)}%` }}
@@ -235,7 +235,7 @@ export function WorkoutTab({
             return (
               <section
                 key={sessionEx.exercise.id}
-                className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 sm:p-6 space-y-4"
+                className="rounded-2xl border border-slate-200 bg-white dm-card p-4 sm:p-6 space-y-4"
               >
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
@@ -253,7 +253,7 @@ export function WorkoutTab({
                     <button
                       type="button"
                       onClick={() => onWatchVideo(sessionEx.exercise)}
-                      className="min-h-[44px] px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
+                      className="min-h-[44px] px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 dm-btn-secondary hover:bg-slate-100 text-slate-700 dark:text-slate-200 text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
                     >
                       <PlayCircle className="w-4 h-4 text-teal-600 dark:text-teal-400" />
                       <span>{catStrings.watchVideo}</span>
@@ -262,7 +262,7 @@ export function WorkoutTab({
                       type="button"
                       onClick={() => onRemoveExercise(sessionEx.exercise.id)}
                       aria-label={t.removeExercise}
-                      className="min-h-[44px] min-w-[44px] rounded-xl text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center justify-center transition-colors"
+                      className="min-h-[44px] min-w-[44px] rounded-xl text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-slate-50 dark:hover:bg-[#1e293c] flex items-center justify-center transition-colors"
                     >
                       <Trash2 className="w-4 h-4" />
                     </button>
@@ -270,7 +270,7 @@ export function WorkoutTab({
                 </div>
 
                 {suggestion && (
-                  <div className="flex items-center gap-2 text-xs font-medium text-teal-700 dark:text-teal-300 bg-teal-50/70 dark:bg-teal-950/40 rounded-xl px-3 py-2">
+                  <div className="flex items-center gap-2 text-xs font-medium text-teal-700 dark:text-teal-300 border border-teal-200/70 dark:border-teal-800/60 bg-teal-50/70 dark:bg-[#102228] rounded-xl px-3 py-2">
                     <TrendingUp className="w-4 h-4 shrink-0" />
                     <span className="tabular-nums">
                       {t.suggestion[suggestion.reasonKey](
@@ -294,10 +294,10 @@ export function WorkoutTab({
                   {sessionEx.sets.map((set) => (
                     <div
                       key={set.index}
-                      className={`grid grid-cols-12 gap-2 items-center rounded-xl p-1.5 transition-colors ${
+                      className={`grid grid-cols-12 gap-2 items-center rounded-xl border p-1.5 transition-colors ${
                         set.done
-                          ? 'bg-teal-50/60 dark:bg-teal-950/30'
-                          : 'bg-slate-50 dark:bg-slate-800/40'
+                          ? 'border-teal-200/80 dark:border-teal-700/60 bg-teal-50/60 dark:bg-[#102228]'
+                          : 'border-slate-200/70 bg-slate-50 dm-block'
                       }`}
                     >
                       <span className="col-span-2 text-center font-mono text-sm font-semibold tabular-nums text-slate-700 dark:text-slate-300">
@@ -324,7 +324,7 @@ export function WorkoutTab({
                             reps: Math.max(0, parseInt(e.target.value, 10) || 0),
                           })
                         }
-                        className="col-span-3 min-h-[44px] px-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm font-mono tabular-nums text-center text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500"
+                        className="col-span-3 min-h-[44px] px-2 rounded-lg border border-slate-200 bg-white dm-well text-sm font-mono tabular-nums text-center text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500"
                       />
 
                       <input
@@ -339,7 +339,7 @@ export function WorkoutTab({
                             rpe: Math.min(10, Math.max(5, parseFloat(e.target.value) || 8)),
                           })
                         }
-                        className="col-span-2 min-h-[44px] px-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm font-mono tabular-nums text-center text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500"
+                        className="col-span-2 min-h-[44px] px-1.5 rounded-lg border border-slate-200 bg-white dm-well text-sm font-mono tabular-nums text-center text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500"
                       />
 
                       <div className="col-span-2 flex justify-center">
@@ -354,7 +354,7 @@ export function WorkoutTab({
                           className={`min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center transition-colors ${
                             set.done
                               ? 'bg-teal-600 text-white'
-                              : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
+                              : 'bg-white border border-slate-200 dm-well text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
                           }`}
                         >
                           <Check className="w-5 h-5" />
@@ -367,13 +367,13 @@ export function WorkoutTab({
                 <button
                   type="button"
                   onClick={() => onAddSet(sessionEx.exercise.id)}
-                  className="min-h-[44px] px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-800 text-xs font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 inline-flex items-center gap-1.5 transition-colors"
+                  className="min-h-[44px] px-3.5 py-2 rounded-xl border border-slate-200 dm-btn-secondary text-xs font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-50 inline-flex items-center gap-1.5 transition-colors"
                 >
                   <Plus className="w-4 h-4" />
                   <span>{t.addSet}</span>
                 </button>
 
-                <div className="pt-3 border-t border-slate-100 dark:border-slate-800">
+                <div className="pt-3 border-t border-slate-100 dm-divider">
                   <label
                     htmlFor={`exercise-note-${sessionEx.exercise.id}`}
                     className="flex items-center gap-1.5 text-xs font-medium text-slate-600 dark:text-slate-400 mb-1.5"
@@ -390,7 +390,7 @@ export function WorkoutTab({
                       onUpdateExerciseNotes(sessionEx.exercise.id, e.target.value)
                     }
                     placeholder={t.exerciseNotesPlaceholder}
-                    className="w-full min-h-[44px] px-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-teal-500"
+                    className="w-full min-h-[44px] px-3.5 rounded-xl border border-slate-200 bg-slate-50 dm-input text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-teal-500"
                   />
                 </div>
               </section>
@@ -410,7 +410,7 @@ export function WorkoutTab({
               <button
                 type="button"
                 onClick={onBrowseCatalog}
-                className="min-h-[48px] px-4 py-3 rounded-xl border border-slate-200 dark:border-slate-700 text-sm font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 inline-flex items-center gap-2 transition-colors"
+                className="min-h-[48px] px-4 py-3 rounded-xl border border-slate-200 dm-btn-secondary text-sm font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 inline-flex items-center gap-2 transition-colors"
               >
                 <Plus className="w-4 h-4" />
                 <span>{t.browseCatalog}</span>
@@ -429,7 +429,7 @@ export function WorkoutTab({
       )}
 
       {/* Completed Workout History */}
-      <section className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 sm:p-6">
+      <section className="rounded-2xl border border-slate-200 bg-white dm-card p-5 sm:p-6">
         <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100 mb-3">
           {t.historyTitle}
         </h3>
@@ -438,7 +438,7 @@ export function WorkoutTab({
             {t.noHistory}
           </p>
         ) : (
-          <ul className="divide-y divide-slate-100 dark:divide-slate-800">
+          <ul className="divide-y divide-slate-100 dm-divide-list">
             {[...workoutHistory]
               .sort((a, b) => b.startedAt - a.startedAt)
               .slice(0, 8)
@@ -540,7 +540,7 @@ function SetWeightInput({
           onCommitKg(0);
         }
       }}
-      className="col-span-3 min-h-[44px] px-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm font-mono tabular-nums text-center text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500"
+      className="col-span-3 min-h-[44px] px-2 rounded-lg border border-slate-200 bg-white dm-well text-sm font-mono tabular-nums text-center text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500"
     />
   );
 }

@@ -1,6 +1,6 @@
 const CATALOG_CACHE = 'qowafit-catalog-cache';
 const HISTORY_CACHE = 'qowafit-history-cache';
-const RUNTIME_CACHE = 'qowafit-runtime-v4';
+const RUNTIME_CACHE = 'qowafit-runtime-v5';
 
 self.addEventListener('install', () => {
   self.skipWaiting();
