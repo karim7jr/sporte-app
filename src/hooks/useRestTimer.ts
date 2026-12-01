@@ -73,6 +73,28 @@ export function useRestTimer(lang: Language) {
 
   const notifyFinish = useCallback(() => {
     playBeep();
+    const title = lang === 'ar' ? 'انتهى وقت الراحة' : 'Rest Timer Complete';
+    const body = lang === 'ar' ? 'حان وقت المجموعة التالية' : 'Time for your next working set.';
+
+    const androidBridge =
+      typeof window !== 'undefined'
+        ? (
+            window as unknown as {
+              AzmFitAndroid?: {
+                notifyTimerComplete?: (t: string, b: string) => void;
+              };
+            }
+          ).AzmFitAndroid
+        : undefined;
+
+    if (androidBridge && typeof androidBridge.notifyTimerComplete === 'function') {
+      try {
+        androidBridge.notifyTimerComplete(title, body);
+      } catch {
+        // Ignore bridge errors
+      }
+    }
+
     if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
       try {
         navigator.vibrate([180, 90, 180]);
@@ -86,9 +108,7 @@ export function useRestTimer(lang: Language) {
       document.visibilityState === 'hidden'
     ) {
       try {
-        new Notification(lang === 'ar' ? 'انتهى وقت الراحة' : 'Rest Timer Complete', {
-          body: lang === 'ar' ? 'حان وقت المجموعة التالية' : 'Time for your next working set.',
-        });
+        new Notification(title, { body });
       } catch {
         // Ignore notification errors in restricted iframes
       }

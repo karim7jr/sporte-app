@@ -814,7 +814,7 @@ export default function App() {
     <div className="min-h-screen flex flex-col bg-slate-50 dm-canvas text-slate-900 dark:text-slate-100">
       {/* Top Bar: 3-zone contract on desktop, compact 52px bar on mobile */}
       <header className="sticky top-0 z-30 h-14 border-b border-slate-200 bg-white/90 dm-nav backdrop-blur-md">
-        <div className="max-w-6xl mx-auto h-full px-4 sm:px-6 flex items-center justify-between gap-8">
+        <div className="max-w-6xl mx-auto h-full px-3 sm:px-6 flex items-center justify-between gap-2 sm:gap-6">
           <button
             type="button"
             onClick={() => setActiveTab('today')}

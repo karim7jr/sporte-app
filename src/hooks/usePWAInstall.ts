@@ -5,16 +5,39 @@ interface BeforeInstallPromptEvent extends Event {
   userChoice: Promise<{ outcome: 'accepted' | 'dismissed'; platform: string }>;
 }
 
+export interface AzmFitAndroidBridge {
+  isNativeApk?: () => boolean;
+  openExternalUrl?: (url: string) => void;
+  openCoachSyncInChrome?: () => void;
+  notifyTimerComplete?: (title: string, body: string) => void;
+}
+
+export function isRunningInsideNativeApk(): boolean {
+  if (typeof window === 'undefined') return false;
+  const bridge = (window as unknown as { AzmFitAndroid?: AzmFitAndroidBridge })
+    .AzmFitAndroid;
+  try {
+    return Boolean(bridge && typeof bridge.isNativeApk === 'function' && bridge.isNativeApk());
+  } catch {
+    return false;
+  }
+}
+
 export function usePWAInstall() {
   const [deferredPrompt, setDeferredPrompt] =
     useState<BeforeInstallPromptEvent | null>(null);
   const [isInstalled, setIsInstalled] = useState(false);
+  const [isNativeApk, setIsNativeApk] = useState(false);
   const [isIOS, setIsIOS] = useState(false);
   const [isAndroid, setIsAndroid] = useState(false);
   const [isInIframe, setIsInIframe] = useState(false);
 
   useEffect(() => {
+    const nativeApk = isRunningInsideNativeApk();
+    setIsNativeApk(nativeApk);
+
     const isStandalone =
+      nativeApk ||
       window.matchMedia('(display-mode: standalone)').matches ||
       (window.navigator as unknown as { standalone?: boolean }).standalone === true;
     setIsInstalled(isStandalone);
@@ -60,6 +83,7 @@ export function usePWAInstall() {
   return {
     isInstallable: Boolean(deferredPrompt),
     isInstalled,
+    isNativeApk,
     isIOS,
     isAndroid,
     isInIframe,

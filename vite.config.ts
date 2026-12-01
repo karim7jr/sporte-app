@@ -65,7 +65,7 @@ export default defineConfig(() => {
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2,json}'],
           globIgnores: ['**/dev-sw.js'],
           navigateFallback: '/index.html',
-          navigateFallbackDenylist: [/^\/__/, /^\/api/],
+          navigateFallbackDenylist: [/^\/__/, /^\/api/, /^\/downloads\//, /\.apk$/i],
           runtimeCaching: [
             {
               urlPattern: /\/offline-api\/catalog(\.json)?$/i,
@@ -167,6 +167,16 @@ export default defineConfig(() => {
           server.middlewares.use('/@vite-plugin-pwa/pwa-entry-point-loaded', (_req, res) => {
             res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
             res.end('export default function registerDevSW() {}');
+          });
+          server.middlewares.use('/downloads/AzmFit.apk', (_req, res, next) => {
+            const apkPath = path.resolve(rootDir, 'public/downloads/AzmFit.apk');
+            if (!fs.existsSync(apkPath)) {
+              next();
+              return;
+            }
+            res.setHeader('Content-Type', 'application/vnd.android.package-archive');
+            res.setHeader('Content-Disposition', 'attachment; filename="AzmFit.apk"');
+            fs.createReadStream(apkPath).pipe(res);
           });
         },
       },

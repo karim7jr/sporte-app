@@ -29,6 +29,7 @@ export const STRINGS = {
       androidStep2: 'اختر "تثبيت التطبيق" أو "إضافة إلى الشاشة الرئيسية".',
       androidOpenChromeBtn: 'فتح في Chrome الآن',
       downloadApkBtn: 'تحميل ملف APK للأندرويد',
+      downloadApkShort: 'تحميل APK',
       androidApkReadyNote: 'يمكنك تثبيت التطبيق مباشرة عبر Chrome أو تنزيل ملف APK وتثبيته على أي هاتف أندرويد.',
       close: 'إغلاق',
     },
@@ -490,6 +491,9 @@ export const STRINGS = {
       openInNewTabBtn: 'فتح التطبيق في المتصفح لتسجيل الدخول',
       iframeSignInHint:
         'إذا لم تفتح نافذة تسجيل الدخول بـ Google داخل المعاينة (خاصة على الهاتف)، افتح التطبيق في نافذة متصفح مستقلة ثم اضغط تسجيل الدخول.',
+      nativeApkSignInHint:
+        'لتسجيل الدخول بحساب Google ومزامنة حساب المدرب واللاعب بأمان، اضغط الزر أدناه لفتح صفحة الربط في متصفح Chrome.',
+      nativeApkOpenChromeBtn: 'تسجيل الدخول عبر Chrome',
       errors: {
         popupBlocked:
           'تم حظر نافذة تسجيل الدخول من المتصفح. اسمح بالنوافذ المنبثقة أو افتح التطبيق في نافذة متصفح مستقلة.',
@@ -543,6 +547,7 @@ export const STRINGS = {
       androidStep2: 'Tap "Install app" or "Add to Home screen".',
       androidOpenChromeBtn: 'Open in Chrome Now',
       downloadApkBtn: 'Download Android APK',
+      downloadApkShort: 'APK',
       androidApkReadyNote: 'Install directly via Chrome or download the Android APK package.',
       close: 'Close',
     },
@@ -995,6 +1000,9 @@ export const STRINGS = {
       openInNewTabBtn: 'Open in Browser Tab to Sign In',
       iframeSignInHint:
         'If Google sign-in is blocked inside the embedded preview (especially on mobile), open the app in a standalone browser tab and sign in there.',
+      nativeApkSignInHint:
+        'For secure Google Sign-In and Coach/Trainee cloud sync, tap below to open the cloud sync page in Chrome.',
+      nativeApkOpenChromeBtn: 'Sign in via Chrome',
       errors: {
         popupBlocked:
           'Google sign-in popup was blocked by your browser. Allow popups or open the app in a standalone browser tab.',

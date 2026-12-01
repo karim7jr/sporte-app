@@ -25,6 +25,7 @@ import {
 import { getStrings } from '../domain/i18n';
 import { formatEpochDay, getLocalEpochDay } from '../domain/nutrition';
 import { Language, WeightUnit } from '../domain/types';
+import { isRunningInsideNativeApk } from '../hooks/usePWAInstall';
 import {
   formatWeightNumber,
   getUnitLabel,
@@ -161,6 +162,7 @@ export function CoachTab({
   const [authError, setAuthError] = useState<string | null>(null);
   const isInIframe =
     typeof window !== 'undefined' && window.self !== window.top;
+  const isNativeApk = isRunningInsideNativeApk();
 
   useEffect(() => {
     const fallbackName =
@@ -263,44 +265,70 @@ export function CoachTab({
           )}
 
           <div className="flex flex-wrap items-center gap-3">
-            <button
-              type="button"
-              disabled={isSigningIn}
-              onClick={async () => {
-                if (isSigningIn) return;
-                setAuthError(null);
-                setIsSigningIn(true);
-                try {
-                  await onSignIn();
-                } catch (err) {
-                  setAuthError(getFriendlyAuthError(err, t, 'signin'));
-                } finally {
-                  setIsSigningIn(false);
-                }
-              }}
-              className="min-h-[48px] px-6 py-3 rounded-xl bg-teal-600 hover:bg-teal-700 disabled:opacity-60 text-white text-sm font-semibold inline-flex items-center gap-2 transition-colors"
-            >
-              <LogIn className="w-4 h-4" />
-              <span>{t.signInWithGoogle}</span>
-            </button>
-
-            {(isInIframe || authError) && typeof window !== 'undefined' && (
-              <a
-                href={window.location.href}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="min-h-[48px] px-5 py-3 rounded-xl border border-slate-200 dm-btn-secondary text-slate-700 dark:text-slate-200 hover:bg-slate-50 text-sm font-semibold inline-flex items-center gap-2 transition-colors"
+            {isNativeApk ? (
+              <button
+                type="button"
+                onClick={() => {
+                  const bridge = (
+                    window as unknown as {
+                      AzmFitAndroid?: { openCoachSyncInChrome?: () => void };
+                    }
+                  ).AzmFitAndroid;
+                  bridge?.openCoachSyncInChrome?.();
+                }}
+                className="min-h-[48px] px-6 py-3 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-sm font-semibold inline-flex items-center gap-2 transition-colors"
               >
                 <ExternalLink className="w-4 h-4 shrink-0" />
-                <span>{t.openInNewTabBtn}</span>
-              </a>
+                <span>{t.nativeApkOpenChromeBtn}</span>
+              </button>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  disabled={isSigningIn}
+                  onClick={async () => {
+                    if (isSigningIn) return;
+                    setAuthError(null);
+                    setIsSigningIn(true);
+                    try {
+                      await onSignIn();
+                    } catch (err) {
+                      setAuthError(getFriendlyAuthError(err, t, 'signin'));
+                    } finally {
+                      setIsSigningIn(false);
+                    }
+                  }}
+                  className="min-h-[48px] px-6 py-3 rounded-xl bg-teal-600 hover:bg-teal-700 disabled:opacity-60 text-white text-sm font-semibold inline-flex items-center gap-2 transition-colors"
+                >
+                  <LogIn className="w-4 h-4" />
+                  <span>{t.signInWithGoogle}</span>
+                </button>
+
+                {(isInIframe || authError) && typeof window !== 'undefined' && (
+                  <a
+                    href={window.location.href}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="min-h-[48px] px-5 py-3 rounded-xl border border-slate-200 dm-btn-secondary text-slate-700 dark:text-slate-200 hover:bg-slate-50 text-sm font-semibold inline-flex items-center gap-2 transition-colors"
+                  >
+                    <ExternalLink className="w-4 h-4 shrink-0" />
+                    <span>{t.openInNewTabBtn}</span>
+                  </a>
+                )}
+              </>
             )}
           </div>
 
-          {isInIframe && (
+          {isNativeApk ? (
             <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
-              {t.iframeSignInHint}
+              {t.nativeApkSignInHint}
             </p>
+          ) : (
+            isInIframe && (
+              <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+                {t.iframeSignInHint}
+              </p>
+            )
           )}
         </section>
       </div>

@@ -1,6 +1,6 @@
 const CATALOG_CACHE = 'qowafit-catalog-cache';
 const HISTORY_CACHE = 'qowafit-history-cache';
-const RUNTIME_CACHE = 'qowafit-runtime-v5';
+const RUNTIME_CACHE = 'qowafit-runtime-v6';
 
 self.addEventListener('install', () => {
   self.skipWaiting();
@@ -62,7 +62,9 @@ self.addEventListener('fetch', (event) => {
   if (
     url.origin === self.location.origin &&
     !url.pathname.startsWith('/@') &&
-    !url.pathname.startsWith('/__')
+    !url.pathname.startsWith('/__') &&
+    !url.pathname.startsWith('/downloads/') &&
+    !url.pathname.endsWith('.apk')
   ) {
     event.respondWith(
       caches.open(RUNTIME_CACHE).then(async (cache) => {
