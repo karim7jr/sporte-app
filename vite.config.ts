@@ -51,13 +51,13 @@ export default defineConfig(() => {
       VitePWA({
         registerType: 'autoUpdate',
         includeAssets: [
-          'icon.svg',
           'app-logo.png',
           'og-cover.jpg',
           'apple-touch-icon.png',
           'pwa-192x192.png',
           'pwa-512x512.png',
           'pwa-maskable-512x512.png',
+          'assets/aistudio/4003324e-5c24-4e69-98ba-daf9e6f41697_b11a0125.jpeg',
           'robots.txt',
           'sitemap.xml',
           '.well-known/assetlinks.json',
@@ -65,7 +65,7 @@ export default defineConfig(() => {
         manifest: pwaManifest,
         workbox: {
           maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
-          globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2,json}'],
+          globPatterns: ['**/*.{js,css,html,ico,png,jpg,jpeg,svg,woff,woff2,json}'],
           globIgnores: ['**/dev-sw.js', 'downloads/**'],
           navigateFallback: '/index.html',
           navigateFallbackDenylist: [

@@ -185,7 +185,7 @@ export function DownloadWebsitePage({
         >
           {!coverFailed ? (
             <img
-              src="/src/assets/images/app_cover_banner_1796124231921.jpg"
+              src="/assets/aistudio/4003324e-5c24-4e69-98ba-daf9e6f41697_b11a0125.jpeg"
               alt={w.heroTitle}
               referrerPolicy="no-referrer"
               onError={() => setCoverFailed(true)}
