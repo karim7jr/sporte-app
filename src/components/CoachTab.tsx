@@ -55,6 +55,8 @@ interface CoachTabProps {
   authLoading: boolean;
   accountLoading: boolean;
   account: UserAccount | null;
+  accountLoadError?: unknown;
+  onRetryLoadAccount?: () => void;
   redirectAuthError?: unknown;
   cloudError?: string | null;
   onDismissCloudError?: () => void;
@@ -63,6 +65,7 @@ interface CoachTabProps {
     'traineeId' | 'coachId' | 'displayName'
   >;
   onSignIn: () => Promise<void>;
+  onSignInRedirect?: () => Promise<void>;
   onSignOut: () => Promise<void>;
   onAccountCreated: (acc: UserAccount) => void;
   onError: (err: unknown) => void;
@@ -140,11 +143,14 @@ export function CoachTab({
   authLoading,
   accountLoading,
   account,
+  accountLoadError,
+  onRetryLoadAccount,
   redirectAuthError,
   cloudError,
   onDismissCloudError,
   initialProgressPayload,
   onSignIn,
+  onSignInRedirect,
   onSignOut,
   onAccountCreated,
   onError,
@@ -160,6 +166,7 @@ export function CoachTab({
   const [isSigningIn, setIsSigningIn] = useState(false);
   const [isCreating, setIsCreating] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
+  const [showRedirectFallback, setShowRedirectFallback] = useState(false);
   const isInIframe =
     typeof window !== 'undefined' && window.self !== window.top;
   const isNativeApk = isRunningInsideNativeApk();
@@ -174,13 +181,32 @@ export function CoachTab({
 
   useEffect(() => {
     setAuthError(null);
+    setShowRedirectFallback(false);
+    setIsSigningIn(false);
   }, [firebaseUser?.uid, account?.uid]);
 
   useEffect(() => {
     if (redirectAuthError) {
+      setIsSigningIn(false);
       setAuthError(getFriendlyAuthError(redirectAuthError, t, 'signin'));
     }
   }, [redirectAuthError, t]);
+
+  useEffect(() => {
+    if (!isNativeApk || typeof window === 'undefined') return;
+    const handleCancelled = () => {
+      setIsSigningIn((prev) => {
+        if (prev) {
+          setAuthError(t.nativeApkCancelled);
+        }
+        return false;
+      });
+    };
+    window.addEventListener('azmfit-native-auth-cancelled', handleCancelled);
+    return () => {
+      window.removeEventListener('azmfit-native-auth-cancelled', handleCancelled);
+    };
+  }, [isNativeApk, t.nativeApkCancelled]);
 
   const handleCreateAccount = async (e: FormEvent) => {
     e.preventDefault();
@@ -218,6 +244,12 @@ export function CoachTab({
   if (!firebaseUser) {
     return (
       <div className="space-y-6">
+        <CloudErrorBanner
+          error={cloudError}
+          dismissLabel={t.errors.dismissError}
+          onDismiss={onDismissCloudError}
+        />
+
         <h2 className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-slate-50">
           {t.sectionTitle}
         </h2>
@@ -268,18 +300,32 @@ export function CoachTab({
             {isNativeApk ? (
               <button
                 type="button"
+                disabled={isSigningIn}
                 onClick={() => {
+                  if (isSigningIn) return;
+                  setAuthError(null);
+                  setIsSigningIn(true);
                   const bridge = (
                     window as unknown as {
-                      AzmFitAndroid?: { openCoachSyncInChrome?: () => void };
+                      AzmFitAndroid?: {
+                        startGoogleSignIn?: () => void;
+                        openCoachSyncInChrome?: () => void;
+                      };
                     }
                   ).AzmFitAndroid;
-                  bridge?.openCoachSyncInChrome?.();
+                  if (typeof bridge?.startGoogleSignIn === 'function') {
+                    bridge.startGoogleSignIn();
+                  } else {
+                    setIsSigningIn(false);
+                    bridge?.openCoachSyncInChrome?.();
+                  }
                 }}
-                className="min-h-[48px] px-6 py-3 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-sm font-semibold inline-flex items-center gap-2 transition-colors"
+                className="min-h-[48px] px-6 py-3 rounded-xl bg-teal-600 hover:bg-teal-700 disabled:opacity-60 text-white text-sm font-semibold inline-flex items-center gap-2 transition-colors"
               >
-                <ExternalLink className="w-4 h-4 shrink-0" />
-                <span>{t.nativeApkOpenChromeBtn}</span>
+                <LogIn className="w-4 h-4 shrink-0" />
+                <span>
+                  {isSigningIn ? t.nativeApkWaiting : t.nativeApkOpenChromeBtn}
+                </span>
               </button>
             ) : (
               <>
@@ -289,10 +335,22 @@ export function CoachTab({
                   onClick={async () => {
                     if (isSigningIn) return;
                     setAuthError(null);
+                    setShowRedirectFallback(false);
                     setIsSigningIn(true);
                     try {
                       await onSignIn();
                     } catch (err) {
+                      const code =
+                        typeof err === 'object' && err !== null && 'code' in err
+                          ? String((err as { code?: unknown }).code)
+                          : '';
+                      if (
+                        !isInIframe &&
+                        (code === 'auth/popup-blocked' ||
+                          code === 'auth/operation-not-supported-in-this-environment')
+                      ) {
+                        setShowRedirectFallback(true);
+                      }
                       setAuthError(getFriendlyAuthError(err, t, 'signin'));
                     } finally {
                       setIsSigningIn(false);
@@ -303,6 +361,27 @@ export function CoachTab({
                   <LogIn className="w-4 h-4" />
                   <span>{t.signInWithGoogle}</span>
                 </button>
+
+                {showRedirectFallback && !isInIframe && onSignInRedirect && (
+                  <button
+                    type="button"
+                    disabled={isSigningIn}
+                    onClick={async () => {
+                      setAuthError(null);
+                      setIsSigningIn(true);
+                      try {
+                        await onSignInRedirect();
+                      } catch (err) {
+                        setAuthError(getFriendlyAuthError(err, t, 'signin'));
+                        setIsSigningIn(false);
+                      }
+                    }}
+                    className="min-h-[48px] px-5 py-3 rounded-xl border border-slate-200 dm-btn-secondary text-slate-700 dark:text-slate-200 hover:bg-slate-50 text-sm font-semibold inline-flex items-center gap-2 transition-colors"
+                  >
+                    <ExternalLink className="w-4 h-4 shrink-0" />
+                    <span>{t.tryRedirectSignInBtn}</span>
+                  </button>
+                )}
 
                 {(isInIframe || authError) && typeof window !== 'undefined' && (
                   <a
@@ -335,10 +414,62 @@ export function CoachTab({
     );
   }
 
-  // 2. Signed in with Google, needs to choose Coach vs Trainee account type
+  // 2a. Signed in, but cloud account lookup failed (offline or network error)
+  if (!account && accountLoadError) {
+    return (
+      <div className="space-y-6">
+        <CloudErrorBanner
+          error={cloudError}
+          dismissLabel={t.errors.dismissError}
+          onDismiss={onDismissCloudError}
+        />
+
+        <div className="rounded-2xl border border-slate-200 bg-white dm-card p-6 sm:p-8 space-y-4">
+          <div className="flex items-start gap-2.5 text-sm font-medium text-rose-700 dark:text-rose-300">
+            <AlertTriangle className="w-5 h-5 shrink-0 mt-0.5" />
+            <div className="space-y-1">
+              <p>{t.accountLoadError}</p>
+              {firebaseUser.email && (
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  {t.signedInAs(firebaseUser.email)}
+                </p>
+              )}
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-3">
+            {onRetryLoadAccount && (
+              <button
+                type="button"
+                onClick={onRetryLoadAccount}
+                className="min-h-[44px] px-5 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-sm font-semibold transition-colors"
+              >
+                {t.errors.retryBtn}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => void onSignOut()}
+              className="min-h-[44px] px-4 py-2 rounded-xl border border-slate-200 dm-btn-secondary text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 inline-flex items-center gap-1.5 transition-colors"
+            >
+              <LogOut className="w-4 h-4" />
+              <span>{t.switchAccount}</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // 2b. Signed in with Google, needs to choose Coach vs Trainee account type
   if (!account) {
     return (
       <div className="space-y-6">
+        <CloudErrorBanner
+          error={cloudError}
+          dismissLabel={t.errors.dismissError}
+          onDismiss={onDismissCloudError}
+        />
+
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-slate-50">

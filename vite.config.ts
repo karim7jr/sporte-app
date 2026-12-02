@@ -58,6 +58,9 @@ export default defineConfig(() => {
           'pwa-192x192.png',
           'pwa-512x512.png',
           'pwa-maskable-512x512.png',
+          'robots.txt',
+          'sitemap.xml',
+          '.well-known/assetlinks.json',
         ],
         manifest: pwaManifest,
         workbox: {
@@ -65,7 +68,15 @@ export default defineConfig(() => {
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2,json}'],
           globIgnores: ['**/dev-sw.js', 'downloads/**'],
           navigateFallback: '/index.html',
-          navigateFallbackDenylist: [/^\/__/, /^\/api/, /^\/downloads\//, /\.apk$/i],
+          navigateFallbackDenylist: [
+            /^\/__/,
+            /^\/api/,
+            /^\/downloads\//,
+            /\.apk$/i,
+            /^\/robots\.txt$/i,
+            /^\/sitemap\.xml$/i,
+            /^\/\.well-known\//,
+          ],
           runtimeCaching: [
             {
               urlPattern: /\/offline-api\/catalog(\.json)?$/i,

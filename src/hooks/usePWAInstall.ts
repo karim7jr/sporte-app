@@ -9,6 +9,7 @@ export interface AzmFitAndroidBridge {
   isNativeApk?: () => boolean;
   openExternalUrl?: (url: string) => void;
   openCoachSyncInChrome?: () => void;
+  startGoogleSignIn?: () => void;
   notifyTimerComplete?: (title: string, body: string) => void;
 }
 

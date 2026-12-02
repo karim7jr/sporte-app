@@ -6,35 +6,20 @@ import {
   getDocFromServer,
   getFirestore,
   initializeFirestore,
+  memoryLocalCache,
 } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
 
 const app = initializeApp(firebaseConfig);
-
-// Clear any legacy Firestore IndexedDB caches from earlier builds so stale
-// multi-tab primary leases or clock-skewed timestamps never linger.
-if (typeof indexedDB !== 'undefined' && typeof indexedDB.databases === 'function') {
-  void indexedDB
-    .databases()
-    .then((dbs) => {
-      for (const info of dbs) {
-        if (info.name && info.name.startsWith('firestore/')) {
-          indexedDB.deleteDatabase(info.name);
-        }
-      }
-    })
-    .catch(() => {
-      // Ignore environments where indexedDB.databases() is restricted
-    });
-}
 
 function createFirestoreInstance(): Firestore {
   try {
     return initializeFirestore(
       app,
       {
-        experimentalForceLongPolling: true,
+        experimentalAutoDetectLongPolling: true,
         ignoreUndefinedProperties: true,
+        localCache: memoryLocalCache(),
       },
       firebaseConfig.firestoreDatabaseId
     );
@@ -46,6 +31,8 @@ function createFirestoreInstance(): Firestore {
 export const db = createFirestoreInstance();
 export const auth = getAuth(app);
 export const googleProvider = new GoogleAuthProvider();
+googleProvider.addScope('email');
+googleProvider.addScope('profile');
 googleProvider.setCustomParameters({ prompt: 'select_account' });
 
 export function isOfflineOrNetworkError(error: unknown): boolean {
@@ -122,6 +109,9 @@ async function testConnection() {
   try {
     await getDocFromServer(doc(db, 'test', 'connection'));
   } catch (error) {
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      return;
+    }
     if (error instanceof Error && error.message.includes('the client is offline')) {
       console.error('Please check your Firebase configuration.');
     }

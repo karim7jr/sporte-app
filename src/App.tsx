@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   getRedirectResult,
+  GoogleAuthProvider,
   onAuthStateChanged,
+  signInWithCredential,
   signInWithPopup,
   signInWithRedirect,
   signOut,
@@ -11,14 +13,17 @@ import {
   BookOpen,
   CalendarDays,
   Dumbbell,
+  ExternalLink,
   Globe,
   Moon,
   Sun,
   User as UserIcon,
   Users,
 } from 'lucide-react';
+import { ApkAuthScreen } from './components/ApkAuthScreen';
 import { CatalogTab } from './components/CatalogTab';
 import { CoachTab } from './components/CoachTab';
+import { DownloadWebsitePage } from './components/DownloadWebsitePage';
 import { ExerciseVideoModal } from './components/ExerciseVideoModal';
 import { OfflineSyncBanner } from './components/OfflineSyncBanner';
 import { ProfileTab } from './components/ProfileTab';
@@ -55,6 +60,7 @@ import {
 import { auth, googleProvider, isOfflineOrNetworkError } from './firebase/firebase';
 import { useAndroidHealthBridge } from './hooks/useAndroidHealthBridge';
 import { useOfflineSync } from './hooks/useOfflineSync';
+import { isRunningInsideNativeApk } from './hooks/usePWAInstall';
 import { useRestTimer } from './hooks/useRestTimer';
 import {
   AppPersistedData,
@@ -62,6 +68,17 @@ import {
   loadAppData,
   saveAppData,
 } from './storage/fitnessStore';
+
+function detectWebsiteRoute(): boolean {
+  if (typeof window === 'undefined') return false;
+  const normalizedPath = window.location.pathname.replace(/\/+$/, '');
+  const params = new URLSearchParams(window.location.search);
+  return (
+    normalizedPath === '/download' ||
+    normalizedPath === '/website' ||
+    params.get('site') === '1'
+  );
+}
 
 type TabKey = 'today' | 'workout' | 'catalog' | 'profile' | 'coach';
 
@@ -93,6 +110,9 @@ function buildDefaultSets(
 export default function App() {
   const [data, setData] = useState<AppPersistedData>(() => loadAppData());
   const [activeTab, setActiveTab] = useState<TabKey>('today');
+  const [isWebsiteView, setIsWebsiteView] = useState<boolean>(() =>
+    detectWebsiteRoute()
+  );
   const [todayEpochDay, setTodayEpochDay] = useState<number>(() =>
     getLocalEpochDay()
   );
@@ -101,11 +121,17 @@ export default function App() {
   const [authLoading, setAuthLoading] = useState(true);
   const [accountLoading, setAccountLoading] = useState(false);
   const [account, setAccount] = useState<UserAccount | null>(null);
+  const [accountLoadError, setAccountLoadError] = useState<unknown>(null);
+  const [accountRetryNonce, setAccountRetryNonce] = useState(0);
   const [redirectAuthError, setRedirectAuthError] = useState<unknown>(null);
   const [cloudError, setCloudError] = useState<string | null>(null);
   const [videoExercise, setVideoExercise] = useState<Exercise | null>(null);
   const [showProModal, setShowProModal] = useState(false);
   const lastSyncedSnapshotRef = useRef<string>('');
+  const isApkAuthMode =
+    typeof window !== 'undefined' &&
+    new URLSearchParams(window.location.search).get('apk_auth') === '1';
+  const isNativeApk = isRunningInsideNativeApk();
 
   const lang = data.language;
   const theme = data.theme;
@@ -187,6 +213,34 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    const onPopState = () => {
+      setIsWebsiteView(detectWebsiteRoute());
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+
+  const openWebsiteView = useCallback(() => {
+    if (typeof window !== 'undefined') {
+      window.history.pushState(null, '', '/download');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+    setIsWebsiteView(true);
+  }, []);
+
+  const openWebAppView = useCallback(() => {
+    if (typeof window !== 'undefined') {
+      window.history.pushState(null, '', '/');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+    setIsWebsiteView(false);
+  }, []);
+
+  useEffect(() => {
+    if (isApkAuthMode) {
+      setAuthLoading(false);
+      return;
+    }
     void getRedirectResult(auth).catch((err) => {
       setRedirectAuthError(err);
     });
@@ -195,34 +249,73 @@ export default function App() {
       setAuthLoading(false);
       if (!user) {
         setAccount(null);
+        setAccountLoadError(null);
         setAccountLoading(false);
       } else {
         setAccountLoading(true);
+        setAccountLoadError(null);
         setRedirectAuthError(null);
       }
     });
     return () => unsubAuth();
-  }, []);
+  }, [isApkAuthMode]);
 
   useEffect(() => {
-    if (!firebaseUser) {
+    if (isApkAuthMode || typeof window === 'undefined') return;
+    const win = window as unknown as {
+      __azmfitNativeGoogleToken?: (payload: {
+        idToken?: string | null;
+        accessToken?: string | null;
+      }) => void;
+      __azmfitNativeGoogleCancelled?: () => void;
+    };
+
+    win.__azmfitNativeGoogleToken = (payload) => {
+      const idToken = payload?.idToken || null;
+      const accessToken = payload?.accessToken || null;
+      if (!idToken && !accessToken) {
+        setRedirectAuthError({ code: 'auth/invalid-credential' });
+        return;
+      }
+      setRedirectAuthError(null);
+      const cred = GoogleAuthProvider.credential(idToken, accessToken);
+      void signInWithCredential(auth, cred).catch((err) => {
+        setRedirectAuthError(err);
+      });
+    };
+
+    win.__azmfitNativeGoogleCancelled = () => {
+      window.dispatchEvent(new CustomEvent('azmfit-native-auth-cancelled'));
+    };
+
+    return () => {
+      delete win.__azmfitNativeGoogleToken;
+      delete win.__azmfitNativeGoogleCancelled;
+    };
+  }, [isApkAuthMode]);
+
+  useEffect(() => {
+    if (isApkAuthMode || !firebaseUser) {
       setAccountLoading(false);
       return;
     }
     setAccountLoading(true);
+    setAccountLoadError(null);
     const unsubAcc = subscribeUserAccount(
       firebaseUser.uid,
       (acc) => {
         setAccount(acc);
+        setAccountLoadError(null);
         setAccountLoading(false);
       },
       (err) => {
         setAccountLoading(false);
+        setAccountLoadError(err);
         handleAsyncError(err);
       }
     );
     return () => unsubAcc();
-  }, [firebaseUser, handleAsyncError]);
+  }, [firebaseUser, handleAsyncError, accountRetryNonce, isApkAuthMode]);
 
   const progressPayload: Omit<
     TraineeProgressDoc,
@@ -355,29 +448,17 @@ export default function App() {
 
   const handleSignIn = async () => {
     setRedirectAuthError(null);
-    try {
-      await signInWithPopup(auth, googleProvider);
-    } catch (err) {
-      const code =
-        typeof err === 'object' && err !== null && 'code' in err
-          ? String((err as { code?: unknown }).code)
-          : '';
-      const isTopLevel =
-        typeof window !== 'undefined' && window.self === window.top;
-      if (
-        isTopLevel &&
-        (code === 'auth/popup-blocked' ||
-          code === 'auth/operation-not-supported-in-this-environment')
-      ) {
-        await signInWithRedirect(auth, googleProvider);
-        return;
-      }
-      throw err;
-    }
+    await signInWithPopup(auth, googleProvider);
+  };
+
+  const handleSignInRedirect = async () => {
+    setRedirectAuthError(null);
+    await signInWithRedirect(auth, googleProvider);
   };
 
   const handleSignOut = async () => {
     lastSyncedSnapshotRef.current = '';
+    setAccountLoadError(null);
     await signOut(auth);
   };
 
@@ -810,6 +891,22 @@ export default function App() {
     { key: 'coach', label: t.tabs.coach, icon: Users },
   ];
 
+  if (isApkAuthMode) {
+    return <ApkAuthScreen lang={lang} />;
+  }
+
+  if (isWebsiteView && !isNativeApk) {
+    return (
+      <DownloadWebsitePage
+        lang={lang}
+        theme={theme}
+        onToggleLanguage={toggleLanguage}
+        onToggleTheme={toggleTheme}
+        onOpenWebApp={openWebAppView}
+      />
+    );
+  }
+
   return (
     <div className="min-h-screen flex flex-col bg-slate-50 dm-canvas text-slate-900 dark:text-slate-100">
       {/* Top Bar: 3-zone contract on desktop, compact 52px bar on mobile */}
@@ -850,6 +947,19 @@ export default function App() {
           </nav>
 
           <div className="flex items-center gap-2 shrink-0">
+            {!isNativeApk && (
+              <a
+                href="/download"
+                onClick={(e) => {
+                  e.preventDefault();
+                  openWebsiteView();
+                }}
+                className="hidden lg:inline-flex min-h-[40px] px-3 py-1.5 rounded-xl border border-slate-200 dm-btn-secondary text-slate-700 dark:text-slate-200 hover:bg-slate-100 text-xs font-semibold items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
+              >
+                <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+                <span>{t.nav.officialWebsite}</span>
+              </a>
+            )}
             <PWAInstallButton lang={lang} />
             <button
               type="button"
@@ -994,11 +1104,14 @@ export default function App() {
             authLoading={authLoading}
             accountLoading={accountLoading}
             account={account}
+            accountLoadError={accountLoadError}
+            onRetryLoadAccount={() => setAccountRetryNonce((n) => n + 1)}
             redirectAuthError={redirectAuthError}
             cloudError={cloudError}
             onDismissCloudError={() => setCloudError(null)}
             initialProgressPayload={progressPayload}
             onSignIn={handleSignIn}
+            onSignInRedirect={handleSignInRedirect}
             onSignOut={handleSignOut}
             onAccountCreated={(acc) => {
               if (acc.accountType === 'trainee') {
@@ -1009,11 +1122,28 @@ export default function App() {
                 });
               }
               setCloudError(null);
+              setAccountLoadError(null);
               setAccount(acc);
               setAccountLoading(false);
             }}
             onError={handleAsyncError}
           />
+        )}
+        {!isNativeApk && (
+          <footer className="mt-10 pt-5 border-t border-slate-200 dark:border-[#1d2738] flex flex-wrap items-center justify-between gap-3 text-xs text-slate-500 dark:text-slate-400">
+            <span>{t.website.footerCopyright}</span>
+            <a
+              href="/download"
+              onClick={(e) => {
+                e.preventDefault();
+                openWebsiteView();
+              }}
+              className="inline-flex items-center gap-1.5 font-semibold text-teal-700 dark:text-teal-300 hover:underline"
+            >
+              <span>{t.nav.officialWebsite}</span>
+              <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+            </a>
+          </footer>
         )}
       </main>
 

@@ -14,6 +14,8 @@ export const STRINGS = {
       switchLang: 'English',
       darkMode: 'الوضع الليلي',
       lightMode: 'الوضع النهاري',
+      officialWebsite: 'الموقع الرسمي',
+      openApp: 'فتح التطبيق',
     },
     pwa: {
       installBtn: 'تثبيت التطبيق',
@@ -492,8 +494,18 @@ export const STRINGS = {
       iframeSignInHint:
         'إذا لم تفتح نافذة تسجيل الدخول بـ Google داخل المعاينة (خاصة على الهاتف)، افتح التطبيق في نافذة متصفح مستقلة ثم اضغط تسجيل الدخول.',
       nativeApkSignInHint:
-        'لتسجيل الدخول بحساب Google ومزامنة حساب المدرب واللاعب بأمان، اضغط الزر أدناه لفتح صفحة الربط في متصفح Chrome.',
-      nativeApkOpenChromeBtn: 'تسجيل الدخول عبر Chrome',
+        'سيتم فتح نافذة Google الآمنة عبر Chrome ثم إعادتك تلقائياً إلى تطبيق عزم فيت فور إتمام الدخول.',
+      nativeApkOpenChromeBtn: 'تسجيل الدخول بحساب Google',
+      nativeApkWaiting: 'بانتظار إتمام تسجيل الدخول في Chrome...',
+      nativeApkCancelled: 'لم يكتمل تسجيل الدخول عبر Chrome. اضغط للمحاولة مرة أخرى.',
+      apkAuthTitle: 'تسجيل الدخول الآمن لحساب عزم فيت',
+      apkAuthSubtitle: 'اضغط بالأسفل لاختيار حساب Google الخاص بك، وبعدها ستعود تلقائياً إلى تطبيق عزم فيت.',
+      apkAuthContinueBtn: 'المتابعة بحساب Google',
+      apkAuthSigningIn: 'جارٍ التحقق من الحساب...',
+      apkAuthSuccess: 'تم تسجيل الدخول بنجاح! جارٍ العودة إلى التطبيق...',
+      apkAuthBackBtn: 'العودة إلى التطبيق',
+      accountLoadError: 'تعذر تحميل بيانات حسابك من السحابة حالياً. تحقق من الاتصال ثم أعد المحاولة.',
+      tryRedirectSignInBtn: 'المحاولة بطريقة بديلة (إعادة التوجيه)',
       errors: {
         popupBlocked:
           'تم حظر نافذة تسجيل الدخول من المتصفح. اسمح بالنوافذ المنبثقة أو افتح التطبيق في نافذة متصفح مستقلة.',
@@ -518,6 +530,96 @@ export const STRINGS = {
         dismissError: 'إغلاق التنبيه',
       },
     },
+    website: {
+      navFeatures: 'المميزات',
+      navInstall: 'طريقة التثبيت',
+      navGoogle: 'الظهور في جوجل',
+      brandLine: 'عزم فيت · AzmFit',
+      metaLine: 'الإصدار 1.0.0 · ملف APK موقّع (6.4 MB) · أندرويد 7.0+ و الويب',
+      heroTitle: 'عزم فيت (AzmFit) — دليلك الذكي للقوة والتعافي والتغذية',
+      heroSubtitle:
+        'تطبيق أندرويد متكامل يجمع محرك الحمل التدريجي الذكي، كتالوج تمارين ثنائي اللغة، مؤقت راحة دقيق بالخلفية، وحاسبة تغذية وماكروز يومية.',
+      downloadApkCta: 'تحميل التطبيق للأندرويد (APK · 6.4 MB)',
+      openWebAppCta: 'فتح تطبيق الويب مباشرة',
+      copyLinkBtn: 'نسخ رابط الموقع',
+      shareBtn: 'مشاركة الرابط',
+      copiedLink: 'تم نسخ الرابط!',
+      featuresTitle: 'ماذا يقدم لك تطبيق عزم فيت؟',
+      featuresSubtitle: 'كل الأدوات التي يحتاجها الرياضي والمتدرب العربي في تطبيق واحد سريع ويعمل دون اتصال.',
+      features: [
+        {
+          id: 'engine',
+          title: 'محرك تمارين ذكي (Progressive Overload)',
+          desc: 'يقترح لك الأوزان والتكرارات التالية تلقائياً بناءً على أدائك السابق، مع تنبيه أسبوع التخفيف (Deload) عند تراكم الإجهاد.',
+        },
+        {
+          id: 'catalog',
+          title: 'كتالوج تمارين ثنائي اللغة',
+          desc: 'تصفّح التمارين بالعربية والإنجليزية حسب العضلة أو الأداة مع شروحات الأداء الصحيح وفيديوهات توضيحية.',
+        },
+        {
+          id: 'timer',
+          title: 'مؤقت راحة يعمل بالخلفية',
+          desc: 'يعتمد على الوقت الفعلي للنظام مع تنبيهات صوتية وإشعارات أندرويد حتى لو أغلقت الشاشة أو بدّلت التطبيق.',
+        },
+        {
+          id: 'nutrition',
+          title: 'حاسبة تغذية وماكروز دقيقة',
+          desc: 'احسب احتياجك اليومي من السعرات والبروتين والكربوهيدرات والدهون وسجّل وجباتك ووزنك بسهولة.',
+        },
+        {
+          id: 'recovery',
+          title: 'مؤشر التعافي ومزامنة أندرويد',
+          desc: 'تابع جودة نومك وإجهاد العضلات واستورد بيانات الخطوات والنوم من Health Connect و Google Fit.',
+        },
+        {
+          id: 'coach',
+          title: 'حسابات المدرب واللاعب السحابية',
+          desc: 'سجّل الدخول بحساب Google للربط مع مدربك عبر كود الدعوة ومزامنة جلساتك وأهدافك الأسبوعية.',
+        },
+      ] as readonly { id: string; title: string; desc: string }[],
+      installTitle: 'تثبيت ملف AzmFit.apk على هاتفك في 3 خطوات',
+      installSubtitle: 'ملف التثبيت الرسمي موقّع رقمياً وآمن لنظام أندرويد 7.0 والأحدث.',
+      installSteps: [
+        {
+          step: '1',
+          title: 'حمّل ملف AzmFit.apk',
+          desc: 'اضغط على زر التحميل بالأعلى لحفظ حزمة التطبيق (6.4 MB) مباشرة على هاتفك.',
+        },
+        {
+          step: '2',
+          title: 'افتح الملف واسمح بالتثبيت',
+          desc: 'افتح الملف من شريط الإشعارات، وإذا طلب النظام الإذن ففعّل "السماح من هذا المصدر" لمرة واحدة.',
+        },
+        {
+          step: '3',
+          title: 'ابدأ التدريب فوراً',
+          desc: 'افتح تطبيق عزم فيت من شاشتك الرئيسية وسجّل الدخول بجوجل أو ابدأ استخدام محرك التمارين مباشرة.',
+        },
+      ] as readonly { step: string; title: string; desc: string }[],
+      googleTitle: 'كيف يظهر موقع AzmFit عند البحث في جوجل وكروم؟',
+      googleSubtitle:
+        'الموقع جاهز بالكامل تقنياً لمحركات البحث (بيانات Schema.org وخريطة sitemap.xml وملف robots.txt). للظهور في نتائج Google عند البحث بالاسم:',
+      googleSteps: [
+        {
+          step: '1',
+          title: 'انشر الرابط العام للموقع',
+          desc: 'اضغط على زر Share / Publish لنشر التطبيق على الرابط العام أو اربطه بنطاق خاص مثل azmfit.com.',
+        },
+        {
+          step: '2',
+          title: 'أضف الموقع في Google Search Console',
+          desc: 'أرسل خريطة الموقع (/sitemap.xml) في أداة مشرفي المواقع ليقوم جوجل بأرشفة اسم AzmFit و"عزم فيت" بسرعة.',
+        },
+        {
+          step: '3',
+          title: 'شارك رابط التحميل المباشر',
+          desc: 'يمكنك منذ الآن نسخ رابط صفحة /download وإرساله لأي شخص لتحميل ملف AzmFit.apk فوراً عبر Chrome.',
+        },
+      ] as readonly { step: string; title: string; desc: string }[],
+      footerCopyright: '© عزم فيت (AzmFit) — جميع الحقوق محفوظة',
+      footerBackToApp: 'الانتقال إلى لوحة التمرين',
+    },
   },
   en: {
     appName: 'AzmFit',
@@ -532,6 +634,8 @@ export const STRINGS = {
       switchLang: 'العربية',
       darkMode: 'Dark Mode',
       lightMode: 'Light Mode',
+      officialWebsite: 'Website',
+      openApp: 'Open App',
     },
     pwa: {
       installBtn: 'Install App',
@@ -1001,8 +1105,18 @@ export const STRINGS = {
       iframeSignInHint:
         'If Google sign-in is blocked inside the embedded preview (especially on mobile), open the app in a standalone browser tab and sign in there.',
       nativeApkSignInHint:
-        'For secure Google Sign-In and Coach/Trainee cloud sync, tap below to open the cloud sync page in Chrome.',
-      nativeApkOpenChromeBtn: 'Sign in via Chrome',
+        'Google Sign-In opens safely in Chrome and automatically returns you signed in to AzmFit.',
+      nativeApkOpenChromeBtn: 'Sign in with Google',
+      nativeApkWaiting: 'Waiting for Google Sign-In in Chrome...',
+      nativeApkCancelled: 'Sign-in in Chrome did not finish. Tap to try again.',
+      apkAuthTitle: 'Secure AzmFit Sign-In',
+      apkAuthSubtitle: 'Tap below to choose your Google account, then you will return automatically to AzmFit.',
+      apkAuthContinueBtn: 'Continue with Google',
+      apkAuthSigningIn: 'Verifying account...',
+      apkAuthSuccess: 'Signed in! Returning to AzmFit...',
+      apkAuthBackBtn: 'Return to App',
+      accountLoadError: 'Could not load your cloud account right now. Check your connection and retry.',
+      tryRedirectSignInBtn: 'Try Redirect Sign-In',
       errors: {
         popupBlocked:
           'Google sign-in popup was blocked by your browser. Allow popups or open the app in a standalone browser tab.',
@@ -1026,6 +1140,96 @@ export const STRINGS = {
         retryBtn: 'Retry',
         dismissError: 'Dismiss',
       },
+    },
+    website: {
+      navFeatures: 'Features',
+      navInstall: 'Install Guide',
+      navGoogle: 'Google Search',
+      brandLine: 'AzmFit · عزم فيت',
+      metaLine: 'Version 1.0.0 · Signed APK (6.4 MB) · Android 7.0+ & Web',
+      heroTitle: 'AzmFit — Intelligent Strength, Recovery & Nutrition',
+      heroSubtitle:
+        'A complete Android fitness and nutrition companion with a smart progressive overload engine, bilingual exercise catalog, background rest timer, and precision macro calculator.',
+      downloadApkCta: 'Download Android APK (6.4 MB)',
+      openWebAppCta: 'Launch Web App',
+      copyLinkBtn: 'Copy Website Link',
+      shareBtn: 'Share Website',
+      copiedLink: 'Link copied!',
+      featuresTitle: 'Everything built inside AzmFit',
+      featuresSubtitle: 'Fast, offline-capable tools designed for serious daily training and nutrition tracking.',
+      features: [
+        {
+          id: 'engine',
+          title: 'Smart Progression Engine',
+          desc: 'Recommends your next working weight and reps from session history, and flags deload timing automatically.',
+        },
+        {
+          id: 'catalog',
+          title: 'Bilingual Exercise Catalog',
+          desc: 'Browse exercises in Arabic and English by muscle group or equipment with form cues and video guides.',
+        },
+        {
+          id: 'timer',
+          title: 'Background Rest Timer',
+          desc: 'Timestamp-accurate rest countdown with audio and Android alerts even when the screen locks.',
+        },
+        {
+          id: 'nutrition',
+          title: 'Nutrition & Macro Calculator',
+          desc: 'Compute daily calorie, protein, carb, and fat targets and log meals and bodyweight effortlessly.',
+        },
+        {
+          id: 'recovery',
+          title: 'Daily Recovery & Health Sync',
+          desc: 'Monitor sleep, soreness, and training load, plus import activity from Health Connect and Google Fit.',
+        },
+        {
+          id: 'coach',
+          title: 'Coach & Trainee Cloud Sync',
+          desc: 'Sign in with Google to connect with your coach via invite code and sync workouts live.',
+        },
+      ] as readonly { id: string; title: string; desc: string }[],
+      installTitle: 'Install AzmFit.apk on Android in 3 steps',
+      installSubtitle: 'Digitally signed release package compatible with Android 7.0 and above.',
+      installSteps: [
+        {
+          step: '1',
+          title: 'Download AzmFit.apk',
+          desc: 'Tap the download button above to save the signed 6.4 MB package to your phone.',
+        },
+        {
+          step: '2',
+          title: 'Open & Allow Installation',
+          desc: 'Tap the downloaded file in Chrome notifications and allow installs from your browser once if prompted.',
+        },
+        {
+          step: '3',
+          title: 'Start Training',
+          desc: 'Open AzmFit from your home screen, sign in with Google, or dive straight into your first workout.',
+        },
+      ] as readonly { step: string; title: string; desc: string }[],
+      googleTitle: 'Make AzmFit appear in Google & Chrome Search',
+      googleSubtitle:
+        'This dedicated website already includes Schema.org metadata, sitemap.xml, and robots.txt. To index it on Google Search:',
+      googleSteps: [
+        {
+          step: '1',
+          title: 'Publish your public URL',
+          desc: 'Publish this project via Share / Publish or host the build on a custom domain such as azmfit.com.',
+        },
+        {
+          step: '2',
+          title: 'Submit sitemap.xml in Search Console',
+          desc: 'Verify your public URL in Google Search Console and submit /sitemap.xml so Google indexes "AzmFit" and "عزم فيت".',
+        },
+        {
+          step: '3',
+          title: 'Share the direct download page',
+          desc: 'Copy your /download page URL right now to let anyone open the site in Chrome and install AzmFit.apk.',
+        },
+      ] as readonly { step: string; title: string; desc: string }[],
+      footerCopyright: '© AzmFit (عزم فيت) — All rights reserved',
+      footerBackToApp: 'Go to Fitness Tracker',
     },
   },
 } as const;
