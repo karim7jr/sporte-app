@@ -30,6 +30,7 @@ import { ProfileSectionMode, ProfileTab } from './components/ProfileTab';
 import { ProMembershipModal } from './components/ProMembershipModal';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { RestTimerBar } from './components/RestTimerBar';
+import { SmartAssistantDrawer } from './components/SmartAssistantDrawer';
 import { TodayTab } from './components/TodayTab';
 import { WorkoutTab, WorkoutWorkspaceMode } from './components/WorkoutTab';
 import { EXERCISE_CATALOG, WorkoutTemplate } from './domain/exerciseCatalog';
@@ -133,6 +134,7 @@ export default function App() {
   const [cloudError, setCloudError] = useState<string | null>(null);
   const [videoExercise, setVideoExercise] = useState<Exercise | null>(null);
   const [showProModal, setShowProModal] = useState(false);
+  const [showAssistant, setShowAssistant] = useState(false);
   const lastSyncedSnapshotRef = useRef<string>('');
   const progressPayloadRef = useRef<Omit<
     TraineeProgressDoc,
@@ -1122,6 +1124,7 @@ export default function App() {
               setWorkoutMode('run');
               setActiveTab('workout');
             }}
+            onOpenAssistant={() => setShowAssistant(true)}
             onOpenProModal={() => setShowProModal(true)}
           />
         )}
@@ -1285,6 +1288,13 @@ export default function App() {
         planTier={planTier}
         onChangePlanTier={handleChangePlanTier}
         onClose={() => setShowProModal(false)}
+      />
+
+      <SmartAssistantDrawer
+        lang={lang}
+        isOpen={showAssistant}
+        onOpen={() => setShowAssistant(true)}
+        onClose={() => setShowAssistant(false)}
       />
     </div>
   );

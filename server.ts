@@ -1,0 +1,257 @@
+import 'dotenv/config';
+import express from 'express';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { GoogleGenAI, ThinkingLevel } from '@google/genai';
+
+interface ChatTurnInput {
+  role: 'user' | 'model';
+  text: string;
+}
+
+interface AssistantRequestBody {
+  messages?: unknown;
+  lang?: unknown;
+  useWebSearch?: unknown;
+}
+
+interface GroundingSource {
+  title: string;
+  uri: string;
+}
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const PORT = Number(process.env.PORT) || 3000;
+const IS_PROD = process.env.NODE_ENV === 'production';
+
+function createGeminiClient(): GoogleGenAI | null {
+  const apiKey = process.env.GEMINI_API_KEY?.trim();
+  if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
+    return null;
+  }
+  return new GoogleGenAI({
+    apiKey,
+    httpOptions: {
+      headers: {
+        'User-Agent': 'aistudio-build',
+      },
+    },
+  });
+}
+
+function sanitizeMessages(raw: unknown): ChatTurnInput[] {
+  if (!Array.isArray(raw)) return [];
+  const cleaned: ChatTurnInput[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue;
+    const role = (item as { role?: unknown }).role;
+    const text = (item as { text?: unknown }).text;
+    if (
+      (role === 'user' || role === 'model') &&
+      typeof text === 'string' &&
+      text.trim().length > 0
+    ) {
+      cleaned.push({
+        role,
+        text: text.trim().slice(0, 4000),
+      });
+    }
+  }
+  return cleaned.slice(-16);
+}
+
+function extractGroundingSources(
+  response: Awaited<ReturnType<GoogleGenAI['models']['generateContent']>>
+): GroundingSource[] {
+  const chunks =
+    response.candidates?.[0]?.groundingMetadata?.groundingChunks ?? [];
+  const seen = new Set<string>();
+  const sources: GroundingSource[] = [];
+
+  for (const chunk of chunks) {
+    const web = (chunk as { web?: { uri?: string; title?: string } }).web;
+    if (!web?.uri || !web.uri.startsWith('http')) continue;
+    if (seen.has(web.uri)) continue;
+    seen.add(web.uri);
+    sources.push({
+      title: (web.title || web.uri).trim(),
+      uri: web.uri,
+    });
+    if (sources.length >= 6) break;
+  }
+  return sources;
+}
+
+function classifyGeminiError(err: unknown): {
+  status: number;
+  errorCode: string;
+  message: string;
+} {
+  const rawMessage = err instanceof Error ? err.message : String(err);
+  const lower = rawMessage.toLowerCase();
+
+  if (
+    lower.includes('api_key_invalid') ||
+    lower.includes('permission_denied') ||
+    lower.includes('403')
+  ) {
+    return {
+      status: 403,
+      errorCode: 'API_KEY_INVALID',
+      message: 'Gemini API key is invalid or unauthorized.',
+    };
+  }
+  if (lower.includes('resource_exhausted') || lower.includes('429')) {
+    return {
+      status: 429,
+      errorCode: 'RATE_LIMITED',
+      message: 'Assistant quota temporarily reached. Please try again shortly.',
+    };
+  }
+  if (lower.includes('not_found') || lower.includes('404')) {
+    return {
+      status: 404,
+      errorCode: 'MODEL_NOT_FOUND',
+      message: 'Requested Gemini model is unavailable.',
+    };
+  }
+  return {
+    status: 502,
+    errorCode: 'UPSTREAM_ERROR',
+    message: rawMessage || 'Failed to generate assistant response.',
+  };
+}
+
+async function startServer() {
+  const app = express();
+  app.use(express.json({ limit: '1mb' }));
+
+  app.get('/api/health', (_req, res) => {
+    res.json({ ok: true });
+  });
+
+  app.post('/api/assistant/chat', async (req, res) => {
+    const body = (req.body ?? {}) as AssistantRequestBody;
+    const messages = sanitizeMessages(body.messages);
+    if (messages.length === 0 || messages[messages.length - 1]?.role !== 'user') {
+      res.status(400).json({
+        errorCode: 'INVALID_REQUEST',
+        error: 'A non-empty user message is required.',
+      });
+      return;
+    }
+
+    const ai = createGeminiClient();
+    if (!ai) {
+      res.status(503).json({
+        errorCode: 'MISSING_API_KEY',
+        error: 'GEMINI_API_KEY is not configured on the server.',
+      });
+      return;
+    }
+
+    const lang = body.lang === 'en' ? 'en' : 'ar';
+    const useWebSearch = body.useWebSearch !== false;
+
+    const systemInstruction =
+      lang === 'ar'
+        ? [
+            'أنت المساعد الذكي الشامل لتطبيق "Strength and fitness".',
+            'تساعد المستخدمين في كل ما يحتاجونه داخل التطبيق (التمارين، التغذية، الوصفات، الساعة الذكية والركض) وكذلك في أي شيء يحتاجونه خارج التطبيق (أسئلة يومية، معرفة عامة، نصائح تقنية، ترجمة، تسوق أدوات، تخطيط يومي، مطاعم صحية، أو معلومات حديثة عبر البحث).',
+            'أجب بلغة المستخدم نفسها (العربية افتراضياً ما لم يكتب بالإنجليزية)، وبأسلوب عملي واضح ومباشر بنقاط منظمة دون حشو.',
+            'إذا سألك المستخدم عن حالة طبية طارئة أو تشخيص طبي دقيق، قدّم إرشاداً آمناً وانصحه بمراجعة طبيب مختص.',
+          ].join(' ')
+        : [
+            'You are the all-purpose Smart Assistant for the "Strength and fitness" app.',
+            'Help users with anything inside the app (workouts, nutrition, recipes, smartwatch & running) AND anything they need outside the app (everyday tasks, general knowledge, tech help, translation, gear shopping, daily planning, healthy dining, or live web info).',
+            'Reply in the same language the user writes in, concisely and practically with clear bullet points when useful.',
+            'For urgent medical or clinical questions, give safe general guidance and advise consulting a qualified healthcare professional.',
+          ].join(' ');
+
+    try {
+      const contents = messages.map((m) => ({
+        role: m.role,
+        parts: [{ text: m.text }],
+      }));
+
+      const response = await ai.models.generateContent({
+        model: 'gemini-4-hydrogen',
+        contents,
+        config: {
+          systemInstruction,
+          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+          ...(useWebSearch ? { tools: [{ googleSearch: {} }] } : {}),
+        },
+      });
+
+      const reply = (response.text ?? '').trim();
+      if (!reply) {
+        res.status(502).json({
+          errorCode: 'EMPTY_RESPONSE',
+          error: 'Assistant returned an empty response.',
+        });
+        return;
+      }
+
+      const sources = useWebSearch ? extractGroundingSources(response) : [];
+      res.json({ reply, sources });
+    } catch (err) {
+      const classified = classifyGeminiError(err);
+      res.status(classified.status).json({
+        errorCode: classified.errorCode,
+        error: classified.message,
+      });
+    }
+  });
+
+  // Always serve signed APK download with proper filename header
+  app.get('/downloads/AzmFit.apk', (_req, res, next) => {
+    const publicApk = path.resolve(__dirname, 'public/downloads/AzmFit.apk');
+    const distApk = path.resolve(__dirname, 'dist/downloads/AzmFit.apk');
+    const targetPath = fs.existsSync(publicApk)
+      ? publicApk
+      : fs.existsSync(distApk)
+      ? distApk
+      : null;
+
+    if (!targetPath) {
+      next();
+      return;
+    }
+
+    const stat = fs.statSync(targetPath);
+    res.setHeader('Content-Type', 'application/vnd.android.package-archive');
+    res.setHeader('Content-Length', String(stat.size));
+    res.setHeader(
+      'Content-Disposition',
+      'attachment; filename="Strength-and-fitness.apk"'
+    );
+    fs.createReadStream(targetPath).pipe(res);
+  });
+
+  if (!IS_PROD) {
+    const { createServer: createViteServer } = await import('vite');
+    const vite = await createViteServer({
+      server: { middlewareMode: true },
+      appType: 'spa',
+    });
+    app.use(vite.middlewares);
+  } else {
+    const distDir = path.resolve(__dirname, 'dist');
+    app.use(express.static(distDir, { index: false }));
+    app.get('*', (req, res, next) => {
+      if (req.path.startsWith('/api/')) {
+        next();
+        return;
+      }
+      res.sendFile(path.join(distDir, 'index.html'));
+    });
+  }
+
+  app.listen(PORT, '0.0.0.0', () => {
+    console.log(`Server listening on http://0.0.0.0:${PORT}`);
+  });
+}
+
+void startServer();
