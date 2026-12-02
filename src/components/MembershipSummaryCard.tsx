@@ -40,7 +40,7 @@ export function MembershipSummaryCard({
     }
     const csv = buildFitnessCsvExport(workoutHistory, meals, weightUnit);
     const todayIso = new Date().toISOString().slice(0, 10);
-    downloadCsvFile(`qowafit-export-${todayIso}.csv`, csv);
+    downloadCsvFile(`strength-and-fitness-export-${todayIso}.csv`, csv);
   };
 
   return (

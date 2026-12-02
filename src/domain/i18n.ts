@@ -2,7 +2,7 @@ import { ActivityLevel, EquipmentType, Gender, Goal, Language, MuscleGroup, Weig
 
 export const STRINGS = {
   ar: {
-    appName: 'عزم فيت',
+    appName: 'Strength and fitness',
     tabs: {
       today: 'اليوم',
       workout: 'التمرين',
@@ -21,11 +21,11 @@ export const STRINGS = {
       installBtn: 'تثبيت التطبيق',
       installIosBtn: 'تثبيت على iOS',
       installAndroidBtn: 'تثبيت أندرويد',
-      iosModalTitle: 'تثبيت عزم فيت على الآيفون / الآيباد',
+      iosModalTitle: 'تثبيت Strength and fitness على الآيفون / الآيباد',
       iosStep1Prefix: 'اضغط على زر المشاركة',
       iosStep1Suffix: 'في شريط سفاري السفلي.',
       iosStep2: 'مرر للأسفل واختر "إضافة إلى الشاشة الرئيسية".',
-      androidModalTitle: 'تثبيت عزم فيت كتطبيق أندرويد',
+      androidModalTitle: 'تثبيت Strength and fitness كتطبيق أندرويد',
       androidStepIframe: 'افتح التطبيق أولاً في متصفح Chrome بنسخة كاملة خارج المعاينة.',
       androidStep1: 'اضغط على قائمة Chrome (⋮) في أعلى المتصفح.',
       androidStep2: 'اختر "تثبيت التطبيق" أو "إضافة إلى الشاشة الرئيسية".',
@@ -53,7 +53,7 @@ export const STRINGS = {
           : `تمت مزامنة ${count} تغييرات معلّقة مع السحابة.`,
     },
     monetization: {
-      cardTitle: 'عضوية عزم فيت والتصدير',
+      cardTitle: 'عضوية Strength and fitness والتصدير',
       tierFree: 'الخطة المجانية · إعلانات خفيفة',
       tierMonthly: 'Pro شهري · بدون إعلانات',
       tierAnnual: 'Pro سنوي · بدون إعلانات',
@@ -66,7 +66,7 @@ export const STRINGS = {
       sponsoredLabel: 'إعلان خفيف',
       removeAdsCta: 'إزالة الإعلانات ($2.99/شهر)',
       modalKicker: 'نموذج الاشتراك البسيط',
-      modalTitle: 'عزم فيت Pro — بسيط وبدون إزعاج',
+      modalTitle: 'Strength and fitness Pro — بسيط وبدون إزعاج',
       modalSubtitle: 'ادعم التطبيق واستمتع بتجربة خالية من الإعلانات وتصدير كامل لبياناتك بتكلفة شهرية أو سنوية رمزية.',
       close: 'إغلاق',
       billingCycleLabel: 'دورة الفوترة',
@@ -79,7 +79,7 @@ export const STRINGS = {
         'مؤقت الراحة بالخلفية وحاسبة الماكروز',
         'إعلانات خفيفة غير مزعجة أسفل الشاشة',
       ] as readonly string[],
-      proTitle: 'عزم فيت Pro',
+      proTitle: 'Strength and fitness Pro',
       proSubtitle: 'تكلفة بسيطة · إلغاء في أي وقت',
       annualSavingsHint: 'وفّر 30% مع الاشتراك السنوي',
       proFeatures: [
@@ -102,7 +102,7 @@ export const STRINGS = {
     },
     today: {
       heroCover: {
-        title: 'عزم فيت — بوصلتك للقوة والتعافي',
+        title: 'Strength and fitness — بوصلتك للقوة والتعافي',
         subtitle: 'محرك حمل تدريجي ذكي، تحليل يومي للتعافي، مزامنة أندرويد، وحاسبة تغذية دقيقة.',
         startBtn: 'ابدأ التمرين',
       },
@@ -494,12 +494,12 @@ export const STRINGS = {
       iframeSignInHint:
         'إذا لم تفتح نافذة تسجيل الدخول بـ Google داخل المعاينة (خاصة على الهاتف)، افتح التطبيق في نافذة متصفح مستقلة ثم اضغط تسجيل الدخول.',
       nativeApkSignInHint:
-        'سيتم فتح نافذة Google الآمنة عبر Chrome ثم إعادتك تلقائياً إلى تطبيق عزم فيت فور إتمام الدخول.',
+        'سيتم فتح نافذة Google الآمنة عبر Chrome ثم إعادتك تلقائياً إلى تطبيق Strength and fitness فور إتمام الدخول.',
       nativeApkOpenChromeBtn: 'تسجيل الدخول بحساب Google',
       nativeApkWaiting: 'بانتظار إتمام تسجيل الدخول في Chrome...',
       nativeApkCancelled: 'لم يكتمل تسجيل الدخول عبر Chrome. اضغط للمحاولة مرة أخرى.',
-      apkAuthTitle: 'تسجيل الدخول الآمن لحساب عزم فيت',
-      apkAuthSubtitle: 'اضغط بالأسفل لاختيار حساب Google الخاص بك، وبعدها ستعود تلقائياً إلى تطبيق عزم فيت.',
+      apkAuthTitle: 'تسجيل الدخول الآمن لحساب Strength and fitness',
+      apkAuthSubtitle: 'اضغط بالأسفل لاختيار حساب Google الخاص بك، وبعدها ستعود تلقائياً إلى تطبيق Strength and fitness.',
       apkAuthContinueBtn: 'المتابعة بحساب Google',
       apkAuthSigningIn: 'جارٍ التحقق من الحساب...',
       apkAuthSuccess: 'تم تسجيل الدخول بنجاح! جارٍ العودة إلى التطبيق...',
@@ -534,9 +534,9 @@ export const STRINGS = {
       navFeatures: 'المميزات',
       navInstall: 'طريقة التثبيت',
       navGoogle: 'الظهور في جوجل',
-      brandLine: 'عزم فيت · AzmFit',
+      brandLine: 'Strength and fitness',
       metaLine: 'الإصدار 1.0.0 · ملف APK موقّع (6.4 MB) · أندرويد 7.0+ و الويب',
-      heroTitle: 'عزم فيت (AzmFit) — دليلك الذكي للقوة والتعافي والتغذية',
+      heroTitle: 'Strength and fitness — دليلك الذكي للقوة والتعافي والتغذية',
       heroSubtitle:
         'تطبيق أندرويد متكامل يجمع محرك الحمل التدريجي الذكي، كتالوج تمارين ثنائي اللغة، مؤقت راحة دقيق بالخلفية، وحاسبة تغذية وماكروز يومية.',
       downloadApkCta: 'تحميل التطبيق للأندرويد (APK · 6.4 MB)',
@@ -544,7 +544,7 @@ export const STRINGS = {
       copyLinkBtn: 'نسخ رابط الموقع',
       shareBtn: 'مشاركة الرابط',
       copiedLink: 'تم نسخ الرابط!',
-      featuresTitle: 'ماذا يقدم لك تطبيق عزم فيت؟',
+      featuresTitle: 'ماذا يقدم لك تطبيق Strength and fitness؟',
       featuresSubtitle: 'كل الأدوات التي يحتاجها الرياضي والمتدرب العربي في تطبيق واحد سريع ويعمل دون اتصال.',
       features: [
         {
@@ -578,12 +578,12 @@ export const STRINGS = {
           desc: 'سجّل الدخول بحساب Google للربط مع مدربك عبر كود الدعوة ومزامنة جلساتك وأهدافك الأسبوعية.',
         },
       ] as readonly { id: string; title: string; desc: string }[],
-      installTitle: 'تثبيت ملف AzmFit.apk على هاتفك في 3 خطوات',
+      installTitle: 'تثبيت تطبيق Strength and fitness (APK) على هاتفك في 3 خطوات',
       installSubtitle: 'ملف التثبيت الرسمي موقّع رقمياً وآمن لنظام أندرويد 7.0 والأحدث.',
       installSteps: [
         {
           step: '1',
-          title: 'حمّل ملف AzmFit.apk',
+          title: 'حمّل ملف التطبيق (APK)',
           desc: 'اضغط على زر التحميل بالأعلى لحفظ حزمة التطبيق (6.4 MB) مباشرة على هاتفك.',
         },
         {
@@ -594,35 +594,35 @@ export const STRINGS = {
         {
           step: '3',
           title: 'ابدأ التدريب فوراً',
-          desc: 'افتح تطبيق عزم فيت من شاشتك الرئيسية وسجّل الدخول بجوجل أو ابدأ استخدام محرك التمارين مباشرة.',
+          desc: 'افتح تطبيق Strength and fitness من شاشتك الرئيسية وسجّل الدخول بجوجل أو ابدأ استخدام محرك التمارين مباشرة.',
         },
       ] as readonly { step: string; title: string; desc: string }[],
-      googleTitle: 'كيف يظهر موقع AzmFit عند البحث في جوجل وكروم؟',
+      googleTitle: 'كيف يظهر موقع Strength and fitness عند البحث في جوجل وكروم؟',
       googleSubtitle:
         'الموقع جاهز بالكامل تقنياً لمحركات البحث (بيانات Schema.org وخريطة sitemap.xml وملف robots.txt). للظهور في نتائج Google عند البحث بالاسم:',
       googleSteps: [
         {
           step: '1',
           title: 'انشر الرابط العام للموقع',
-          desc: 'اضغط على زر Share / Publish لنشر التطبيق على الرابط العام أو اربطه بنطاق خاص مثل azmfit.com.',
+          desc: 'اضغط على زر Share / Publish لنشر التطبيق على الرابط العام أو اربطه بنطاق خاص.',
         },
         {
           step: '2',
           title: 'أضف الموقع في Google Search Console',
-          desc: 'أرسل خريطة الموقع (/sitemap.xml) في أداة مشرفي المواقع ليقوم جوجل بأرشفة اسم AzmFit و"عزم فيت" بسرعة.',
+          desc: 'أرسل خريطة الموقع (/sitemap.xml) في أداة مشرفي المواقع ليقوم جوجل بأرشفة اسم Strength and fitness بسرعة.',
         },
         {
           step: '3',
           title: 'شارك رابط التحميل المباشر',
-          desc: 'يمكنك منذ الآن نسخ رابط صفحة /download وإرساله لأي شخص لتحميل ملف AzmFit.apk فوراً عبر Chrome.',
+          desc: 'يمكنك منذ الآن نسخ رابط صفحة /download وإرساله لأي شخص لتحميل ملف APK فوراً عبر Chrome.',
         },
       ] as readonly { step: string; title: string; desc: string }[],
-      footerCopyright: '© عزم فيت (AzmFit) — جميع الحقوق محفوظة',
+      footerCopyright: '© Strength and fitness — جميع الحقوق محفوظة',
       footerBackToApp: 'الانتقال إلى لوحة التمرين',
     },
   },
   en: {
-    appName: 'AzmFit',
+    appName: 'Strength and fitness',
     tabs: {
       today: 'Today',
       workout: 'Workout',
@@ -641,12 +641,12 @@ export const STRINGS = {
       installBtn: 'Install App',
       installIosBtn: 'Install iOS',
       installAndroidBtn: 'Install Android',
-      iosModalTitle: 'Install AzmFit on iPhone / iPad',
+      iosModalTitle: 'Install Strength and fitness on iPhone / iPad',
       iosStep1Prefix: 'Tap the Share button',
       iosStep1Suffix: 'in the Safari toolbar.',
       iosStep2: 'Scroll down and tap "Add to Home Screen".',
-      androidModalTitle: 'Install AzmFit on Android',
-      androidStepIframe: 'Open AzmFit in a standalone Chrome tab first.',
+      androidModalTitle: 'Install Strength and fitness on Android',
+      androidStepIframe: 'Open Strength and fitness in a standalone Chrome tab first.',
       androidStep1: 'Tap the Chrome menu (⋮) in the top corner.',
       androidStep2: 'Tap "Install app" or "Add to Home screen".',
       androidOpenChromeBtn: 'Open in Chrome Now',
@@ -673,7 +673,7 @@ export const STRINGS = {
           : `${count} pending changes synced to the cloud.`,
     },
     monetization: {
-      cardTitle: 'AzmFit Membership & Export',
+      cardTitle: 'Strength and fitness Membership & Export',
       tierFree: 'Free Plan · Light Ads',
       tierMonthly: 'Pro Monthly · Ad-Free',
       tierAnnual: 'Pro Annual · Ad-Free',
@@ -686,7 +686,7 @@ export const STRINGS = {
       sponsoredLabel: 'Sponsored',
       removeAdsCta: 'Remove Ads ($2.99/mo)',
       modalKicker: 'Simple Pricing',
-      modalTitle: 'AzmFit Pro — Clean & Affordable',
+      modalTitle: 'Strength and fitness Pro — Clean & Affordable',
       modalSubtitle: 'Enjoy a completely ad-free training log and one-click CSV data exports at a simple, low-cost subscription.',
       close: 'Close',
       billingCycleLabel: 'Billing cycle',
@@ -699,7 +699,7 @@ export const STRINGS = {
         'Background rest timer & macro auto-calculator',
         'Light, non-intrusive bottom sponsored placement',
       ] as readonly string[],
-      proTitle: 'AzmFit Pro',
+      proTitle: 'Strength and fitness Pro',
       proSubtitle: 'Simple pricing · Cancel anytime',
       annualSavingsHint: 'Save 30% with annual billing',
       proFeatures: [
@@ -722,7 +722,7 @@ export const STRINGS = {
     },
     today: {
       heroCover: {
-        title: 'AzmFit — Peak Strength & Recovery',
+        title: 'Strength and fitness — Peak Strength & Recovery',
         subtitle: 'Smart progressive overload engine, daily recovery analytics, Android Health Connect sync, and precision macros.',
         startBtn: 'Start Workout',
       },
@@ -1105,15 +1105,15 @@ export const STRINGS = {
       iframeSignInHint:
         'If Google sign-in is blocked inside the embedded preview (especially on mobile), open the app in a standalone browser tab and sign in there.',
       nativeApkSignInHint:
-        'Google Sign-In opens safely in Chrome and automatically returns you signed in to AzmFit.',
+        'Google Sign-In opens safely in Chrome and automatically returns you signed in to Strength and fitness.',
       nativeApkOpenChromeBtn: 'Sign in with Google',
       nativeApkWaiting: 'Waiting for Google Sign-In in Chrome...',
       nativeApkCancelled: 'Sign-in in Chrome did not finish. Tap to try again.',
-      apkAuthTitle: 'Secure AzmFit Sign-In',
-      apkAuthSubtitle: 'Tap below to choose your Google account, then you will return automatically to AzmFit.',
+      apkAuthTitle: 'Secure Strength and fitness Sign-In',
+      apkAuthSubtitle: 'Tap below to choose your Google account, then you will return automatically to Strength and fitness.',
       apkAuthContinueBtn: 'Continue with Google',
       apkAuthSigningIn: 'Verifying account...',
-      apkAuthSuccess: 'Signed in! Returning to AzmFit...',
+      apkAuthSuccess: 'Signed in! Returning to Strength and fitness...',
       apkAuthBackBtn: 'Return to App',
       accountLoadError: 'Could not load your cloud account right now. Check your connection and retry.',
       tryRedirectSignInBtn: 'Try Redirect Sign-In',
@@ -1145,9 +1145,9 @@ export const STRINGS = {
       navFeatures: 'Features',
       navInstall: 'Install Guide',
       navGoogle: 'Google Search',
-      brandLine: 'AzmFit · عزم فيت',
+      brandLine: 'Strength and fitness',
       metaLine: 'Version 1.0.0 · Signed APK (6.4 MB) · Android 7.0+ & Web',
-      heroTitle: 'AzmFit — Intelligent Strength, Recovery & Nutrition',
+      heroTitle: 'Strength and fitness — Intelligent Training, Recovery & Nutrition',
       heroSubtitle:
         'A complete Android fitness and nutrition companion with a smart progressive overload engine, bilingual exercise catalog, background rest timer, and precision macro calculator.',
       downloadApkCta: 'Download Android APK (6.4 MB)',
@@ -1155,7 +1155,7 @@ export const STRINGS = {
       copyLinkBtn: 'Copy Website Link',
       shareBtn: 'Share Website',
       copiedLink: 'Link copied!',
-      featuresTitle: 'Everything built inside AzmFit',
+      featuresTitle: 'Everything built inside Strength and fitness',
       featuresSubtitle: 'Fast, offline-capable tools designed for serious daily training and nutrition tracking.',
       features: [
         {
@@ -1189,12 +1189,12 @@ export const STRINGS = {
           desc: 'Sign in with Google to connect with your coach via invite code and sync workouts live.',
         },
       ] as readonly { id: string; title: string; desc: string }[],
-      installTitle: 'Install AzmFit.apk on Android in 3 steps',
+      installTitle: 'Install Strength and fitness APK on Android in 3 steps',
       installSubtitle: 'Digitally signed release package compatible with Android 7.0 and above.',
       installSteps: [
         {
           step: '1',
-          title: 'Download AzmFit.apk',
+          title: 'Download the Android APK',
           desc: 'Tap the download button above to save the signed 6.4 MB package to your phone.',
         },
         {
@@ -1205,30 +1205,30 @@ export const STRINGS = {
         {
           step: '3',
           title: 'Start Training',
-          desc: 'Open AzmFit from your home screen, sign in with Google, or dive straight into your first workout.',
+          desc: 'Open Strength and fitness from your home screen, sign in with Google, or dive straight into your first workout.',
         },
       ] as readonly { step: string; title: string; desc: string }[],
-      googleTitle: 'Make AzmFit appear in Google & Chrome Search',
+      googleTitle: 'Make Strength and fitness appear in Google & Chrome Search',
       googleSubtitle:
         'This dedicated website already includes Schema.org metadata, sitemap.xml, and robots.txt. To index it on Google Search:',
       googleSteps: [
         {
           step: '1',
           title: 'Publish your public URL',
-          desc: 'Publish this project via Share / Publish or host the build on a custom domain such as azmfit.com.',
+          desc: 'Publish this project via Share / Publish or host the build on your own custom domain.',
         },
         {
           step: '2',
           title: 'Submit sitemap.xml in Search Console',
-          desc: 'Verify your public URL in Google Search Console and submit /sitemap.xml so Google indexes "AzmFit" and "عزم فيت".',
+          desc: 'Verify your public URL in Google Search Console and submit /sitemap.xml so Google indexes "Strength and fitness".',
         },
         {
           step: '3',
           title: 'Share the direct download page',
-          desc: 'Copy your /download page URL right now to let anyone open the site in Chrome and install AzmFit.apk.',
+          desc: 'Copy your /download page URL right now to let anyone open the site in Chrome and install the Android APK.',
         },
       ] as readonly { step: string; title: string; desc: string }[],
-      footerCopyright: '© AzmFit (عزم فيت) — All rights reserved',
+      footerCopyright: '© Strength and fitness — All rights reserved',
       footerBackToApp: 'Go to Fitness Tracker',
     },
   },

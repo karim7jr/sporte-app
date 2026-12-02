@@ -1,8 +1,8 @@
 {
   "packageId": "com.azmfit.app",
   "host": "ais-pre-7e2sgssjjkgmcy7cowr4ne-708842245069.europe-west3.run.app",
-  "name": "AzmFit — Peak Strength & Nutrition",
-  "launcherName": "AzmFit",
+  "name": "Strength and fitness",
+  "launcherName": "StrengthFit",
   "display": "standalone",
   "themeColor": "#090d14",
   "themeColorDark": "#090d14",

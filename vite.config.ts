@@ -10,8 +10,8 @@ const rootDir = path.dirname(fileURLToPath(import.meta.url));
 
 const pwaManifest = {
   id: '/',
-  name: 'AzmFit — Peak Strength & Nutrition | عزم فيت',
-  short_name: 'AzmFit',
+  name: 'Strength and fitness',
+  short_name: 'StrengthFit',
   description:
     'Bilingual strength, recovery & nutrition companion with progressive overload, Android Health Connect sync, background rest timer, and macro calculator.',
   theme_color: '#090d14',
@@ -188,7 +188,7 @@ export default defineConfig(() => {
             const stat = fs.statSync(apkPath);
             res.setHeader('Content-Type', 'application/vnd.android.package-archive');
             res.setHeader('Content-Length', String(stat.size));
-            res.setHeader('Content-Disposition', 'attachment; filename="AzmFit.apk"');
+            res.setHeader('Content-Disposition', 'attachment; filename="Strength-and-fitness.apk"');
             fs.createReadStream(apkPath).pipe(res);
           });
         },

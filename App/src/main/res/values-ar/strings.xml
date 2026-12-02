@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">عزم فيت</string>
+    <string name="app_name">Strength and fitness</string>
     <string name="deload_title">فكّر في أسبوع أخف</string>
     <string name="deload_body">انخفض حجم تدريبك ثلاث جلسات متتالية. قد يساعد التخفيف أو الراحة الإضافية على التعافي.</string>
     <string name="age_out_of_range">يجب أن يكون العمر بين 14 و 90 سنة</string>

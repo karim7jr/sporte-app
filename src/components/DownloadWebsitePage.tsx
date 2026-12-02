@@ -63,7 +63,7 @@ export function DownloadWebsitePage({
     if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
       try {
         await navigator.share({
-          title: `${t.appName} — AzmFit`,
+          title: t.appName,
           text: w.heroSubtitle,
           url: shareUrl,
         });
@@ -205,7 +205,7 @@ export function DownloadWebsitePage({
                 <div className="pt-2 flex flex-wrap items-center gap-3">
                   <a
                     href={apkUrl}
-                    download="AzmFit.apk"
+                    download="Strength-and-fitness.apk"
                     className="min-h-[48px] px-6 py-3 rounded-xl bg-teal-500 hover:bg-teal-400 text-slate-950 text-sm sm:text-base font-bold inline-flex items-center justify-center gap-2.5 whitespace-nowrap shadow-lg transition-colors"
                   >
                     <Download className="w-5 h-5 shrink-0" />
@@ -303,7 +303,7 @@ export function DownloadWebsitePage({
             </div>
             <a
               href={apkUrl}
-              download="AzmFit.apk"
+              download="Strength-and-fitness.apk"
               className="min-h-[44px] px-5 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-sm font-semibold inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 transition-colors"
             >
               <Download className="w-4 h-4 shrink-0" />

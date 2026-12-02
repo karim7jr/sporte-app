@@ -1,4 +1,4 @@
-name: Build Android APK (AzmFit)
+name: Build Android APK (Strength and fitness)
 
 on:
   workflow_dispatch:

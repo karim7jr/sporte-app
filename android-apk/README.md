@@ -1,6 +1,6 @@
-# AzmFit Android APK Packaging Guide (`عزم فيت`)
+# Strength and fitness Android APK Packaging Guide
 
-AzmFit is configured as a Trusted Web Activity (TWA) Android app (`com.azmfit.app`) so that **Google Sign-In (Firebase Auth)**, **offline Service Worker caching**, and **full-screen Android experience** work without WebView OAuth restrictions.
+Strength and fitness is configured as a Trusted Web Activity (TWA) Android app (`com.azmfit.app`) so that **Google Sign-In (Firebase Auth)**, **offline Service Worker caching**, and **full-screen Android experience** work without WebView OAuth restrictions.
 
 ## Option 1: One-Click Cloud APK via GitHub Actions (No Local Setup)
 1. Push this repository to GitHub.

@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">AzmFit</string>
+    <string name="app_name">Strength and fitness</string>
     <string name="deload_title">Consider a lighter week</string>
     <string name="deload_body">Your training volume has dropped for three sessions in a row. A deload or extra rest may help recovery.</string>
     <string name="age_out_of_range">Age must be between 14 and 90</string>
