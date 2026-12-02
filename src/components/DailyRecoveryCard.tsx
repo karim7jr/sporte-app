@@ -183,7 +183,7 @@ export function DailyRecoveryCard({
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
+        <div className="flex flex-wrap items-center gap-2 max-w-full">
           {analysis.hasTodayCheckIn && !isEditing && (
             <button
               type="button"

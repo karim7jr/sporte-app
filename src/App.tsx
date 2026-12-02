@@ -793,7 +793,7 @@ export default function App() {
     });
     if (exercise.equipment === 'bodyweight') {
       setWorkoutMode('home');
-    } else if (workoutMode === 'run') {
+    } else if (workoutMode !== 'gym') {
       setWorkoutMode('gym');
     }
     setActiveTab('workout');
@@ -989,7 +989,7 @@ export default function App() {
           <button
             type="button"
             onClick={() => setActiveTab('today')}
-            className="inline-flex items-center gap-2.5 text-lg font-bold tracking-tight text-slate-900 dark:text-slate-50 whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-2 sm:gap-2.5 min-w-0 text-sm sm:text-lg font-bold tracking-tight text-slate-900 dark:text-slate-50"
           >
             <img
               src="/app-logo.png"
@@ -997,7 +997,7 @@ export default function App() {
               referrerPolicy="no-referrer"
               className="w-8 h-8 rounded-lg object-cover shrink-0 border border-slate-200 dark:border-[#2a384f]"
             />
-            <span>{t.appName}</span>
+            <span className="truncate">{t.appName}</span>
           </button>
 
           <nav className="hidden md:flex items-center gap-6">
@@ -1020,7 +1020,7 @@ export default function App() {
             })}
           </nav>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             {!isNativeApk && (
               <a
                 href="/download"
@@ -1039,7 +1039,7 @@ export default function App() {
               type="button"
               onClick={toggleTheme}
               aria-label={theme === 'dark' ? t.nav.lightMode : t.nav.darkMode}
-              className="min-h-[40px] min-w-[40px] rounded-xl text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#1e293c] flex items-center justify-center transition-colors"
+              className="min-h-[38px] min-w-[38px] sm:min-h-[40px] sm:min-w-[40px] rounded-xl text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#1e293c] flex items-center justify-center transition-colors"
             >
               {theme === 'dark' ? (
                 <Sun className="w-4 h-4" />
@@ -1050,9 +1050,9 @@ export default function App() {
             <button
               type="button"
               onClick={toggleLanguage}
-              className="min-h-[40px] px-3.5 py-1.5 rounded-xl bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
+              className="min-h-[38px] sm:min-h-[40px] px-2.5 sm:px-3.5 py-1.5 rounded-xl bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
             >
-              <Globe className="w-3.5 h-3.5" />
+              <Globe className="w-3.5 h-3.5 shrink-0" />
               <span>{t.nav.switchLang}</span>
             </button>
           </div>

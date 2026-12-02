@@ -28,6 +28,7 @@ interface AssistantMessage {
   role: 'user' | 'model';
   text: string;
   sources?: GroundingSource[];
+  webSearchFallback?: boolean;
 }
 
 interface SmartAssistantDrawerProps {
@@ -69,7 +70,7 @@ export function SmartAssistantDrawer({
     loadSessionMessages()
   );
   const [input, setInput] = useState('');
-  const [useWebSearch, setUseWebSearch] = useState(true);
+  const [useWebSearch, setUseWebSearch] = useState(false);
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const scrollRef = useRef<HTMLDivElement | null>(null);
@@ -153,6 +154,7 @@ export function SmartAssistantDrawer({
       const payload = (await response.json().catch(() => ({}))) as {
         reply?: string;
         sources?: GroundingSource[];
+        webSearchFallback?: boolean;
         errorCode?: string;
         error?: string;
       };
@@ -165,6 +167,8 @@ export function SmartAssistantDrawer({
           setErrorMsg(t.errors.missingKey);
         } else if (payload.errorCode === 'RATE_LIMITED') {
           setErrorMsg(t.errors.rateLimit);
+        } else if (payload.errorCode === 'SERVICE_UNAVAILABLE') {
+          setErrorMsg(t.errors.serviceBusy);
         } else {
           setErrorMsg(t.errors.generic);
         }
@@ -182,6 +186,7 @@ export function SmartAssistantDrawer({
         role: 'model',
         text: replyText,
         sources: Array.isArray(payload.sources) ? payload.sources : undefined,
+        webSearchFallback: payload.webSearchFallback === true,
       };
       setMessages((prev) => [...prev, botMsg]);
     } catch (err) {
@@ -359,6 +364,11 @@ export function SmartAssistantDrawer({
                       ) : (
                         <>
                           <FormattedAssistantText text={msg.text} />
+                          {msg.webSearchFallback && (
+                            <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                              {t.webSearchFallbackNote}
+                            </p>
+                          )}
                           {msg.sources && msg.sources.length > 0 && (
                             <div className="pt-2.5 border-t border-slate-200/80 dm-divider space-y-1.5">
                               <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
@@ -427,7 +437,7 @@ export function SmartAssistantDrawer({
                 onChange={(e) => setInput(e.target.value)}
                 onKeyDown={handleKeyDown}
                 placeholder={t.inputPlaceholder}
-                className="flex-1 min-h-[44px] max-h-32 px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 dm-input text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 resize-none focus:outline-none focus:ring-2 focus:ring-teal-500"
+                className="min-w-0 flex-1 min-h-[44px] max-h-32 px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 dm-input text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 resize-none focus:outline-none focus:ring-2 focus:ring-teal-500"
               />
               <button
                 type="submit"

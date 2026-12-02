@@ -559,6 +559,7 @@ export const STRINGS = {
       sendBtn: 'إرسال',
       thinking: 'جارٍ إعداد الإجابة...',
       sourcesLabel: 'مصادر الويب المرجعية',
+      webSearchFallbackNote: 'تمت الإجابة مباشرة عبر Gemini لأن بحث الويب المباشر وصل للحد المؤقت.',
       emptyTitle: 'كيف يمكنني مساعدتك اليوم؟',
       emptyBody: 'أستطيع مساعدتك في التمارين والتغذية، وكذلك في أي أمر خارج التطبيق: الترجمة، تنظيم الوقت، أفكار طبخ، استشارات شراء أدوات، أو أي معلومة عامة.',
       quickPrompts: [
@@ -570,6 +571,7 @@ export const STRINGS = {
       errors: {
         missingKey: 'خدمة المساعد الذكي غير مفعّلة حالياً (مفتاح الخدمة غير مضبوط في الخادم).',
         rateLimit: 'تم الوصول للحد المؤقت من الطلبات. انتظر قليلاً ثم أعد المحاولة.',
+        serviceBusy: 'خدمة المساعد الذكي تشهد ضغطاً عالياً حالياً. انتظر لحظات ثم أعد المحاولة.',
         network: 'تعذر الاتصال بالمساعد الذكي. تحقق من الإنترنت وحاول مرة أخرى.',
         generic: 'حدث خطأ غير متوقع أثناء الرد. حاول مرة أخرى.',
         retryBtn: 'إعادة المحاولة',
@@ -1361,6 +1363,7 @@ export const STRINGS = {
       sendBtn: 'Send',
       thinking: 'Thinking...',
       sourcesLabel: 'Web Sources',
+      webSearchFallbackNote: 'Answered directly via Gemini because Live Web Search reached its temporary quota.',
       emptyTitle: 'How can I help you today?',
       emptyBody: 'I can help with workouts & nutrition, plus anything outside the app: daily planning, translation, tech tips, gear comparisons, cooking, or general questions.',
       quickPrompts: [
@@ -1372,6 +1375,7 @@ export const STRINGS = {
       errors: {
         missingKey: 'Smart Assistant is unavailable right now (server API key is not configured).',
         rateLimit: 'Temporary request limit reached. Please wait a moment and try again.',
+        serviceBusy: 'Smart Assistant is busy with high demand right now. Please try again in a moment.',
         network: 'Could not reach the Smart Assistant. Check your connection and retry.',
         generic: 'Something went wrong while generating a reply. Please try again.',
         retryBtn: 'Retry',

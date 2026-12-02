@@ -184,7 +184,7 @@ export function RunTrackerSection({
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <div className="flex flex-wrap items-center gap-2 max-w-full">
             {watch.connected ? (
               <button
                 type="button"

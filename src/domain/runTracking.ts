@@ -226,7 +226,11 @@ export function parseRunTrackFile(
         ? Math.round(hrValues.reduce((s, v) => s + v, 0) / hrValues.length)
         : undefined;
     const maxHeartRateBpm =
-      hrValues.length > 0 ? Math.round(Math.max(...hrValues)) : undefined;
+      hrValues.length > 0
+        ? Math.round(
+            hrValues.reduce((max, val) => (val > max ? val : max), hrValues[0])
+          )
+        : undefined;
 
     const caloriesBurned =
       tcxCalories > 0

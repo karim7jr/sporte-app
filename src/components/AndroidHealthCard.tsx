@@ -170,12 +170,12 @@ export function AndroidHealthCard({
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
+        <div className="flex flex-wrap items-center gap-2 max-w-full">
           {isNativeBridgeAvailable && (
             <button
               type="button"
               onClick={handleNativeSync}
-              className="min-h-[44px] px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
+              className="min-h-[44px] px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 sm:whitespace-nowrap text-start transition-colors"
             >
               <RefreshCw className="w-4 h-4 shrink-0" />
               <span>{t.nativeSyncBtn}</span>
@@ -191,7 +191,7 @@ export function AndroidHealthCard({
           <button
             type="button"
             onClick={() => fileInputRef.current?.click()}
-            className="min-h-[44px] px-4 py-2 rounded-xl border border-teal-200 dark:border-teal-800 bg-teal-50 dark:bg-teal-950/50 hover:bg-teal-100 dark:hover:bg-teal-900/50 text-teal-800 dark:text-teal-200 text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
+            className="min-h-[44px] px-4 py-2 rounded-xl border border-teal-200 dark:border-teal-800 bg-teal-50 dark:bg-teal-950/50 hover:bg-teal-100 dark:hover:bg-teal-900/50 text-teal-800 dark:text-teal-200 text-xs font-semibold inline-flex items-center gap-1.5 sm:whitespace-nowrap text-start transition-colors"
           >
             <Upload className="w-4 h-4 shrink-0" />
             <span>{t.importBtn}</span>
@@ -200,7 +200,7 @@ export function AndroidHealthCard({
             type="button"
             onClick={() => setShowGuide((v) => !v)}
             aria-expanded={showGuide}
-            className="min-h-[44px] px-3 py-2 rounded-xl border border-slate-200 dm-btn-secondary text-slate-600 dark:text-slate-300 hover:bg-slate-50 text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
+            className="min-h-[44px] px-3 py-2 rounded-xl border border-slate-200 dm-btn-secondary text-slate-600 dark:text-slate-300 hover:bg-slate-50 text-xs font-medium inline-flex items-center gap-1.5 sm:whitespace-nowrap text-start transition-colors"
           >
             <HelpCircle className="w-4 h-4 shrink-0" />
             <span>{t.howToExportBtn}</span>

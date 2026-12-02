@@ -83,6 +83,24 @@ function extractGroundingSources(
   return sources;
 }
 
+function isTransientGeminiError(err: unknown): boolean {
+  const lower = (err instanceof Error ? err.message : String(err)).toLowerCase();
+  return (
+    lower.includes('503') ||
+    lower.includes('unavailable') ||
+    lower.includes('high demand') ||
+    lower.includes('overloaded') ||
+    lower.includes('429') ||
+    lower.includes('resource_exhausted') ||
+    lower.includes('etimedout') ||
+    lower.includes('econnreset')
+  );
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
 function classifyGeminiError(err: unknown): {
   status: number;
   errorCode: string;
@@ -109,6 +127,19 @@ function classifyGeminiError(err: unknown): {
       message: 'Assistant quota temporarily reached. Please try again shortly.',
     };
   }
+  if (
+    lower.includes('503') ||
+    lower.includes('unavailable') ||
+    lower.includes('high demand') ||
+    lower.includes('overloaded')
+  ) {
+    return {
+      status: 503,
+      errorCode: 'SERVICE_UNAVAILABLE',
+      message:
+        'Smart Assistant is experiencing high demand right now. Please try again shortly.',
+    };
+  }
   if (lower.includes('not_found') || lower.includes('404')) {
     return {
       status: 404,
@@ -119,7 +150,7 @@ function classifyGeminiError(err: unknown): {
   return {
     status: 502,
     errorCode: 'UPSTREAM_ERROR',
-    message: rawMessage || 'Failed to generate assistant response.',
+    message: 'Failed to generate assistant response. Please try again.',
   };
 }
 
@@ -152,19 +183,19 @@ async function startServer() {
     }
 
     const lang = body.lang === 'en' ? 'en' : 'ar';
-    const useWebSearch = body.useWebSearch !== false;
+    const useWebSearch = body.useWebSearch === true;
 
     const systemInstruction =
       lang === 'ar'
         ? [
             'أنت المساعد الذكي الشامل لتطبيق "Strength and fitness".',
-            'تساعد المستخدمين في كل ما يحتاجونه داخل التطبيق (التمارين، التغذية، الوصفات، الساعة الذكية والركض) وكذلك في أي شيء يحتاجونه خارج التطبيق (أسئلة يومية، معرفة عامة، نصائح تقنية، ترجمة، تسوق أدوات، تخطيط يومي، مطاعم صحية، أو معلومات حديثة عبر البحث).',
+            'تساعد المستخدمين في كل ما يحتاجونه داخل التطبيق (التمارين، التغذية، الوصفات، الساعة الذكية والركض) وكذلك في أي شيء يحتاجونه خارج التطبيق (أسئلة يومية، معرفة عامة، نصائح تقنية، ترجمة، تسوق أدوات، تخطيط يومي، مطاعم صحية، أو معلومات حديثة).',
             'أجب بلغة المستخدم نفسها (العربية افتراضياً ما لم يكتب بالإنجليزية)، وبأسلوب عملي واضح ومباشر بنقاط منظمة دون حشو.',
             'إذا سألك المستخدم عن حالة طبية طارئة أو تشخيص طبي دقيق، قدّم إرشاداً آمناً وانصحه بمراجعة طبيب مختص.',
           ].join(' ')
         : [
             'You are the all-purpose Smart Assistant for the "Strength and fitness" app.',
-            'Help users with anything inside the app (workouts, nutrition, recipes, smartwatch & running) AND anything they need outside the app (everyday tasks, general knowledge, tech help, translation, gear shopping, daily planning, healthy dining, or live web info).',
+            'Help users with anything inside the app (workouts, nutrition, recipes, smartwatch & running) AND anything they need outside the app (everyday tasks, general knowledge, tech help, translation, gear shopping, daily planning, healthy dining, or general information).',
             'Reply in the same language the user writes in, concisely and practically with clear bullet points when useful.',
             'For urgent medical or clinical questions, give safe general guidance and advise consulting a qualified healthcare professional.',
           ].join(' ');
@@ -175,15 +206,80 @@ async function startServer() {
         parts: [{ text: m.text }],
       }));
 
-      const response = await ai.models.generateContent({
-        model: 'gemini-4-hydrogen',
-        contents,
-        config: {
-          systemInstruction,
-          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-          ...(useWebSearch ? { tools: [{ googleSearch: {} }] } : {}),
-        },
-      });
+      const invokeModel = async (
+        model: 'gemini-4-hydrogen' | 'gemini-3.1-flash-lite',
+        withSearch: boolean,
+        maxRetries: number
+      ) => {
+        const retryDelays = [350, 800].slice(0, maxRetries);
+        let lastErr: unknown = null;
+        for (let attempt = 0; attempt <= retryDelays.length; attempt++) {
+          try {
+            return await ai.models.generateContent({
+              model,
+              contents,
+              config: {
+                systemInstruction,
+                thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+                ...(withSearch ? { tools: [{ googleSearch: {} }] } : {}),
+              },
+            });
+          } catch (err) {
+            lastErr = err;
+            if (attempt < retryDelays.length && isTransientGeminiError(err)) {
+              await sleep(retryDelays[attempt]);
+              continue;
+            }
+            throw err;
+          }
+        }
+        throw lastErr ?? new Error('Assistant generation failed.');
+      };
+
+      const callGeminiWithFallback = async (withSearch: boolean) => {
+        try {
+          return await invokeModel(
+            'gemini-4-hydrogen',
+            withSearch,
+            withSearch ? 0 : 1
+          );
+        } catch (primaryErr) {
+          const classified = classifyGeminiError(primaryErr);
+          if (classified.errorCode === 'API_KEY_INVALID') {
+            throw primaryErr;
+          }
+          if (
+            classified.errorCode === 'SERVICE_UNAVAILABLE' ||
+            classified.errorCode === 'RATE_LIMITED'
+          ) {
+            return await invokeModel('gemini-3.1-flash-lite', withSearch, 1);
+          }
+          throw primaryErr;
+        }
+      };
+
+      let response: Awaited<
+        ReturnType<GoogleGenAI['models']['generateContent']>
+      >;
+      let usedWebSearch = useWebSearch;
+      let webSearchFallback = false;
+
+      if (useWebSearch) {
+        try {
+          response = await callGeminiWithFallback(true);
+        } catch (searchErr) {
+          const classified = classifyGeminiError(searchErr);
+          if (classified.errorCode === 'API_KEY_INVALID') {
+            throw searchErr;
+          }
+          // Retry with direct Gemini generation when Search Grounding quota/tool is unavailable
+          usedWebSearch = false;
+          webSearchFallback = true;
+          response = await callGeminiWithFallback(false);
+        }
+      } else {
+        response = await callGeminiWithFallback(false);
+      }
 
       const reply = (response.text ?? '').trim();
       if (!reply) {
@@ -194,8 +290,12 @@ async function startServer() {
         return;
       }
 
-      const sources = useWebSearch ? extractGroundingSources(response) : [];
-      res.json({ reply, sources });
+      const sources = usedWebSearch ? extractGroundingSources(response) : [];
+      res.json({
+        reply,
+        sources,
+        ...(webSearchFallback ? { webSearchFallback: true } : {}),
+      });
     } catch (err) {
       const classified = classifyGeminiError(err);
       res.status(classified.status).json({

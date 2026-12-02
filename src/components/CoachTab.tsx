@@ -1206,7 +1206,7 @@ function CoachDashboardView({
                     value={noteInput}
                     onChange={(e) => setNoteInput(e.target.value)}
                     placeholder={t.notePlaceholder}
-                    className="flex-1 min-h-[44px] px-3.5 rounded-xl border border-slate-200 bg-slate-50 dm-input text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500"
+                    className="min-w-0 flex-1 min-h-[44px] px-3.5 rounded-xl border border-slate-200 bg-slate-50 dm-input text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500"
                   />
                   <button
                     type="submit"
