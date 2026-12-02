@@ -1,8 +1,8 @@
 {
-  "packageId": "com.azmfit.app",
+  "packageId": "com.strengthandfitness.app",
   "host": "ais-pre-7e2sgssjjkgmcy7cowr4ne-708842245069.europe-west3.run.app",
   "name": "Strength and fitness",
-  "launcherName": "StrengthFit",
+  "launcherName": "Strength and fitness",
   "display": "standalone",
   "themeColor": "#090d14",
   "themeColorDark": "#090d14",
@@ -18,11 +18,11 @@
   "monochromeIconUrl": "https://ais-pre-7e2sgssjjkgmcy7cowr4ne-708842245069.europe-west3.run.app/pwa-192x192.png",
   "splashScreenFadeOutDuration": 300,
   "signingKey": {
-    "path": "./azmfit-release.keystore",
-    "alias": "azmfit"
+    "path": "./strength-fitness-release.keystore",
+    "alias": "strengthfitness"
   },
-  "appVersionName": "1.0.0",
-  "appVersionCode": 1,
+  "appVersionName": "2.0.0",
+  "appVersionCode": 2,
   "shortcuts": [],
   "generatorApp": "bubblewrap-cli",
   "webManifestUrl": "https://ais-pre-7e2sgssjjkgmcy7cowr4ne-708842245069.europe-west3.run.app/manifest.webmanifest",
@@ -38,5 +38,5 @@
   "fingerprints": [],
   "additionalTrustedOrigins": [],
   "retainedBundles": [],
-  "appVersion": "1.0.0"
+  "appVersion": "2.0.0"
 }

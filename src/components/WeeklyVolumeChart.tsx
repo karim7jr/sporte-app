@@ -132,7 +132,7 @@ export function WeeklyVolumeChart({
             margin={{ top: 10, right: 12, left: 0, bottom: 0 }}
           >
             <defs>
-              <linearGradient id="qowafitVolumeFill" x1="0" y1="0" x2="0" y2="1">
+              <linearGradient id="strengthFitnessVolumeFill" x1="0" y1="0" x2="0" y2="1">
                 <stop offset="5%" stopColor="#0d9488" stopOpacity={0.28} />
                 <stop offset="95%" stopColor="#0d9488" stopOpacity={0.02} />
               </linearGradient>
@@ -185,7 +185,7 @@ export function WeeklyVolumeChart({
               dataKey="volumeDisplay"
               stroke="#0d9488"
               strokeWidth={2.5}
-              fill="url(#qowafitVolumeFill)"
+              fill="url(#strengthFitnessVolumeFill)"
               dot={{ r: 4, fill: '#0d9488', strokeWidth: 2, stroke: '#ffffff' }}
               activeDot={{ r: 6, fill: '#0d9488', strokeWidth: 2, stroke: '#ffffff' }}
             />

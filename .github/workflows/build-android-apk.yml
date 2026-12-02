@@ -39,35 +39,36 @@ jobs:
       - name: Generate Android Keystore if not present
         working-directory: android-apk
         run: |
-          if [ ! -f azmfit-release.keystore ]; then
+          if [ ! -f strength-fitness-release.keystore ]; then
             keytool -genkeypair -v \
-              -keystore azmfit-release.keystore \
-              -alias azmfit \
+              -keystore strength-fitness-release.keystore \
+              -alias strengthfitness \
               -keyalg RSA \
               -keysize 2048 \
               -validity 10000 \
-              -storepass "${{ secrets.KEYSTORE_PASSWORD || 'azmfit2026' }}" \
-              -keypass "${{ secrets.KEY_PASSWORD || 'azmfit2026' }}" \
-              -dname "CN=AzmFit, OU=Mobile, O=AzmFit, L=Riyadh, S=Riyadh, C=SA"
+              -storepass "${{ secrets.KEYSTORE_PASSWORD || 'strengthfit2026' }}" \
+              -keypass "${{ secrets.KEY_PASSWORD || 'strengthfit2026' }}" \
+              -dname "CN=Strength and fitness, OU=Mobile, O=Strength and fitness, L=Riyadh, S=Riyadh, C=SA"
           fi
 
       - name: Build signed Android APK via Bubblewrap
         working-directory: android-apk
         env:
-          BUBBLEWRAP_KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD || 'azmfit2026' }}
-          BUBBLEWRAP_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD || 'azmfit2026' }}
+          BUBBLEWRAP_KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD || 'strengthfit2026' }}
+          BUBBLEWRAP_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD || 'strengthfit2026' }}
         run: |
           npx --yes @bubblewrap/cli update --manifest=https://ais-pre-7e2sgssjjkgmcy7cowr4ne-708842245069.europe-west3.run.app/manifest.webmanifest || true
           npx --yes @bubblewrap/cli build --skipPwaValidation
 
-      - name: Rename and stage AzmFit.apk
+      - name: Rename and stage Strength-and-fitness.apk
         working-directory: android-apk
         run: |
-          cp app-release-signed.apk AzmFit.apk
+          cp app-release-signed.apk Strength-and-fitness.apk
+          cp app-release-signed.apk ../public/downloads/Strength-and-fitness.apk
 
-      - name: Upload AzmFit.apk artifact
+      - name: Upload Strength-and-fitness.apk artifact
         uses: actions/upload-artifact@v4
         with:
-          name: AzmFit-Android-APK
-          path: android-apk/AzmFit.apk
+          name: Strength-and-fitness-Android-APK
+          path: android-apk/Strength-and-fitness.apk
           retention-days: 90

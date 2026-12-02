@@ -25,14 +25,14 @@ interface GoogleAdSenseBannerProps {
 function ensureAdSenseScriptLoaded(clientId: string): void {
   if (typeof document === 'undefined' || !clientId) return;
   const existing = document.querySelector<HTMLScriptElement>(
-    'script[data-qowafit-adsense]'
+    'script[data-strength-fitness-adsense]'
   );
   if (existing) return;
 
   const script = document.createElement('script');
   script.async = true;
   script.crossOrigin = 'anonymous';
-  script.dataset.qowafitAdsense = clientId;
+  script.dataset.strengthFitnessAdsense = clientId;
   script.src = `https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${encodeURIComponent(
     clientId
   )}`;

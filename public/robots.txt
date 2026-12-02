@@ -1,6 +1,6 @@
 User-agent: *
 Allow: /
 Allow: /download
-Allow: /downloads/AzmFit.apk
+Allow: /downloads/Strength-and-fitness.apk
 
 Sitemap: https://ais-pre-7e2sgssjjkgmcy7cowr4ne-708842245069.europe-west3.run.app/sitemap.xml

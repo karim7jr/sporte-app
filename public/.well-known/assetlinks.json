@@ -3,6 +3,16 @@
     "relation": ["delegate_permission/common.handle_all_urls"],
     "target": {
       "namespace": "android_app",
+      "package_name": "com.strengthandfitness.app",
+      "sha256_cert_fingerprints": [
+        "B2:1E:05:A8:2D:D2:81:D1:67:AA:2D:12:EB:4C:27:9E:C8:7A:05:6C:53:AB:1A:27:62:E3:DC:C5:BB:3E:69:F0"
+      ]
+    }
+  },
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
       "package_name": "com.azmfit.app",
       "sha256_cert_fingerprints": [
         "B2:1E:05:A8:2D:D2:81:D1:67:AA:2D:12:EB:4C:27:9E:C8:7A:05:6C:53:AB:1A:27:62:E3:DC:C5:BB:3E:69:F0"

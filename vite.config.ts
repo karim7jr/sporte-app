@@ -11,9 +11,9 @@ const rootDir = path.dirname(fileURLToPath(import.meta.url));
 const pwaManifest = {
   id: '/',
   name: 'Strength and fitness',
-  short_name: 'StrengthFit',
+  short_name: 'Strength and fitness',
   description:
-    'Bilingual strength, recovery & nutrition companion with progressive overload, Android Health Connect sync, background rest timer, and macro calculator.',
+    'Bilingual fitness & nutrition app with progressive overload, home no-equipment workouts, healthy recipes, smartwatch & GPS run tracking, and Smart AI Assistant.',
   theme_color: '#090d14',
   background_color: '#090d14',
   display: 'standalone' as const,
@@ -82,7 +82,7 @@ export default defineConfig(() => {
               urlPattern: /\/offline-api\/catalog(\.json)?$/i,
               handler: 'StaleWhileRevalidate',
               options: {
-                cacheName: 'qowafit-catalog-cache',
+                cacheName: 'strength-fitness-catalog-cache',
                 expiration: {
                   maxEntries: 10,
                   maxAgeSeconds: 60 * 60 * 24 * 30,
@@ -96,7 +96,7 @@ export default defineConfig(() => {
               urlPattern: /\/offline-api\/history(\.json)?$/i,
               handler: 'NetworkFirst',
               options: {
-                cacheName: 'qowafit-history-cache',
+                cacheName: 'strength-fitness-history-cache',
                 networkTimeoutSeconds: 3,
                 expiration: {
                   maxEntries: 20,
@@ -179,8 +179,10 @@ export default defineConfig(() => {
             res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
             res.end('export default function registerDevSW() {}');
           });
-          server.middlewares.use('/downloads/AzmFit.apk', (_req, res, next) => {
-            const apkPath = path.resolve(rootDir, 'public/downloads/AzmFit.apk');
+          const serveApk = (_req: unknown, res: { setHeader: (k: string, v: string) => void }, next: () => void) => {
+            const apkPath = fs.existsSync(path.resolve(rootDir, 'public/downloads/Strength-and-fitness.apk'))
+              ? path.resolve(rootDir, 'public/downloads/Strength-and-fitness.apk')
+              : path.resolve(rootDir, 'public/downloads/AzmFit.apk');
             if (!fs.existsSync(apkPath)) {
               next();
               return;
@@ -189,8 +191,10 @@ export default defineConfig(() => {
             res.setHeader('Content-Type', 'application/vnd.android.package-archive');
             res.setHeader('Content-Length', String(stat.size));
             res.setHeader('Content-Disposition', 'attachment; filename="Strength-and-fitness.apk"');
-            fs.createReadStream(apkPath).pipe(res);
-          });
+            fs.createReadStream(apkPath).pipe(res as unknown as NodeJS.WritableStream);
+          };
+          server.middlewares.use('/downloads/Strength-and-fitness.apk', serveApk);
+          server.middlewares.use('/downloads/AzmFit.apk', serveApk);
         },
       },
       // Copies src/assets into dist/ so root-relative URLs like

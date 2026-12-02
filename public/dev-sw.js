@@ -1,6 +1,6 @@
-const CATALOG_CACHE = 'qowafit-catalog-cache';
-const HISTORY_CACHE = 'qowafit-history-cache';
-const RUNTIME_CACHE = 'qowafit-runtime-v6';
+const CATALOG_CACHE = 'strength-fitness-catalog-cache';
+const HISTORY_CACHE = 'strength-fitness-history-cache';
+const RUNTIME_CACHE = 'strength-fitness-runtime-v7';
 
 self.addEventListener('install', () => {
   self.skipWaiting();
@@ -13,7 +13,12 @@ self.addEventListener('activate', (event) => {
       .then((keys) =>
         Promise.all(
           keys
-            .filter((k) => k.startsWith('qowafit-runtime-') && k !== RUNTIME_CACHE)
+            .filter(
+              (k) =>
+                (k.startsWith('strength-fitness-runtime-') ||
+                  k.startsWith('qowafit-runtime-')) &&
+                k !== RUNTIME_CACHE
+            )
             .map((k) => caches.delete(k))
         )
       )
@@ -87,11 +92,11 @@ self.addEventListener('fetch', (event) => {
 });
 
 self.addEventListener('sync', (event) => {
-  if (event.tag === 'qowafit-sync-pending') {
+  if (event.tag === 'strength-fitness-sync-pending' || event.tag === 'qowafit-sync-pending') {
     event.waitUntil(
       self.clients.matchAll({ includeUncontrolled: true }).then((clients) => {
         clients.forEach((client) =>
-          client.postMessage({ type: 'QOWAFIT_SYNC_PENDING' })
+          client.postMessage({ type: 'STRENGTH_FITNESS_SYNC_PENDING' })
         );
       })
     );

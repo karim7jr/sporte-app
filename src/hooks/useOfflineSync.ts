@@ -105,7 +105,10 @@ export function useOfflineSync({
     }
 
     const handleSwMessage = (event: MessageEvent) => {
-      if (event.data?.type === 'QOWAFIT_SYNC_PENDING') {
+      if (
+        event.data?.type === 'STRENGTH_FITNESS_SYNC_PENDING' ||
+        event.data?.type === 'QOWAFIT_SYNC_PENDING'
+      ) {
         void triggerSync();
       }
     };

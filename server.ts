@@ -206,29 +206,32 @@ async function startServer() {
   });
 
   // Always serve signed APK download with proper filename header
-  app.get('/downloads/AzmFit.apk', (_req, res, next) => {
-    const publicApk = path.resolve(__dirname, 'public/downloads/AzmFit.apk');
-    const distApk = path.resolve(__dirname, 'dist/downloads/AzmFit.apk');
-    const targetPath = fs.existsSync(publicApk)
-      ? publicApk
-      : fs.existsSync(distApk)
-      ? distApk
-      : null;
+  app.get(
+    ['/downloads/Strength-and-fitness.apk', '/downloads/AzmFit.apk'],
+    (_req, res, next) => {
+      const candidates = [
+        path.resolve(__dirname, 'public/downloads/Strength-and-fitness.apk'),
+        path.resolve(__dirname, 'dist/downloads/Strength-and-fitness.apk'),
+        path.resolve(__dirname, 'public/downloads/AzmFit.apk'),
+        path.resolve(__dirname, 'dist/downloads/AzmFit.apk'),
+      ];
+      const targetPath = candidates.find((p) => fs.existsSync(p)) ?? null;
 
-    if (!targetPath) {
-      next();
-      return;
+      if (!targetPath) {
+        next();
+        return;
+      }
+
+      const stat = fs.statSync(targetPath);
+      res.setHeader('Content-Type', 'application/vnd.android.package-archive');
+      res.setHeader('Content-Length', String(stat.size));
+      res.setHeader(
+        'Content-Disposition',
+        'attachment; filename="Strength-and-fitness.apk"'
+      );
+      fs.createReadStream(targetPath).pipe(res);
     }
-
-    const stat = fs.statSync(targetPath);
-    res.setHeader('Content-Type', 'application/vnd.android.package-archive');
-    res.setHeader('Content-Length', String(stat.size));
-    res.setHeader(
-      'Content-Disposition',
-      'attachment; filename="Strength-and-fitness.apk"'
-    );
-    fs.createReadStream(targetPath).pipe(res);
-  });
+  );
 
   if (!IS_PROD) {
     const { createServer: createViteServer } = await import('vite');

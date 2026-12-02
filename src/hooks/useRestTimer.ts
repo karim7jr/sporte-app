@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Language } from '../domain/types';
 
-const TIMER_STORAGE_KEY = 'qowafit_rest_timer_v1';
+const TIMER_STORAGE_KEY = 'strength_fitness_rest_timer_v1';
+const LEGACY_TIMER_STORAGE_KEY = 'qowafit_rest_timer_v1';
 
 interface PersistedTimerState {
   durationSec: number;
@@ -11,7 +12,9 @@ interface PersistedTimerState {
 
 function loadTimer(): PersistedTimerState {
   try {
-    const raw = localStorage.getItem(TIMER_STORAGE_KEY);
+    const raw =
+      localStorage.getItem(TIMER_STORAGE_KEY) ??
+      localStorage.getItem(LEGACY_TIMER_STORAGE_KEY);
     if (!raw) return { durationSec: 90, endTimeMs: null, pausedRemainingSec: null };
     const parsed = JSON.parse(raw) as Partial<PersistedTimerState>;
     const durationSec =

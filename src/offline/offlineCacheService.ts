@@ -7,11 +7,11 @@ import {
 } from '../firebase/coachService';
 import { isOfflineOrNetworkError } from '../firebase/firebase';
 
-export const CATALOG_CACHE_NAME = 'qowafit-catalog-cache';
-export const HISTORY_CACHE_NAME = 'qowafit-history-cache';
+export const CATALOG_CACHE_NAME = 'strength-fitness-catalog-cache';
+export const HISTORY_CACHE_NAME = 'strength-fitness-history-cache';
 export const CATALOG_CACHE_URL = '/offline-api/catalog.json';
 export const HISTORY_CACHE_URL = '/offline-api/history.json';
-const PENDING_QUEUE_STORAGE_KEY = 'qowafit_pending_sync_v1';
+const PENDING_QUEUE_STORAGE_KEY = 'strength_fitness_pending_sync_v1';
 
 export interface CachedCatalogPayload {
   exercises: Exercise[];
@@ -154,7 +154,7 @@ async function registerBackgroundSyncTag(): Promise<void> {
       sync?: { register: (tag: string) => Promise<void> };
     }).sync;
     if (syncMgr) {
-      await syncMgr.register('qowafit-sync-pending');
+      await syncMgr.register('strength-fitness-sync-pending');
     }
   } catch {
     // Background Sync API optional across browsers

@@ -14,7 +14,7 @@ export function PWAInstallButton({ lang }: PWAInstallButtonProps) {
   const t = getStrings(lang).pwa;
 
   const apkUrl =
-    (import.meta.env.VITE_ANDROID_APK_URL ?? '').trim() || '/downloads/AzmFit.apk';
+    (import.meta.env.VITE_ANDROID_APK_URL ?? '').trim() || '/downloads/Strength-and-fitness.apk';
 
   if (isInstalled) {
     return null;

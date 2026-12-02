@@ -5,21 +5,28 @@ import {
   BookOpen,
   Calculator,
   Check,
+  ChefHat,
   Copy,
   Download,
   Dumbbell,
   Globe,
+  Home,
   Moon,
   Search,
+  Share,
   Share2,
   ShieldCheck,
   Smartphone,
+  Sparkles,
   Sun,
   Timer,
   Users,
+  Watch,
+  X,
 } from 'lucide-react';
 import { getStrings } from '../domain/i18n';
 import { Language, ThemeMode } from '../domain/types';
+import { usePWAInstall } from '../hooks/usePWAInstall';
 
 interface DownloadWebsitePageProps {
   lang: Language;
@@ -38,13 +45,20 @@ export function DownloadWebsitePage({
 }: DownloadWebsitePageProps) {
   const t = getStrings(lang);
   const w = t.website;
+  const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
   const [coverFailed, setCoverFailed] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [showInstallGuide, setShowInstallGuide] = useState(false);
 
   const apkUrl =
-    (import.meta.env.VITE_ANDROID_APK_URL ?? '').trim() || '/downloads/AzmFit.apk';
+    (import.meta.env.VITE_ANDROID_APK_URL ?? '').trim() ||
+    '/downloads/Strength-and-fitness.apk';
 
   const featureIcons: Record<string, typeof Dumbbell> = {
+    home: Home,
+    recipes: ChefHat,
+    running: Watch,
+    assistant: Sparkles,
     engine: Dumbbell,
     catalog: BookOpen,
     timer: Timer,
@@ -56,6 +70,18 @@ export function DownloadWebsitePage({
   const getWebsiteShareUrl = () => {
     if (typeof window === 'undefined') return '/download';
     return `${window.location.origin}/download`;
+  };
+
+  const handleInstallLatest = async () => {
+    if (isInstallable) {
+      await install();
+      return;
+    }
+    if (isInstalled) {
+      onOpenWebApp();
+      return;
+    }
+    setShowInstallGuide(true);
   };
 
   const handleCopyOrShare = async () => {
@@ -102,6 +128,12 @@ export function DownloadWebsitePage({
             aria-label="Website sections"
             className="hidden md:flex items-center gap-6 text-sm font-medium text-slate-600 dark:text-slate-300"
           >
+            <a
+              href="#whats-new"
+              className="hover:text-teal-600 dark:hover:text-teal-400 transition-colors whitespace-nowrap"
+            >
+              {w.navWhatsNew}
+            </a>
             <a
               href="#features"
               className="hover:text-teal-600 dark:hover:text-teal-400 transition-colors whitespace-nowrap"
@@ -203,21 +235,30 @@ export function DownloadWebsitePage({
                 </p>
 
                 <div className="pt-2 flex flex-wrap items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() => void handleInstallLatest()}
+                    className="min-h-[48px] px-6 py-3 rounded-xl bg-teal-500 hover:bg-teal-400 text-slate-950 text-sm sm:text-base font-bold inline-flex items-center justify-center gap-2.5 whitespace-nowrap shadow-lg transition-colors"
+                  >
+                    <Smartphone className="w-5 h-5 shrink-0" />
+                    <span>{w.installLatestCta}</span>
+                  </button>
+
                   <a
                     href={apkUrl}
                     download="Strength-and-fitness.apk"
-                    className="min-h-[48px] px-6 py-3 rounded-xl bg-teal-500 hover:bg-teal-400 text-slate-950 text-sm sm:text-base font-bold inline-flex items-center justify-center gap-2.5 whitespace-nowrap shadow-lg transition-colors"
+                    className="min-h-[48px] px-5 py-3 rounded-xl bg-white/12 hover:bg-white/20 border border-white/25 text-white text-sm font-semibold inline-flex items-center justify-center gap-2 whitespace-nowrap backdrop-blur-sm transition-colors"
                   >
-                    <Download className="w-5 h-5 shrink-0" />
+                    <Download className="w-4 h-4 shrink-0" />
                     <span>{w.downloadApkCta}</span>
                   </a>
 
                   <button
                     type="button"
                     onClick={onOpenWebApp}
-                    className="min-h-[48px] px-5 py-3 rounded-xl bg-white/10 hover:bg-white/15 border border-white/20 text-white text-sm font-semibold inline-flex items-center justify-center gap-2 whitespace-nowrap backdrop-blur-sm transition-colors"
+                    className="min-h-[48px] px-5 py-3 rounded-xl bg-slate-900/75 hover:bg-slate-800 border border-white/15 text-slate-100 text-sm font-semibold inline-flex items-center justify-center gap-2 whitespace-nowrap transition-colors"
                   >
-                    <Smartphone className="w-4 h-4 shrink-0" />
+                    <ArrowUpRight className="w-4 h-4 shrink-0" />
                     <span>{w.openWebAppCta}</span>
                   </button>
 
@@ -246,6 +287,61 @@ export function DownloadWebsitePage({
                 </div>
               </div>
             </div>
+          </div>
+        </section>
+
+        {/* What's New in v2.0.0 Release Section */}
+        <section
+          id="whats-new"
+          className="rounded-3xl border border-teal-200 dark:border-teal-900/70 bg-teal-50/50 dark:bg-teal-950/20 p-6 sm:p-8 space-y-6"
+        >
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+            <div className="space-y-1.5 max-w-2xl">
+              <p className="text-xs font-bold uppercase tracking-wider text-teal-700 dark:text-teal-300">
+                {w.versionBadge}
+              </p>
+              <h2 className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-slate-50">
+                {w.whatsNewTitle}
+              </h2>
+              <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+                {w.whatsNewSubtitle}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={onOpenWebApp}
+              className="min-h-[44px] px-5 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-sm font-semibold inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 transition-colors"
+            >
+              <span>{w.openWebAppCta}</span>
+              <ArrowUpRight className="w-4 h-4 shrink-0" />
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            {w.whatsNewItems.map((item) => {
+              const Icon = featureIcons[item.id] ?? Sparkles;
+              return (
+                <article
+                  key={item.id}
+                  className="rounded-2xl border border-slate-200 bg-white dm-card p-5 space-y-3"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="w-10 h-10 rounded-xl bg-teal-50 dark:bg-teal-950/60 border border-teal-100 dark:border-teal-900/60 text-teal-700 dark:text-teal-300 flex items-center justify-center">
+                      <Icon className="w-5 h-5" />
+                    </div>
+                    <span className="text-xs font-bold text-teal-700 dark:text-teal-300">
+                      {item.tag}
+                    </span>
+                  </div>
+                  <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">
+                    {item.title}
+                  </h3>
+                  <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
+                    {item.desc}
+                  </p>
+                </article>
+              );
+            })}
           </div>
         </section>
 
@@ -283,7 +379,7 @@ export function DownloadWebsitePage({
           </div>
         </section>
 
-        {/* Android APK Install Guide */}
+        {/* Android APK & Direct Install Guide */}
         <section
           id="install"
           className="rounded-3xl border border-slate-200 bg-white dm-card p-6 sm:p-8 space-y-6"
@@ -292,7 +388,7 @@ export function DownloadWebsitePage({
             <div className="space-y-1.5">
               <div className="inline-flex items-center gap-2 text-xs font-semibold text-teal-700 dark:text-teal-300">
                 <ShieldCheck className="w-4 h-4 shrink-0" />
-                <span>com.azmfit.app · v1.0.0</span>
+                <span>{w.packageMetaLabel}</span>
               </div>
               <h2 className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-slate-50">
                 {w.installTitle}
@@ -301,15 +397,29 @@ export function DownloadWebsitePage({
                 {w.installSubtitle}
               </p>
             </div>
-            <a
-              href={apkUrl}
-              download="Strength-and-fitness.apk"
-              className="min-h-[44px] px-5 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-sm font-semibold inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 transition-colors"
-            >
-              <Download className="w-4 h-4 shrink-0" />
-              <span>{t.pwa.downloadApkBtn}</span>
-            </a>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => void handleInstallLatest()}
+                className="min-h-[44px] px-4 py-2.5 rounded-xl border border-teal-200 dark:border-teal-800 bg-teal-50 dark:bg-teal-950/50 hover:bg-teal-100 dark:hover:bg-teal-900/50 text-teal-800 dark:text-teal-200 text-sm font-semibold inline-flex items-center justify-center gap-2 whitespace-nowrap transition-colors"
+              >
+                <Smartphone className="w-4 h-4 shrink-0" />
+                <span>{w.installLatestCta}</span>
+              </button>
+              <a
+                href={apkUrl}
+                download="Strength-and-fitness.apk"
+                className="min-h-[44px] px-5 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-sm font-semibold inline-flex items-center justify-center gap-2 whitespace-nowrap transition-colors"
+              >
+                <Download className="w-4 h-4 shrink-0" />
+                <span>{t.pwa.downloadApkBtn}</span>
+              </a>
+            </div>
           </div>
+
+          <p className="rounded-2xl border border-slate-200 bg-slate-50 dm-block p-4 text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+            {w.liveSyncNote}
+          </p>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             {w.installSteps.map((item) => (
@@ -339,7 +449,7 @@ export function DownloadWebsitePage({
           <div className="space-y-2 max-w-3xl">
             <div className="inline-flex items-center gap-2 text-xs font-semibold text-teal-700 dark:text-teal-300">
               <Search className="w-4 h-4 shrink-0" />
-              <span>SEO · Schema.org · Sitemap</span>
+              <span>SEO · Schema.org v2.0.0 · Sitemap</span>
             </div>
             <h2 className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-slate-50">
               {w.googleTitle}
@@ -384,6 +494,75 @@ export function DownloadWebsitePage({
           </button>
         </div>
       </footer>
+
+      {/* Direct Install Guide Modal (for browsers without automatic prompt) */}
+      {showInstallGuide && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="website-install-guide-title"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 backdrop-blur-sm p-4"
+          onClick={() => setShowInstallGuide(false)}
+        >
+          <div
+            className="w-full max-w-md rounded-2xl border border-slate-200 bg-white dm-modal p-6 space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <h3
+                id="website-install-guide-title"
+                className="text-base font-bold text-slate-900 dark:text-slate-50"
+              >
+                {isIOS ? t.pwa.iosModalTitle : t.pwa.androidModalTitle}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setShowInstallGuide(false)}
+                aria-label={t.pwa.close}
+                className="min-h-[44px] min-w-[44px] -mt-2 -me-2 rounded-xl text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-[#1e293c] flex items-center justify-center transition-colors"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {isIOS ? (
+              <ol className="space-y-2 text-sm text-slate-600 dark:text-slate-300 list-decimal list-inside">
+                <li className="leading-relaxed">
+                  {t.pwa.iosStep1Prefix}{' '}
+                  <Share className="inline w-4 h-4 text-teal-600 dark:text-teal-400 mx-0.5" />{' '}
+                  {t.pwa.iosStep1Suffix}
+                </li>
+                <li className="leading-relaxed">{t.pwa.iosStep2}</li>
+              </ol>
+            ) : (
+              <ol className="space-y-2 text-sm text-slate-600 dark:text-slate-300 list-decimal list-inside">
+                <li className="leading-relaxed">{t.pwa.androidStep1}</li>
+                <li className="leading-relaxed">{t.pwa.androidStep2}</li>
+              </ol>
+            )}
+
+            <div className="pt-2 flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setShowInstallGuide(false);
+                  onOpenWebApp();
+                }}
+                className="flex-1 min-h-[44px] px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-sm font-semibold whitespace-nowrap transition-colors"
+              >
+                {w.openWebAppCta}
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowInstallGuide(false)}
+                className="min-h-[44px] px-4 py-2 rounded-xl border border-slate-200 dm-btn-secondary text-slate-800 dark:text-slate-200 text-sm font-semibold whitespace-nowrap transition-colors"
+              >
+                {t.pwa.close}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

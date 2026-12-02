@@ -37,7 +37,7 @@ interface SmartAssistantDrawerProps {
   onClose: () => void;
 }
 
-const SESSION_STORAGE_KEY = 'qowafit_smart_assistant_v1';
+const SESSION_STORAGE_KEY = 'strength_fitness_smart_assistant_v1';
 
 function loadSessionMessages(): AssistantMessage[] {
   try {

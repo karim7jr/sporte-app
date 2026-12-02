@@ -14,7 +14,8 @@ import {
   WeightUnit,
 } from '../domain/types';
 
-const STORAGE_KEY = 'qowafit_app_data_v1';
+const STORAGE_KEY = 'strength_fitness_app_data_v1';
+const LEGACY_STORAGE_KEY = 'qowafit_app_data_v1';
 
 export interface AppPersistedData {
   language: Language;
@@ -55,7 +56,9 @@ const DEFAULT_DATA: AppPersistedData = {
 
 export function loadAppData(): AppPersistedData {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw =
+      localStorage.getItem(STORAGE_KEY) ??
+      localStorage.getItem(LEGACY_STORAGE_KEY);
     if (!raw) return DEFAULT_DATA;
     const parsed = JSON.parse(raw) as Partial<AppPersistedData>;
     const rawGoal = parsed.weeklyWorkoutGoal;
