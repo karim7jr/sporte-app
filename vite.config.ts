@@ -179,12 +179,22 @@ export default defineConfig(() => {
             res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
             res.end('export default function registerDevSW() {}');
           });
-          const serveApk = (_req: unknown, res: { setHeader: (k: string, v: string) => void }, next: () => void) => {
-            const apkPath = fs.existsSync(path.resolve(rootDir, 'public/downloads/Strength-and-fitness.apk'))
-              ? path.resolve(rootDir, 'public/downloads/Strength-and-fitness.apk')
-              : path.resolve(rootDir, 'public/downloads/AzmFit.apk');
+          const serveApk = (
+            _req: unknown,
+            res: {
+              statusCode: number;
+              setHeader: (k: string, v: string) => void;
+              end: (body?: string) => void;
+            }
+          ) => {
+            const apkPath = path.resolve(
+              rootDir,
+              'public/downloads/Strength-and-fitness.apk'
+            );
             if (!fs.existsSync(apkPath)) {
-              next();
+              res.statusCode = 404;
+              res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+              res.end('APK package not found.');
               return;
             }
             const stat = fs.statSync(apkPath);

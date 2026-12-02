@@ -305,20 +305,18 @@ async function startServer() {
     }
   });
 
-  // Always serve signed APK download with proper filename header
+  // Always serve signed APK download with proper filename header, or 404 if absent
   app.get(
     ['/downloads/Strength-and-fitness.apk', '/downloads/AzmFit.apk'],
-    (_req, res, next) => {
+    (_req, res) => {
       const candidates = [
         path.resolve(__dirname, 'public/downloads/Strength-and-fitness.apk'),
         path.resolve(__dirname, 'dist/downloads/Strength-and-fitness.apk'),
-        path.resolve(__dirname, 'public/downloads/AzmFit.apk'),
-        path.resolve(__dirname, 'dist/downloads/AzmFit.apk'),
       ];
       const targetPath = candidates.find((p) => fs.existsSync(p)) ?? null;
 
       if (!targetPath) {
-        next();
+        res.status(404).type('text/plain').send('APK package not found.');
         return;
       }
 
