@@ -678,8 +678,8 @@ export const STRINGS = {
       heroTitle: 'Strength and fitness — دليلك الشامل للتمرين بالمنزل والجيم والتغذية والركض',
       heroSubtitle:
         'النسخة الأحدث v2.0.0 تجمع تمارين الحديد والتمارين المنزلية بدون معدات، وصفات الأكلات الصحية المحسوبة، ربط الساعة الذكية وتتبع الركض بالـ GPS، ومساعداً ذكياً شاملاً لخدمتك داخل التطبيق وخارجه.',
-      installLatestCta: 'تثبيت النسخة الأحدث (v2.0.0)',
-      downloadApkCta: 'تحميل حزمة الأندرويد (6.4 MB APK)',
+      installLatestCta: 'تثبيت النسخة الأحدث (v2.0.0) على الهاتف',
+      downloadApkCta: 'ملف APK أرشيف (v1.0.0 · 6.4 MB)',
       openWebAppCta: 'فتح التطبيق الآن (v2.0.0)',
       copyLinkBtn: 'نسخ رابط الموقع',
       shareBtn: 'مشاركة الرابط',
@@ -767,25 +767,25 @@ export const STRINGS = {
         },
       ] as readonly { id: string; title: string; desc: string }[],
       installTitle: 'الحصول على أحدث نسخة من Strength and fitness على هاتفك',
-      installSubtitle: 'ثبّت النسخة الأحدث (v2.0.0) مباشرة عبر المتصفح، أو حمّل ملف الأندرويد المستقل (Strength-and-fitness.apk).',
-      packageMetaLabel: 'com.strengthandfitness.app · v2.0.0',
+      installSubtitle: 'لظهور الميزات الجديدة فوراً، استخدم التثبيت المباشر (v2.0.0) عبر المتصفح؛ ملف APK أدناه ما زال أرشيف v1.0.0.',
+      packageMetaLabel: 'com.strengthandfitness.app · تطبيق الويب v2.0.0 · أرشيف APK v1.0.0',
       liveSyncNote:
-        'تنويه تقني: التثبيت المباشر من المتصفح (PWA) يمنحك النسخة الأحدث v2.0.0 فوراً بكل الميزات الجديدة. أما ملف APK المستقل (6.4 MB) فيتضمن الحزمة الموقّعة الجاهزة، وتم تحديث إعدادات البناء التلقائي عبر GitHub Actions لإخراج حزمة APK v2.0.0 باسم Strength and fitness.',
+        'مهم: ملف APK الجاهز للتحميل هنا ما زال يحتوي الحزمة المجمّعة القديمة (v1.0.0) لأن خادم التحرير السحابي لا يضم أدوات Android SDK لإعادة ترجمة وتوقيع ملف APK جديد. للحصول على جميع الميزات الجديدة (التمارين المنزلية، الوصفات الصحية، الساعة الذكية والركض، والمساعد الذكي) على هاتفك الآن: اضغط "تثبيت النسخة الأحدث (v2.0.0)" في Chrome أو Safari، أو أنشئ حزمة APK جديدة من تبويب Actions في GitHub (أو عبر موقع PWABuilder بعد نشر الرابط العام).',
       installSteps: [
         {
           step: '1',
-          title: 'ثبّت النسخة الأحدث أو حمّل APK',
-          desc: 'اضغط "تثبيت النسخة الأحدث (v2.0.0)" لإضافة التطبيق فوراً لشاشة هاتفك، أو حمّل ملف Strength-and-fitness.apk (6.4 MB).',
+          title: 'ثبّت النسخة الأحدث (v2.0.0) فوراً',
+          desc: 'افتح هذا الموقع في Chrome على أندرويد (أو Safari على آيفون) واضغط "تثبيت النسخة الأحدث (v2.0.0)" لإضافة التطبيق الأحدث مباشرة لشاشتك الرئيسية.',
         },
         {
           step: '2',
-          title: 'اسمح بالتثبيت على أندرويد أو iOS',
-          desc: 'على أندرويد افتح ملف APK واسمح بالتثبيت من المتصفح لمرة واحدة؛ وعلى آيفون اختر المشاركة ثم "إضافة إلى الشاشة الرئيسية".',
+          title: 'أو أنشئ APK محدّثاً عبر GitHub / PWABuilder',
+          desc: 'بعد ضغط Share / Deploy لنشر الرابط العام، شغّل Workflow بناء APK في GitHub Actions أو أدخل الرابط في pwabuilder.com لتحصل على ملف APK v2.0.0 محدّث.',
         },
         {
           step: '3',
           title: 'ابدأ التدريب والركض والوصفات',
-          desc: 'افتح Strength and fitness من شاشتك الرئيسية، سجّل الدخول بجوجل، وجرّب التمارين المنزلية والساعة الذكية والمساعد الذكي.',
+          desc: 'افتح Strength and fitness من شاشتك الرئيسية، سجّل الدخول بجوجل، واستخدم التمارين المنزلية والساعة الذكية والمساعد الذكي.',
         },
       ] as readonly { step: string; title: string; desc: string }[],
       googleTitle: 'كيف يظهر موقع Strength and fitness عند البحث في جوجل وكروم؟',
@@ -1481,7 +1481,7 @@ export const STRINGS = {
       heroSubtitle:
         'Version 2.0.0 brings no-equipment home workouts, macro-calculated healthy recipes, Bluetooth smartwatch & GPS run tracking, and an all-purpose Smart AI Assistant alongside progressive overload and macro analytics.',
       installLatestCta: 'Install Latest App (v2.0.0)',
-      downloadApkCta: 'Download Android APK (6.4 MB)',
+      downloadApkCta: 'Legacy Archive APK (v1.0.0 · 6.4 MB)',
       openWebAppCta: 'Launch App Now (v2.0.0)',
       copyLinkBtn: 'Copy Website Link',
       shareBtn: 'Share Website',
@@ -1568,21 +1568,21 @@ export const STRINGS = {
           desc: 'Sign in with Google to connect with your coach via invite code and sync workouts live.',
         },
       ] as readonly { id: string; title: string; desc: string }[],
-      installTitle: 'Get the latest Strength and fitness on your device',
-      installSubtitle: 'Install the live v2.0.0 web app directly in Chrome/Safari, or download the standalone Android APK (Strength-and-fitness.apk).',
-      packageMetaLabel: 'com.strengthandfitness.app · v2.0.0',
+      installTitle: 'Get the latest Strength and fitness (v2.0.0) on your device',
+      installSubtitle: 'Use direct Chrome/Safari install to get all v2.0.0 features immediately; the standalone APK below is the archived v1.0.0 bundle.',
+      packageMetaLabel: 'com.strengthandfitness.app · Live App v2.0.0 · Archive APK v1.0.0',
       liveSyncNote:
-        'Note: Installing directly via Chrome/Safari (PWA) gives you the live v2.0.0 release immediately with all new features. The standalone 6.4 MB APK file is also hosted below, and the GitHub Actions workflow is updated to package v2.0.0 under Strength-and-fitness.apk.',
+        'Important: The downloadable APK binary here still contains the earlier compiled v1.0.0 bundle because this cloud editor environment does not include Android SDK/Gradle to recompile and sign a new .apk binary. To install the latest v2.0.0 app with Home Workouts, Recipes, Smartwatch & Run Tracker, and Smart AI Assistant right now, tap "Install Latest App (v2.0.0)" in Chrome/Safari, or generate a fresh v2.0.0 APK from GitHub Actions / PWABuilder after publishing your URL.',
       installSteps: [
         {
           step: '1',
-          title: 'Install Latest App or Download APK',
-          desc: 'Tap "Install Latest App (v2.0.0)" to add the live version to your home screen, or download Strength-and-fitness.apk (6.4 MB).',
+          title: 'Install Live v2.0.0 Directly',
+          desc: 'Open this page in Chrome on Android (or Safari on iPhone) and tap "Install Latest App (v2.0.0)" to install the newest version right to your home screen.',
         },
         {
           step: '2',
-          title: 'Allow Installation on Android / iOS',
-          desc: 'On Android open the downloaded APK and allow browser installs once; on iOS tap Share and choose "Add to Home Screen".',
+          title: 'Or Rebuild v2.0.0 APK via GitHub / PWABuilder',
+          desc: 'After clicking Share / Deploy, run the updated GitHub Actions APK workflow or paste your public URL into pwabuilder.com to package a signed v2.0.0 APK.',
         },
         {
           step: '3',
