@@ -331,16 +331,23 @@ async function startServer() {
     }
   );
 
-  if (!IS_PROD) {
-    const { createServer: createViteServer } = await import('vite');
-    const vite = await createViteServer({
-      server: { middlewareMode: true },
-      appType: 'spa',
-    });
-    app.use(vite.middlewares);
-  } else {
+  let useViteDev = !IS_PROD;
+  if (useViteDev) {
+    try {
+      const { createServer: createViteServer } = await import('vite');
+      const vite = await createViteServer({
+        server: { middlewareMode: true },
+        appType: 'spa',
+      });
+      app.use(vite.middlewares);
+    } catch {
+      useViteDev = false;
+    }
+  }
+
+  if (!useViteDev) {
     const distDir = path.resolve(__dirname, 'dist');
-    app.use(express.static(distDir, { index: false }));
+    app.use(express.static(distDir, { index: false, dotfiles: 'allow' }));
     app.get('*', (req, res, next) => {
       if (req.path.startsWith('/api/')) {
         next();
