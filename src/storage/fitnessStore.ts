@@ -4,6 +4,7 @@ import {
   MealEntry,
   PlanTier,
   RecoveryCheckIn,
+  SavedRunSession,
   SavedWorkoutSession,
   SessionExercise,
   SessionSummary,
@@ -24,6 +25,7 @@ export interface AppPersistedData {
   meals: MealEntry[];
   weights: WeightEntry[];
   workoutHistory: SavedWorkoutSession[];
+  runHistory: SavedRunSession[];
   recoveryCheckIns: RecoveryCheckIn[];
   dailyActivity: DailyActivityEntry[];
   dailyStepsGoal: number;
@@ -43,6 +45,7 @@ const DEFAULT_DATA: AppPersistedData = {
   meals: [],
   weights: [],
   workoutHistory: [],
+  runHistory: [],
   recoveryCheckIns: [],
   dailyActivity: [],
   dailyStepsGoal: 8000,
@@ -78,6 +81,7 @@ export function loadAppData(): AppPersistedData {
       meals: Array.isArray(parsed.meals) ? parsed.meals : [],
       weights: Array.isArray(parsed.weights) ? parsed.weights : [],
       workoutHistory: Array.isArray(parsed.workoutHistory) ? parsed.workoutHistory : [],
+      runHistory: Array.isArray(parsed.runHistory) ? parsed.runHistory : [],
       recoveryCheckIns: Array.isArray(parsed.recoveryCheckIns) ? parsed.recoveryCheckIns : [],
       dailyActivity: Array.isArray(parsed.dailyActivity) ? parsed.dailyActivity : [],
       dailyStepsGoal,

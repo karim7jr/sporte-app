@@ -1,5 +1,10 @@
 import { FormEvent, useEffect, useMemo, useRef, useState } from 'react';
-import { Calculator, CheckCircle2, SlidersHorizontal } from 'lucide-react';
+import {
+  Calculator,
+  CheckCircle2,
+  ChefHat,
+  SlidersHorizontal,
+} from 'lucide-react';
 import { getStrings } from '../domain/i18n';
 import {
   MacroCalculator,
@@ -20,7 +25,10 @@ import {
   fromDisplayWeight,
   getUnitLabel,
 } from '../domain/units';
+import { RecipesSection } from './RecipesSection';
 import { UnitToggle } from './UnitToggle';
+
+export type ProfileSectionMode = 'calculator' | 'recipes';
 
 interface ProfileTabProps {
   lang: Language;
@@ -28,6 +36,15 @@ interface ProfileTabProps {
   onChangeWeightUnit: (unit: WeightUnit) => void;
   profile: UserProfile | null;
   onSaveProfile: (profile: UserProfile) => void;
+  activeSection?: ProfileSectionMode;
+  onChangeSection?: (section: ProfileSectionMode) => void;
+  onLogRecipeAsMeal?: (meal: {
+    name: string;
+    kcal: number;
+    proteinG?: number;
+    carbsG?: number;
+    fatG?: number;
+  }) => void;
 }
 
 export function ProfileTab({
@@ -36,10 +53,21 @@ export function ProfileTab({
   onChangeWeightUnit,
   profile,
   onSaveProfile,
+  activeSection,
+  onChangeSection,
+  onLogRecipeAsMeal,
 }: ProfileTabProps) {
   const t = getStrings(lang).profile;
   const macroLabels = getStrings(lang).today.macros;
   const unitLabel = getUnitLabel(weightUnit, lang);
+
+  const [internalSection, setInternalSection] =
+    useState<ProfileSectionMode>('calculator');
+  const currentSection = activeSection ?? internalSection;
+  const setSection = (next: ProfileSectionMode) => {
+    setInternalSection(next);
+    onChangeSection?.(next);
+  };
 
   const [gender, setGender] = useState<Gender>(profile?.gender ?? Gender.MALE);
   const [age, setAge] = useState<string>(String(profile?.age ?? 28));
@@ -62,6 +90,20 @@ export function ProfileTab({
   );
   const [autoError, setAutoError] = useState<string | null>(null);
   const [autoAppliedNotice, setAutoAppliedNotice] = useState(false);
+
+  const savedTimerRef = useRef<number | null>(null);
+  const autoTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (savedTimerRef.current !== null) {
+        window.clearTimeout(savedTimerRef.current);
+      }
+      if (autoTimerRef.current !== null) {
+        window.clearTimeout(autoTimerRef.current);
+      }
+    };
+  }, []);
 
   const prevUnitRef = useRef<WeightUnit>(weightUnit);
   useEffect(() => {
@@ -135,7 +177,10 @@ export function ProfileTab({
     setAutoCalories(String(Math.round(target)));
     setAutoActivity(activity);
     setSavedNotice(true);
-    window.setTimeout(() => setSavedNotice(false), 3500);
+    if (savedTimerRef.current !== null) {
+      window.clearTimeout(savedTimerRef.current);
+    }
+    savedTimerRef.current = window.setTimeout(() => setSavedNotice(false), 3500);
   };
 
   const handleApplyAutoMacros = () => {
@@ -186,7 +231,13 @@ export function ProfileTab({
 
     setActivity(autoActivity);
     setAutoAppliedNotice(true);
-    window.setTimeout(() => setAutoAppliedNotice(false), 3500);
+    if (autoTimerRef.current !== null) {
+      window.clearTimeout(autoTimerRef.current);
+    }
+    autoTimerRef.current = window.setTimeout(
+      () => setAutoAppliedNotice(false),
+      3500
+    );
   };
 
   return (
@@ -198,11 +249,44 @@ export function ProfileTab({
         <UnitToggle lang={lang} unit={weightUnit} onChange={onChangeWeightUnit} />
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        <form
-          onSubmit={handleSubmit}
-          className="lg:col-span-7 rounded-2xl border border-slate-200 bg-white dm-card p-5 sm:p-6 space-y-5"
+      {/* Sub-navigation: Nutrition Calculator vs Healthy Recipes */}
+      <div className="grid grid-cols-2 gap-2 p-1.5 rounded-2xl border border-slate-200/80 bg-slate-100 dm-track">
+        <button
+          type="button"
+          onClick={() => setSection('calculator')}
+          className={`min-h-[44px] px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors ${
+            currentSection === 'calculator'
+              ? 'bg-white text-slate-900 shadow-sm dm-thumb dark:text-slate-50'
+              : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+          }`}
         >
+          <Calculator className="w-4 h-4 shrink-0 text-teal-600 dark:text-teal-400" />
+          <span className="truncate">{t.tabCalculator}</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setSection('recipes')}
+          className={`min-h-[44px] px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors ${
+            currentSection === 'recipes'
+              ? 'bg-white text-slate-900 shadow-sm dm-thumb dark:text-slate-50'
+              : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+          }`}
+        >
+          <ChefHat className="w-4 h-4 shrink-0 text-teal-600 dark:text-teal-400" />
+          <span className="truncate">{t.tabRecipes}</span>
+        </button>
+      </div>
+
+      {currentSection === 'recipes' && onLogRecipeAsMeal ? (
+        <RecipesSection lang={lang} onLogRecipeAsMeal={onLogRecipeAsMeal} />
+      ) : (
+        <>
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            <form
+              onSubmit={handleSubmit}
+              className="lg:col-span-7 rounded-2xl border border-slate-200 bg-white dm-card p-5 sm:p-6 space-y-5"
+            >
           <div>
             <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">
               {t.gender}
@@ -570,6 +654,8 @@ export function ProfileTab({
           </div>
         </div>
       </section>
+        </>
+      )}
     </div>
   );
 }

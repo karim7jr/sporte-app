@@ -26,12 +26,12 @@ import { CoachTab } from './components/CoachTab';
 import { DownloadWebsitePage } from './components/DownloadWebsitePage';
 import { ExerciseVideoModal } from './components/ExerciseVideoModal';
 import { OfflineSyncBanner } from './components/OfflineSyncBanner';
-import { ProfileTab } from './components/ProfileTab';
+import { ProfileSectionMode, ProfileTab } from './components/ProfileTab';
 import { ProMembershipModal } from './components/ProMembershipModal';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { RestTimerBar } from './components/RestTimerBar';
 import { TodayTab } from './components/TodayTab';
-import { WorkoutTab } from './components/WorkoutTab';
+import { WorkoutTab, WorkoutWorkspaceMode } from './components/WorkoutTab';
 import { EXERCISE_CATALOG, WorkoutTemplate } from './domain/exerciseCatalog';
 import { ParsedHealthRecord } from './domain/healthImport';
 import { getStrings } from './domain/i18n';
@@ -42,6 +42,7 @@ import {
   HealthSyncSource,
   MealEntry,
   PlanTier,
+  SavedRunSession,
   SavedWorkoutSession,
   SessionExercise,
   SetLog,
@@ -95,7 +96,9 @@ function buildDefaultSets(
     deload,
     unit
   );
-  const weight = suggestion?.recommendedWeightKg ?? (exercise.isCompound ? 40 : 12);
+  const weight =
+    suggestion?.recommendedWeightKg ??
+    (exercise.equipment === 'bodyweight' ? 0 : exercise.isCompound ? 40 : 12);
   const reps = suggestion?.recommendedReps ?? exercise.repRangeMin;
 
   return Array.from({ length: exercise.defaultSets }, (_, i) => ({
@@ -110,6 +113,9 @@ function buildDefaultSets(
 export default function App() {
   const [data, setData] = useState<AppPersistedData>(() => loadAppData());
   const [activeTab, setActiveTab] = useState<TabKey>('today');
+  const [workoutMode, setWorkoutMode] = useState<WorkoutWorkspaceMode>('gym');
+  const [profileSection, setProfileSection] =
+    useState<ProfileSectionMode>('calculator');
   const [isWebsiteView, setIsWebsiteView] = useState<boolean>(() =>
     detectWebsiteRoute()
   );
@@ -722,6 +728,50 @@ export default function App() {
     }));
   };
 
+  const handleStartHomeTemplateFromCatalog = (template: WorkoutTemplate) => {
+    handleStartTemplate(template);
+    setWorkoutMode('home');
+    setActiveTab('workout');
+  };
+
+  const handleSaveRun = useCallback((run: SavedRunSession) => {
+    const runDay = getLocalEpochDay(new Date(run.startedAt));
+    const addedSteps = Math.max(0, Math.round(run.distanceKm * 1250));
+    const addedCalories = Math.max(0, Math.round(run.caloriesBurned));
+    const now = Date.now();
+
+    setData((prev) => {
+      const existingAct = prev.dailyActivity.find(
+        (a) => a.dateEpochDay === runDay
+      );
+      const otherDays = prev.dailyActivity.filter(
+        (a) => a.dateEpochDay !== runDay
+      );
+      const updatedToday = {
+        dateEpochDay: runDay,
+        steps: (existingAct?.steps ?? 0) + addedSteps,
+        activeCalories: (existingAct?.activeCalories ?? 0) + addedCalories,
+        sleepHours: existingAct?.sleepHours,
+        source: existingAct?.source ?? ('manual' as HealthSyncSource),
+        updatedAt: now,
+      };
+      return {
+        ...prev,
+        runHistory: [run, ...prev.runHistory],
+        dailyActivity: [updatedToday, ...otherDays].sort(
+          (a, b) => b.dateEpochDay - a.dateEpochDay
+        ),
+      };
+    });
+  }, []);
+
+  const handleDeleteRun = useCallback((id: string) => {
+    setData((prev) => ({
+      ...prev,
+      runHistory: prev.runHistory.filter((r) => r.id !== id),
+    }));
+  }, []);
+
   const handleAddExerciseToSession = (exercise: Exercise) => {
     setData((prev) => {
       const current = prev.activeSession;
@@ -739,6 +789,11 @@ export default function App() {
           : { startedAt: Date.now(), exercises: [newEx] },
       };
     });
+    if (exercise.equipment === 'bodyweight') {
+      setWorkoutMode('home');
+    } else if (workoutMode === 'run') {
+      setWorkoutMode('gym');
+    }
     setActiveTab('workout');
   };
 
@@ -781,9 +836,11 @@ export default function App() {
           exercises: prev.activeSession.exercises.map((ex) => {
             if (ex.exercise.id !== exerciseId) return ex;
             const last = ex.sets[ex.sets.length - 1];
+            const fallbackWeight =
+              ex.exercise.equipment === 'bodyweight' ? 0 : 20;
             const nextSet: SetLog = {
               index: ex.sets.length + 1,
-              weight: last?.weight ?? 20,
+              weight: last?.weight ?? fallbackWeight,
               reps: last?.reps ?? ex.exercise.repRangeMin,
               rpe: last?.rpe ?? 8,
               done: false,
@@ -1023,6 +1080,7 @@ export default function App() {
             meals={data.meals}
             weights={data.weights}
             workoutHistory={data.workoutHistory}
+            runHistory={data.runHistory}
             recoveryCheckIns={data.recoveryCheckIns}
             dailyActivity={data.dailyActivity}
             dailyStepsGoal={data.dailyStepsGoal}
@@ -1047,8 +1105,23 @@ export default function App() {
             onAddMeal={handleAddMeal}
             onDeleteMeal={handleDeleteMeal}
             onLogWeight={handleLogWeight}
-            onNavigateToProfile={() => setActiveTab('profile')}
+            onNavigateToProfile={() => {
+              setProfileSection('calculator');
+              setActiveTab('profile');
+            }}
             onNavigateToWorkout={() => setActiveTab('workout')}
+            onNavigateToHomeWorkouts={() => {
+              setWorkoutMode('home');
+              setActiveTab('workout');
+            }}
+            onNavigateToRecipes={() => {
+              setProfileSection('recipes');
+              setActiveTab('profile');
+            }}
+            onNavigateToRunTracker={() => {
+              setWorkoutMode('run');
+              setActiveTab('workout');
+            }}
             onOpenProModal={() => setShowProModal(true)}
           />
         )}
@@ -1058,6 +1131,12 @@ export default function App() {
             lang={lang}
             weightUnit={weightUnit}
             onChangeWeightUnit={handleChangeWeightUnit}
+            workoutMode={workoutMode}
+            onChangeWorkoutMode={setWorkoutMode}
+            bodyWeightKg={data.profile?.weightKg ?? 72}
+            runHistory={data.runHistory}
+            onSaveRun={handleSaveRun}
+            onDeleteRun={handleDeleteRun}
             activeSession={data.activeSession}
             workoutHistory={data.workoutHistory}
             restTimerNode={
@@ -1096,6 +1175,7 @@ export default function App() {
               data.activeSession?.exercises.map((e) => e.exercise.id) ?? []
             }
             onAddExercise={handleAddExerciseToSession}
+            onStartHomeTemplate={handleStartHomeTemplateFromCatalog}
             onWatchVideo={setVideoExercise}
             onOpenProModal={() => setShowProModal(true)}
           />
@@ -1108,6 +1188,9 @@ export default function App() {
             onChangeWeightUnit={handleChangeWeightUnit}
             profile={data.profile}
             onSaveProfile={handleSaveProfile}
+            activeSection={profileSection}
+            onChangeSection={setProfileSection}
+            onLogRecipeAsMeal={handleAddMeal}
           />
         )}
 

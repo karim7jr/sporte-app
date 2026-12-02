@@ -1,8 +1,17 @@
 import { FormEvent, useState } from 'react';
-import { Flame, Plus, Scale, Trash2 } from 'lucide-react';
+import {
+  ChefHat,
+  ChevronRight,
+  Flame,
+  Home,
+  Plus,
+  Scale,
+  Trash2,
+  Watch,
+} from 'lucide-react';
 import { ParsedHealthRecord } from '../domain/healthImport';
 import { getStrings } from '../domain/i18n';
-import { formatEpochDay, ProfileValidator } from '../domain/nutrition';
+import { formatEpochDay, getLocalEpochDay, ProfileValidator } from '../domain/nutrition';
 import {
   DailyActivityEntry,
   HealthSyncSource,
@@ -10,6 +19,7 @@ import {
   MealEntry,
   PlanTier,
   RecoveryCheckIn,
+  SavedRunSession,
   SavedWorkoutSession,
   UserProfile,
   WeightEntry,
@@ -42,6 +52,7 @@ interface TodayTabProps {
   meals: MealEntry[];
   weights: WeightEntry[];
   workoutHistory: SavedWorkoutSession[];
+  runHistory?: SavedRunSession[];
   recoveryCheckIns: RecoveryCheckIn[];
   dailyActivity: DailyActivityEntry[];
   dailyStepsGoal: number;
@@ -76,6 +87,9 @@ interface TodayTabProps {
   onLogWeight: (weightKg: number) => void;
   onNavigateToProfile: () => void;
   onNavigateToWorkout: () => void;
+  onNavigateToHomeWorkouts?: () => void;
+  onNavigateToRecipes?: () => void;
+  onNavigateToRunTracker?: () => void;
   onOpenProModal: () => void;
 }
 
@@ -89,6 +103,7 @@ export function TodayTab({
   meals,
   weights,
   workoutHistory,
+  runHistory = [],
   recoveryCheckIns,
   dailyActivity,
   dailyStepsGoal,
@@ -105,9 +120,13 @@ export function TodayTab({
   onLogWeight,
   onNavigateToProfile,
   onNavigateToWorkout,
+  onNavigateToHomeWorkouts,
+  onNavigateToRecipes,
+  onNavigateToRunTracker,
   onOpenProModal,
 }: TodayTabProps) {
   const t = getStrings(lang).today;
+  const runStrings = getStrings(lang).running;
   const unitLabel = getUnitLabel(weightUnit, lang);
 
   const [mealName, setMealName] = useState('');
@@ -123,6 +142,10 @@ export function TodayTab({
   const todayMeals = meals
     .filter((m) => m.dateEpochDay === todayEpochDay)
     .sort((a, b) => b.loggedAt - a.loggedAt);
+
+  const todayRunKm = runHistory
+    .filter((r) => getLocalEpochDay(new Date(r.startedAt)) === todayEpochDay)
+    .reduce((sum, r) => sum + r.distanceKm, 0);
 
   const consumedKcal = todayMeals.reduce((sum, m) => sum + m.kcal, 0);
   const consumedProtein = todayMeals.reduce((sum, m) => sum + (m.proteinG ?? 0), 0);
@@ -196,6 +219,89 @@ export function TodayTab({
 
       {/* Flagship App Cover & Identity */}
       <AppCoverShowcase lang={lang} onStartWorkout={onNavigateToWorkout} />
+
+      {/* Quick Launch Strip: Home Workouts, Healthy Recipes, Smartwatch & Run Tracker */}
+      {(onNavigateToHomeWorkouts ||
+        onNavigateToRecipes ||
+        onNavigateToRunTracker) && (
+        <section className="space-y-3">
+          <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-300">
+            {t.quickShortcutsTitle}
+          </h3>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
+            {onNavigateToHomeWorkouts && (
+              <button
+                type="button"
+                onClick={onNavigateToHomeWorkouts}
+                className="min-h-[84px] text-start rounded-2xl border border-slate-200 bg-white dm-card hover:border-teal-400 dark:hover:border-teal-600 p-4 flex items-center justify-between gap-3 transition-colors"
+              >
+                <div className="flex items-start gap-3 min-w-0">
+                  <div className="w-10 h-10 rounded-xl bg-teal-50 dark:bg-teal-950/60 text-teal-700 dark:text-teal-300 flex items-center justify-center shrink-0">
+                    <Home className="w-5 h-5" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                      {t.quickHomeTitle}
+                    </p>
+                    <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+                      {t.quickHomeDesc}
+                    </p>
+                  </div>
+                </div>
+                <ChevronRight className="w-4 h-4 text-slate-400 shrink-0 rtl:rotate-180" />
+              </button>
+            )}
+
+            {onNavigateToRecipes && (
+              <button
+                type="button"
+                onClick={onNavigateToRecipes}
+                className="min-h-[84px] text-start rounded-2xl border border-slate-200 bg-white dm-card hover:border-teal-400 dark:hover:border-teal-600 p-4 flex items-center justify-between gap-3 transition-colors"
+              >
+                <div className="flex items-start gap-3 min-w-0">
+                  <div className="w-10 h-10 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 flex items-center justify-center shrink-0">
+                    <ChefHat className="w-5 h-5" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                      {t.quickRecipesTitle}
+                    </p>
+                    <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+                      {t.quickRecipesDesc}
+                    </p>
+                  </div>
+                </div>
+                <ChevronRight className="w-4 h-4 text-slate-400 shrink-0 rtl:rotate-180" />
+              </button>
+            )}
+
+            {onNavigateToRunTracker && (
+              <button
+                type="button"
+                onClick={onNavigateToRunTracker}
+                className="min-h-[84px] text-start rounded-2xl border border-slate-200 bg-white dm-card hover:border-teal-400 dark:hover:border-teal-600 p-4 flex items-center justify-between gap-3 transition-colors"
+              >
+                <div className="flex items-start gap-3 min-w-0">
+                  <div className="w-10 h-10 rounded-xl bg-sky-50 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300 flex items-center justify-center shrink-0">
+                    <Watch className="w-5 h-5" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                      {t.quickRunTitle}
+                    </p>
+                    <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+                      {todayRunKm > 0
+                        ? `${todayRunKm.toFixed(2)} ${runStrings.kmUnit} · ${t.quickRunDesc}`
+                        : t.quickRunDesc}
+                    </p>
+                  </div>
+                </div>
+                <ChevronRight className="w-4 h-4 text-slate-400 shrink-0 rtl:rotate-180" />
+              </button>
+            )}
+          </div>
+        </section>
+      )}
 
       {/* Daily Fitness Tip */}
       <DailyFitnessTipCard lang={lang} />
@@ -337,9 +443,21 @@ export function TodayTab({
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* Log Meal & Today's Meals */}
         <section className="lg:col-span-7 rounded-2xl border border-slate-200 bg-white dm-card p-5 sm:p-6 space-y-5">
-          <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">
-            {t.addMealTitle}
-          </h3>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">
+              {t.addMealTitle}
+            </h3>
+            {onNavigateToRecipes && (
+              <button
+                type="button"
+                onClick={onNavigateToRecipes}
+                className="min-h-[36px] px-3 py-1.5 rounded-xl border border-slate-200 bg-slate-50 dm-btn-secondary hover:bg-slate-100 text-xs font-semibold text-teal-700 dark:text-teal-300 inline-flex items-center gap-1.5 transition-colors"
+              >
+                <ChefHat className="w-3.5 h-3.5 shrink-0" />
+                <span>{t.browseRecipesBtn}</span>
+              </button>
+            )}
+          </div>
 
           <form onSubmit={handleMealSubmit} className="space-y-3">
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">

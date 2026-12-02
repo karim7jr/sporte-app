@@ -1,6 +1,10 @@
 import { useMemo, useState } from 'react';
-import { Check, PlayCircle, Plus, Search } from 'lucide-react';
-import { EXERCISE_CATALOG } from '../domain/exerciseCatalog';
+import { Check, Dumbbell, Home, Play, PlayCircle, Plus, Search } from 'lucide-react';
+import {
+  EXERCISE_CATALOG,
+  WORKOUT_TEMPLATES,
+  WorkoutTemplate,
+} from '../domain/exerciseCatalog';
 import { getStrings } from '../domain/i18n';
 import { Exercise, Language, MuscleGroup, PlanTier } from '../domain/types';
 import { GoogleAdSenseBanner } from './GoogleAdSenseBanner';
@@ -10,6 +14,7 @@ interface CatalogTabProps {
   planTier: PlanTier;
   activeExerciseIds: string[];
   onAddExercise: (exercise: Exercise) => void;
+  onStartHomeTemplate?: (template: WorkoutTemplate) => void;
   onWatchVideo: (exercise: Exercise) => void;
   onOpenProModal: () => void;
 }
@@ -24,21 +29,33 @@ const MUSCLE_FILTERS: Array<'all' | MuscleGroup> = [
   'core',
 ];
 
+const ENV_FILTERS: Array<'all' | 'home' | 'gym'> = ['all', 'home', 'gym'];
+
 export function CatalogTab({
   lang,
   planTier,
   activeExerciseIds,
   onAddExercise,
+  onStartHomeTemplate,
   onWatchVideo,
   onOpenProModal,
 }: CatalogTabProps) {
   const t = getStrings(lang).catalog;
+  const workoutT = getStrings(lang).workout;
   const [query, setQuery] = useState('');
+  const [envFilter, setEnvFilter] = useState<'all' | 'home' | 'gym'>('all');
   const [selectedMuscle, setSelectedMuscle] = useState<'all' | MuscleGroup>('all');
+
+  const homeTemplates = useMemo(
+    () => WORKOUT_TEMPLATES.filter((tpl) => tpl.category === 'home'),
+    []
+  );
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return EXERCISE_CATALOG.filter((ex) => {
+      if (envFilter === 'home' && ex.equipment !== 'bodyweight') return false;
+      if (envFilter === 'gym' && ex.equipment === 'bodyweight') return false;
       if (selectedMuscle !== 'all' && ex.muscle !== selectedMuscle) return false;
       if (!q) return true;
       return (
@@ -47,7 +64,11 @@ export function CatalogTab({
         t.muscles[ex.muscle].toLowerCase().includes(q)
       );
     });
-  }, [query, selectedMuscle, t.muscles]);
+  }, [envFilter, query, selectedMuscle, t.muscles]);
+
+  const showHomeRoutines =
+    envFilter === 'home' ||
+    (envFilter === 'all' && !query.trim() && selectedMuscle === 'all');
 
   return (
     <div className="space-y-6">
@@ -67,6 +88,77 @@ export function CatalogTab({
           />
         </div>
       </div>
+
+      {/* Environment Filter (All / Home No Equipment / Gym) */}
+      <div className="flex items-center gap-2 overflow-x-auto pb-1">
+        {ENV_FILTERS.map((env) => {
+          const active = envFilter === env;
+          const label =
+            env === 'all'
+              ? t.envAll
+              : env === 'home'
+              ? t.envHome
+              : t.envGym;
+          return (
+            <button
+              key={env}
+              type="button"
+              onClick={() => setEnvFilter(env)}
+              className={`min-h-[44px] px-4 py-2 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${
+                active
+                  ? 'bg-teal-600 text-white'
+                  : 'bg-white border border-slate-200 dm-btn-secondary text-slate-700 dark:text-slate-200 hover:bg-slate-50'
+              }`}
+            >
+              {env === 'home' && <Home className="w-3.5 h-3.5 shrink-0" />}
+              {env === 'gym' && <Dumbbell className="w-3.5 h-3.5 shrink-0" />}
+              <span>{label}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Home No-Equipment Workout Routines */}
+      {showHomeRoutines && onStartHomeTemplate && (
+        <section className="rounded-2xl border border-teal-200/80 dark:border-teal-800/60 bg-teal-50/40 dark:bg-[#0f2228] p-5 space-y-4">
+          <div>
+            <div className="flex items-center gap-2 text-base font-semibold text-slate-900 dark:text-slate-100">
+              <Home className="w-4 h-4 text-teal-600 dark:text-teal-400 shrink-0" />
+              <h3>{t.homeSectionTitle}</h3>
+            </div>
+            <p className="mt-1 text-xs sm:text-sm text-slate-600 dark:text-slate-300">
+              {t.homeSectionSubtitle}
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
+            {homeTemplates.map((tpl) => (
+              <div
+                key={tpl.id}
+                className="rounded-xl border border-slate-200 bg-white dm-card p-4 flex flex-col justify-between gap-3"
+              >
+                <div>
+                  <h4 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                    {tpl.title[lang]}
+                  </h4>
+                  <p className="mt-1 text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+                    {tpl.subtitle[lang]} · {tpl.durationMinutes}{' '}
+                    {workoutT.minutesSuffix}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onStartHomeTemplate(tpl)}
+                  className="min-h-[44px] w-full px-3.5 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors"
+                >
+                  <Play className="w-3.5 h-3.5 shrink-0" />
+                  <span>{t.startRoutineBtn}</span>
+                </button>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
 
       {/* Muscle filter segmented bar */}
       <div className="flex items-center gap-1.5 overflow-x-auto pb-1">

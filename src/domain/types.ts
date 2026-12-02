@@ -144,4 +144,53 @@ export interface DailyActivityEntry {
   updatedAt: number;
 }
 
+export interface RunTrackPoint {
+  lat: number;
+  lng: number;
+  timestamp: number;
+  accuracy?: number;
+}
+
+export type RunSource = 'gps' | 'watch_ble' | 'gpx_import' | 'manual';
+
+export interface SavedRunSession {
+  id: string;
+  startedAt: number;
+  finishedAt: number;
+  durationSec: number;
+  distanceKm: number;
+  avgPaceSecPerKm: number | null;
+  caloriesBurned: number;
+  avgHeartRateBpm?: number;
+  maxHeartRateBpm?: number;
+  avgCadenceSpm?: number;
+  watchName?: string;
+  source: RunSource;
+  routePoints: RunTrackPoint[];
+}
+
+export type RecipeCategory = 'breakfast' | 'main' | 'snack';
+export type RecipeGoalTag = 'high_protein' | 'weight_loss' | 'muscle_gain';
+
+export interface HealthyRecipe {
+  id: string;
+  category: RecipeCategory;
+  tags: RecipeGoalTag[];
+  prepMinutes: number;
+  servings: number;
+  kcal: number;
+  proteinG: number;
+  carbsG: number;
+  fatG: number;
+  title: BilingualText;
+  summary: BilingualText;
+  ingredients: {
+    ar: string[];
+    en: string[];
+  };
+  steps: {
+    ar: string[];
+    en: string[];
+  };
+}
 

@@ -1,0 +1,687 @@
+import { ChangeEvent, FormEvent, useEffect, useRef, useState } from 'react';
+import {
+  Activity,
+  BatteryCharging,
+  Bluetooth,
+  BluetoothOff,
+  CheckCircle2,
+  Flame,
+  Footprints,
+  HeartPulse,
+  MapPin,
+  Pause,
+  Play,
+  RotateCcw,
+  Save,
+  Trash2,
+  Upload,
+  Watch,
+} from 'lucide-react';
+import { getStrings } from '../domain/i18n';
+import { formatEpochDay, getLocalEpochDay } from '../domain/nutrition';
+import {
+  buildSavedRunSession,
+  estimateRunCalories,
+  formatPaceMinPerKm,
+  formatRunDuration,
+  parseRunTrackFile,
+} from '../domain/runTracking';
+import { Language, RunTrackPoint, SavedRunSession } from '../domain/types';
+import { useSmartwatchRun } from '../hooks/useSmartwatchRun';
+
+interface RunTrackerSectionProps {
+  lang: Language;
+  bodyWeightKg: number;
+  runHistory: SavedRunSession[];
+  onSaveRun: (run: SavedRunSession) => void;
+  onDeleteRun: (id: string) => void;
+}
+
+export function RunTrackerSection({
+  lang,
+  bodyWeightKg,
+  runHistory,
+  onSaveRun,
+  onDeleteRun,
+}: RunTrackerSectionProps) {
+  const t = getStrings(lang).running;
+  const {
+    watch,
+    run,
+    connectSmartwatch,
+    disconnectWatch,
+    startRun,
+    pauseRun,
+    resumeRun,
+    finishRun,
+    discardRun,
+  } = useSmartwatchRun(bodyWeightKg);
+
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const noticeTimerRef = useRef<number | null>(null);
+
+  const [showManualForm, setShowManualForm] = useState(false);
+  const [manualDistKm, setManualDistKm] = useState('');
+  const [manualMins, setManualMins] = useState('');
+  const [manualHr, setManualHr] = useState('');
+  const [manualError, setManualError] = useState<string | null>(null);
+  const [importError, setImportError] = useState<string | null>(null);
+  const [savedNotice, setSavedNotice] = useState(false);
+
+  useEffect(() => {
+    return () => {
+      if (noticeTimerRef.current !== null) {
+        window.clearTimeout(noticeTimerRef.current);
+      }
+    };
+  }, []);
+
+  const flashSaved = () => {
+    setSavedNotice(true);
+    if (noticeTimerRef.current !== null) {
+      window.clearTimeout(noticeTimerRef.current);
+    }
+    noticeTimerRef.current = window.setTimeout(() => setSavedNotice(false), 3500);
+  };
+
+  const handleFinishAndSave = () => {
+    const saved = finishRun();
+    if (!saved) return;
+    onSaveRun(saved);
+    flashSaved();
+  };
+
+  const handleImportFile = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setImportError(null);
+    try {
+      const text = await file.text();
+      const parsed = parseRunTrackFile(file.name, text, bodyWeightKg);
+      if (!parsed) {
+        setImportError(t.importRunError);
+        return;
+      }
+      const saved = buildSavedRunSession(parsed);
+      onSaveRun(saved);
+      flashSaved();
+    } catch {
+      setImportError(t.importRunError);
+    }
+  };
+
+  const handleSaveManual = (e: FormEvent) => {
+    e.preventDefault();
+    const distKm = parseFloat(manualDistKm);
+    const mins = parseFloat(manualMins);
+    const safeDist = Number.isFinite(distKm) && distKm > 0 ? distKm : 0;
+    const safeSec =
+      Number.isFinite(mins) && mins > 0 ? Math.round(mins * 60) : 0;
+
+    if (safeDist <= 0 && safeSec <= 0) {
+      setManualError(t.manualRunError);
+      return;
+    }
+    setManualError(null);
+
+    const parsedHr = parseInt(manualHr, 10);
+    const avgHr =
+      Number.isFinite(parsedHr) && parsedHr >= 40 && parsedHr <= 220
+        ? parsedHr
+        : undefined;
+
+    const now = Date.now();
+    const saved = buildSavedRunSession({
+      startedAt: now - safeSec * 1000,
+      finishedAt: now,
+      durationSec: Math.max(1, safeSec),
+      distanceKm: Number(safeDist.toFixed(2)),
+      caloriesBurned: estimateRunCalories(safeDist, safeSec, bodyWeightKg),
+      avgHeartRateBpm: avgHr,
+      source: 'manual',
+      routePoints: [],
+    });
+
+    onSaveRun(saved);
+    setManualDistKm('');
+    setManualMins('');
+    setManualHr('');
+    setShowManualForm(false);
+    flashSaved();
+  };
+
+  const liveCalories = estimateRunCalories(
+    run.distanceKm,
+    run.elapsedSec,
+    bodyWeightKg
+  );
+  const livePace = formatPaceMinPerKm(run.elapsedSec, run.distanceKm);
+  const displaySpeed =
+    run.currentSpeedKmh > 0
+      ? run.currentSpeedKmh
+      : watch.liveWatchSpeedKmh ?? 0;
+
+  const sortedRuns = [...runHistory].sort((a, b) => b.startedAt - a.startedAt);
+
+  return (
+    <div className="space-y-6">
+      {/* Smartwatch Bluetooth Card */}
+      <section className="rounded-2xl border border-slate-200 bg-white dm-card p-5 sm:p-6 space-y-4">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="min-w-0">
+            <div className="flex items-center gap-2 text-base font-semibold text-slate-900 dark:text-slate-100">
+              <Watch className="w-5 h-5 text-teal-600 dark:text-teal-400 shrink-0" />
+              <h3>{t.watchTitle}</h3>
+            </div>
+            <p className="mt-1 text-xs sm:text-sm text-slate-500 dark:text-slate-400">
+              {t.watchSubtitle}
+            </p>
+            <p className="mt-1.5 text-xs font-medium text-slate-700 dark:text-slate-300">
+              {watch.connected && watch.deviceName
+                ? t.watchConnected(watch.deviceName)
+                : t.watchNotConnected}
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {watch.connected ? (
+              <button
+                type="button"
+                onClick={disconnectWatch}
+                className="min-h-[44px] px-4 py-2 rounded-xl border border-slate-200 dm-btn-secondary text-xs font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 inline-flex items-center gap-1.5 transition-colors"
+              >
+                <BluetoothOff className="w-4 h-4" />
+                <span>{t.disconnectWatchBtn}</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                disabled={watch.connecting}
+                onClick={() => void connectSmartwatch()}
+                className="min-h-[44px] px-4 py-2 rounded-xl bg-slate-900 dark:bg-slate-100 hover:bg-slate-800 dark:hover:bg-slate-200 text-white dark:text-slate-900 text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-60 transition-colors"
+              >
+                <Bluetooth className="w-4 h-4" />
+                <span>
+                  {watch.connecting
+                    ? t.connectingWatchBtn
+                    : t.connectWatchBtn}
+                </span>
+              </button>
+            )}
+
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".gpx,.tcx,application/gpx+xml,text/xml"
+              onChange={(e) => void handleImportFile(e)}
+              className="hidden"
+            />
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              className="min-h-[44px] px-4 py-2 rounded-xl border border-slate-200 bg-slate-50 dm-btn-secondary hover:bg-slate-100 text-slate-700 dark:text-slate-200 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
+            >
+              <Upload className="w-4 h-4 text-teal-600 dark:text-teal-400" />
+              <span>{t.importRunBtn}</span>
+            </button>
+          </div>
+        </div>
+
+        {!watch.supported && (
+          <p className="rounded-xl border border-slate-200/80 bg-slate-50 dm-block px-3.5 py-2.5 text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+            {t.watchUnsupportedNote}
+          </p>
+        )}
+
+        {watch.errorKey === 'unsupported' && watch.supported && (
+          <p className="rounded-xl border border-slate-200/80 bg-slate-50 dm-block px-3.5 py-2.5 text-xs text-slate-600 dark:text-slate-300">
+            {t.watchUnsupportedNote}
+          </p>
+        )}
+
+        {watch.errorKey === 'cancelled' && (
+          <p className="text-xs font-medium text-amber-700 dark:text-amber-400">
+            {t.watchCancelled}
+          </p>
+        )}
+
+        {watch.errorKey === 'failed' && (
+          <p className="text-xs font-medium text-rose-600 dark:text-rose-400">
+            {t.watchFailed}
+          </p>
+        )}
+
+        {importError && (
+          <p className="text-xs font-medium text-rose-600 dark:text-rose-400">
+            {importError}
+          </p>
+        )}
+
+        {/* Live Watch Metrics Grid */}
+        <div className="grid grid-cols-3 gap-3">
+          <div className="rounded-xl border border-slate-200 bg-slate-50/70 dm-block p-3.5">
+            <div className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
+              <HeartPulse className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400 shrink-0" />
+              <span className="truncate">{t.liveBpmLabel}</span>
+            </div>
+            <p className="mt-1 text-lg sm:text-xl font-bold font-mono tabular-nums text-slate-900 dark:text-slate-100">
+              {watch.liveHeartRateBpm !== null
+                ? `${watch.liveHeartRateBpm} ${t.bpmUnit}`
+                : '—'}
+            </p>
+          </div>
+
+          <div className="rounded-xl border border-slate-200 bg-slate-50/70 dm-block p-3.5">
+            <div className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
+              <Footprints className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400 shrink-0" />
+              <span className="truncate">{t.liveCadenceLabel}</span>
+            </div>
+            <p className="mt-1 text-lg sm:text-xl font-bold font-mono tabular-nums text-slate-900 dark:text-slate-100">
+              {watch.liveCadenceSpm !== null
+                ? `${watch.liveCadenceSpm} ${t.spmUnit}`
+                : '—'}
+            </p>
+          </div>
+
+          <div className="rounded-xl border border-slate-200 bg-slate-50/70 dm-block p-3.5">
+            <div className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
+              <BatteryCharging className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+              <span className="truncate">{t.batteryLabel}</span>
+            </div>
+            <p className="mt-1 text-lg sm:text-xl font-bold font-mono tabular-nums text-slate-900 dark:text-slate-100">
+              {watch.batteryPct !== null ? `${watch.batteryPct}%` : '—'}
+            </p>
+          </div>
+        </div>
+      </section>
+
+      {/* Live GPS Run Tracker Card */}
+      <section className="rounded-2xl border border-slate-200 bg-white dm-card p-5 sm:p-6 space-y-5">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <div className="flex items-center gap-2 text-base font-semibold text-slate-900 dark:text-slate-100">
+              <Activity className="w-5 h-5 text-teal-600 dark:text-teal-400 shrink-0" />
+              <h3>{t.trackerTitle}</h3>
+            </div>
+            <p className="mt-1 text-xs sm:text-sm text-slate-500 dark:text-slate-400">
+              {t.trackerSubtitle}
+            </p>
+          </div>
+
+          <div className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 dark:text-slate-300">
+            <MapPin className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400 shrink-0" />
+            <span>
+              {run.gpsStatus === 'locked'
+                ? t.gpsStates.locked(run.gpsAccuracyMeters)
+                : t.gpsStates[run.gpsStatus]}
+            </span>
+          </div>
+        </div>
+
+        {/* Live Telemetry Grid */}
+        <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+          <div className="rounded-xl border border-slate-200 bg-slate-50/80 dm-block p-3.5">
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              {t.durationLabel}
+            </p>
+            <p className="mt-1 text-xl font-bold font-mono tabular-nums text-slate-900 dark:text-slate-100">
+              {formatRunDuration(run.elapsedSec)}
+            </p>
+          </div>
+
+          <div className="rounded-xl border border-slate-200 bg-slate-50/80 dm-block p-3.5">
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              {t.distanceLabel}
+            </p>
+            <p className="mt-1 text-xl font-bold font-mono tabular-nums text-teal-700 dark:text-teal-400">
+              {run.distanceKm.toFixed(2)} {t.kmUnit}
+            </p>
+          </div>
+
+          <div className="rounded-xl border border-slate-200 bg-slate-50/80 dm-block p-3.5">
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              {t.paceLabel}
+            </p>
+            <p className="mt-1 text-xl font-bold font-mono tabular-nums text-slate-900 dark:text-slate-100">
+              {livePace}
+            </p>
+          </div>
+
+          <div className="rounded-xl border border-slate-200 bg-slate-50/80 dm-block p-3.5">
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              {t.speedLabel}
+            </p>
+            <p className="mt-1 text-xl font-bold font-mono tabular-nums text-slate-900 dark:text-slate-100">
+              {displaySpeed.toFixed(1)} km/h
+            </p>
+          </div>
+
+          <div className="col-span-2 sm:col-span-1 rounded-xl border border-slate-200 bg-slate-50/80 dm-block p-3.5">
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              {t.caloriesLabel}
+            </p>
+            <p className="mt-1 text-xl font-bold font-mono tabular-nums text-slate-900 dark:text-slate-100">
+              {liveCalories} kcal
+            </p>
+          </div>
+        </div>
+
+        {/* Live Route SVG Preview */}
+        {run.routePoints.length >= 2 && (
+          <div className="rounded-xl border border-slate-200 bg-slate-50 dm-block p-3">
+            <RoutePathSvg
+              points={run.routePoints}
+              className="w-full h-36"
+            />
+          </div>
+        )}
+
+        {savedNotice && (
+          <div className="flex items-center gap-2 rounded-xl border border-teal-200 dark:border-teal-800 bg-teal-50 dark:bg-teal-950/40 px-4 py-2.5 text-xs sm:text-sm font-medium text-teal-800 dark:text-teal-200">
+            <CheckCircle2 className="w-4 h-4 shrink-0" />
+            <span>{t.runSavedNotice}</span>
+          </div>
+        )}
+
+        {/* Run Controls */}
+        <div className="flex flex-wrap items-center gap-2.5">
+          {run.status === 'idle' && (
+            <button
+              type="button"
+              onClick={startRun}
+              className="min-h-[48px] px-6 py-3 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-sm font-semibold inline-flex items-center gap-2 transition-colors"
+            >
+              <Play className="w-4 h-4" />
+              <span>{t.startRunBtn}</span>
+            </button>
+          )}
+
+          {run.status === 'running' && (
+            <button
+              type="button"
+              onClick={pauseRun}
+              className="min-h-[48px] px-5 py-3 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-sm font-semibold inline-flex items-center gap-2 transition-colors"
+            >
+              <Pause className="w-4 h-4" />
+              <span>{t.pauseRunBtn}</span>
+            </button>
+          )}
+
+          {run.status === 'paused' && (
+            <button
+              type="button"
+              onClick={resumeRun}
+              className="min-h-[48px] px-5 py-3 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-sm font-semibold inline-flex items-center gap-2 transition-colors"
+            >
+              <Play className="w-4 h-4" />
+              <span>{t.resumeRunBtn}</span>
+            </button>
+          )}
+
+          {run.status !== 'idle' && (
+            <>
+              <button
+                type="button"
+                onClick={handleFinishAndSave}
+                className="min-h-[48px] px-5 py-3 rounded-xl bg-slate-900 dark:bg-slate-100 hover:bg-slate-800 dark:hover:bg-slate-200 text-white dark:text-slate-900 text-sm font-semibold inline-flex items-center gap-2 transition-colors"
+              >
+                <Save className="w-4 h-4" />
+                <span>{t.finishRunBtn}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={discardRun}
+                className="min-h-[48px] px-4 py-3 rounded-xl text-sm font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 inline-flex items-center gap-1.5 transition-colors"
+              >
+                <RotateCcw className="w-4 h-4" />
+                <span>{t.discardRunBtn}</span>
+              </button>
+            </>
+          )}
+
+          <button
+            type="button"
+            onClick={() => setShowManualForm((v) => !v)}
+            className="min-h-[44px] px-4 py-2 rounded-xl border border-slate-200 dm-btn-secondary text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 transition-colors"
+          >
+            {t.manualRunToggle}
+          </button>
+        </div>
+
+        {/* Manual / Treadmill Entry Form */}
+        {showManualForm && (
+          <form
+            onSubmit={handleSaveManual}
+            className="pt-4 border-t border-slate-100 dm-divider space-y-3"
+          >
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div>
+                <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">
+                  {t.manualDistanceLabel}
+                </label>
+                <input
+                  type="number"
+                  step="0.1"
+                  min={0}
+                  inputMode="decimal"
+                  value={manualDistKm}
+                  onChange={(e) => setManualDistKm(e.target.value)}
+                  placeholder="5.0"
+                  className="w-full min-h-[44px] px-3 rounded-xl border border-slate-200 bg-slate-50 dm-input text-sm font-mono tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">
+                  {t.manualDurationLabel}
+                </label>
+                <input
+                  type="number"
+                  step="1"
+                  min={1}
+                  inputMode="numeric"
+                  value={manualMins}
+                  onChange={(e) => setManualMins(e.target.value)}
+                  placeholder="30"
+                  className="w-full min-h-[44px] px-3 rounded-xl border border-slate-200 bg-slate-50 dm-input text-sm font-mono tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">
+                  {t.manualHrLabel}
+                </label>
+                <input
+                  type="number"
+                  min={40}
+                  max={220}
+                  inputMode="numeric"
+                  value={manualHr}
+                  onChange={(e) => setManualHr(e.target.value)}
+                  placeholder="148"
+                  className="w-full min-h-[44px] px-3 rounded-xl border border-slate-200 bg-slate-50 dm-input text-sm font-mono tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500"
+                />
+              </div>
+            </div>
+
+            {manualError && (
+              <p className="text-xs font-medium text-rose-600 dark:text-rose-400">
+                {manualError}
+              </p>
+            )}
+
+            <button
+              type="submit"
+              className="min-h-[44px] px-5 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold transition-colors"
+            >
+              {t.saveManualRunBtn}
+            </button>
+          </form>
+        )}
+      </section>
+
+      {/* Run History */}
+      <section className="rounded-2xl border border-slate-200 bg-white dm-card p-5 sm:p-6">
+        <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100 mb-3">
+          {t.historyTitle}
+        </h3>
+        {sortedRuns.length === 0 ? (
+          <p className="text-sm text-slate-500 dark:text-slate-400 py-2">
+            {t.noRunsYet}
+          </p>
+        ) : (
+          <ul className="divide-y divide-slate-100 dm-divide-list">
+            {sortedRuns.slice(0, 10).map((entry) => {
+              const pace = formatPaceMinPerKm(
+                entry.durationSec,
+                entry.distanceKm
+              );
+              return (
+                <li
+                  key={entry.id}
+                  className="py-3.5 flex flex-wrap items-center justify-between gap-3"
+                >
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <div className="flex flex-wrap items-center gap-1.5 text-sm font-semibold text-slate-900 dark:text-slate-100">
+                      <span className="font-mono tabular-nums text-teal-700 dark:text-teal-400">
+                        {entry.distanceKm.toFixed(2)} {t.kmUnit}
+                      </span>
+                      <span className="text-slate-400">·</span>
+                      <span className="font-mono tabular-nums">
+                        {formatRunDuration(entry.durationSec)}
+                      </span>
+                      <span className="text-slate-400">·</span>
+                      <span className="font-mono tabular-nums text-xs text-slate-600 dark:text-slate-300">
+                        {pace} / {t.kmUnit}
+                      </span>
+                    </div>
+
+                    <p className="text-xs text-slate-500 dark:text-slate-400 flex flex-wrap items-center gap-2">
+                      <span>
+                        {formatEpochDay(
+                          getLocalEpochDay(new Date(entry.startedAt)),
+                          lang
+                        )}
+                      </span>
+                      <span>·</span>
+                      <span>
+                        {t.sources[entry.source]}
+                        {entry.watchName ? ` (${entry.watchName})` : ''}
+                      </span>
+                      <span>·</span>
+                      <span className="inline-flex items-center gap-1 font-mono tabular-nums">
+                        <Flame className="w-3.5 h-3.5 text-amber-500" />
+                        {entry.caloriesBurned} kcal
+                      </span>
+                      {entry.avgHeartRateBpm !== undefined && (
+                        <>
+                          <span>·</span>
+                          <span className="inline-flex items-center gap-1 font-mono tabular-nums">
+                            <HeartPulse className="w-3.5 h-3.5 text-rose-500" />
+                            {entry.avgHeartRateBpm} {t.bpmUnit}
+                          </span>
+                        </>
+                      )}
+                    </p>
+                  </div>
+
+                  {entry.routePoints.length >= 2 && (
+                    <div className="w-24 h-12 rounded-lg border border-slate-200/80 bg-slate-50 dm-block p-1 shrink-0">
+                      <RoutePathSvg
+                        points={entry.routePoints}
+                        className="w-full h-full"
+                        compact
+                      />
+                    </div>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={() => onDeleteRun(entry.id)}
+                    aria-label={t.deleteRun}
+                    className="min-h-[44px] min-w-[44px] rounded-xl text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-slate-50 dark:hover:bg-[#1e293c] flex items-center justify-center transition-colors shrink-0"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </section>
+    </div>
+  );
+}
+
+function RoutePathSvg({
+  points,
+  className,
+  compact = false,
+}: {
+  points: RunTrackPoint[];
+  className?: string;
+  compact?: boolean;
+}) {
+  if (points.length < 2) return null;
+
+  let minLat = Infinity;
+  let maxLat = -Infinity;
+  let minLng = Infinity;
+  let maxLng = -Infinity;
+
+  for (const pt of points) {
+    if (pt.lat < minLat) minLat = pt.lat;
+    if (pt.lat > maxLat) maxLat = pt.lat;
+    if (pt.lng < minLng) minLng = pt.lng;
+    if (pt.lng > maxLng) maxLng = pt.lng;
+  }
+
+  const width = 240;
+  const height = 100;
+  const pad = compact ? 6 : 12;
+  const latSpan = Math.max(0.0001, maxLat - minLat);
+  const lngSpan = Math.max(0.0001, maxLng - minLng);
+
+  const coords = points.map((pt) => {
+    const x = pad + ((pt.lng - minLng) / lngSpan) * (width - pad * 2);
+    const y = height - pad - ((pt.lat - minLat) / latSpan) * (height - pad * 2);
+    return { x: Number(x.toFixed(1)), y: Number(y.toFixed(1)) };
+  });
+
+  const polylinePoints = coords.map((c) => `${c.x},${c.y}`).join(' ');
+  const first = coords[0];
+  const last = coords[coords.length - 1];
+
+  return (
+    <svg
+      viewBox={`0 0 ${width} ${height}`}
+      className={className}
+      role="img"
+      aria-label="Run route trace"
+    >
+      <polyline
+        fill="none"
+        stroke="currentColor"
+        strokeWidth={compact ? 2.5 : 3}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        points={polylinePoints}
+        className="text-teal-600 dark:text-teal-400"
+      />
+      <circle
+        cx={first.x}
+        cy={first.y}
+        r={compact ? 3 : 4.5}
+        className="fill-emerald-500"
+      />
+      <circle
+        cx={last.x}
+        cy={last.y}
+        r={compact ? 3 : 4.5}
+        className="fill-rose-500"
+      />
+    </svg>
+  );
+}

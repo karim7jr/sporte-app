@@ -87,6 +87,14 @@ export const ProgressionEngine = {
           : 1.25;
 
     if (minReps >= exercise.repRangeMax && (avgRpe === 0 || avgRpe <= 8.5)) {
+      if (exercise.equipment === 'bodyweight' && workingWeightKg === 0) {
+        return {
+          recommendedWeight: 0,
+          recommendedWeightKg: 0,
+          recommendedReps: Math.min(exercise.repRangeMax + 2, minReps + 2),
+          reasonKey: 'add_rep',
+        };
+      }
       const nextDisplay = Number((workingDisplay + increment).toFixed(2));
       return {
         recommendedWeight: nextDisplay,

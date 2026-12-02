@@ -3,12 +3,14 @@ import {
   AlertTriangle,
   Check,
   Dumbbell,
+  Home,
   MessageSquareText,
   PlayCircle,
   Plus,
   Save,
   Trash2,
   TrendingUp,
+  Watch,
 } from 'lucide-react';
 import { WORKOUT_TEMPLATES, WorkoutTemplate } from '../domain/exerciseCatalog';
 import { getStrings } from '../domain/i18n';
@@ -17,6 +19,7 @@ import { ProgressionEngine } from '../domain/progressionEngine';
 import {
   Exercise,
   Language,
+  SavedRunSession,
   SavedWorkoutSession,
   SessionExercise,
   WeightUnit,
@@ -28,13 +31,22 @@ import {
   toDisplayVolume,
 } from '../domain/units';
 import { getRecentSessionsForExercise } from '../storage/fitnessStore';
+import { RunTrackerSection } from './RunTrackerSection';
 import { UnitToggle } from './UnitToggle';
 import { WarmupSection } from './WarmupSection';
+
+export type WorkoutWorkspaceMode = 'gym' | 'home' | 'run';
 
 interface WorkoutTabProps {
   lang: Language;
   weightUnit: WeightUnit;
   onChangeWeightUnit: (unit: WeightUnit) => void;
+  workoutMode: WorkoutWorkspaceMode;
+  onChangeWorkoutMode: (mode: WorkoutWorkspaceMode) => void;
+  bodyWeightKg: number;
+  runHistory: SavedRunSession[];
+  onSaveRun: (run: SavedRunSession) => void;
+  onDeleteRun: (id: string) => void;
   activeSession: { startedAt: number; exercises: SessionExercise[] } | null;
   workoutHistory: SavedWorkoutSession[];
   restTimerNode: React.ReactNode;
@@ -57,6 +69,12 @@ export function WorkoutTab({
   lang,
   weightUnit,
   onChangeWeightUnit,
+  workoutMode,
+  onChangeWorkoutMode,
+  bodyWeightKg,
+  runHistory,
+  onSaveRun,
+  onDeleteRun,
   activeSession,
   workoutHistory,
   restTimerNode,
@@ -105,6 +123,11 @@ export function WorkoutTab({
     });
   }, [exercises, workoutHistory]);
 
+  const visibleTemplates = useMemo(() => {
+    const category = workoutMode === 'home' ? 'home' : 'gym';
+    return WORKOUT_TEMPLATES.filter((tpl) => tpl.category === category);
+  }, [workoutMode]);
+
   const handleFinish = () => {
     const ok = onFinishSession(deloadSuggested);
     if (!ok) {
@@ -126,7 +149,7 @@ export function WorkoutTab({
           <h2 className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-slate-50">
             {t.title}
           </h2>
-          {activeSession && (
+          {activeSession && workoutMode !== 'run' && (
             <span className="text-xs sm:text-sm font-mono tabular-nums text-slate-600 dark:text-slate-400">
               {t.setsCompleted(doneSets, totalSets)}
             </span>
@@ -135,101 +158,143 @@ export function WorkoutTab({
         <UnitToggle lang={lang} unit={weightUnit} onChange={onChangeWeightUnit} />
       </div>
 
-      {/* Background-capable Rest Timer */}
-      {restTimerNode}
+      {/* 3-Mode Workspace Switcher: Gym / Home No Equipment / Run & Smartwatch */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 p-1.5 rounded-2xl border border-slate-200/80 bg-slate-100 dm-track">
+        {(
+          [
+            { key: 'gym', label: t.modeGym, icon: Dumbbell },
+            { key: 'home', label: t.modeHome, icon: Home },
+            { key: 'run', label: t.modeRun, icon: Watch },
+          ] as const
+        ).map((mode) => {
+          const Icon = mode.icon;
+          const active = workoutMode === mode.key;
+          return (
+            <button
+              key={mode.key}
+              type="button"
+              onClick={() => onChangeWorkoutMode(mode.key)}
+              className={`min-h-[44px] px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors ${
+                active
+                  ? 'bg-white text-slate-900 shadow-sm dm-thumb dark:text-slate-50'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+              }`}
+            >
+              <Icon className="w-4 h-4 shrink-0 text-teal-600 dark:text-teal-400" />
+              <span className="truncate">{mode.label}</span>
+            </button>
+          );
+        })}
+      </div>
 
-      {feedback && (
-        <div className="rounded-xl border border-teal-200 dark:border-teal-800 bg-teal-50 dark:bg-teal-950/50 px-4 py-3 text-sm font-medium text-teal-800 dark:text-teal-200">
-          {feedback}
-        </div>
-      )}
+      {workoutMode === 'run' ? (
+        <RunTrackerSection
+          lang={lang}
+          bodyWeightKg={bodyWeightKg}
+          runHistory={runHistory}
+          onSaveRun={onSaveRun}
+          onDeleteRun={onDeleteRun}
+        />
+      ) : (
+        <>
+          {/* Background-capable Rest Timer */}
+          {restTimerNode}
 
-      {/* Deload Suggestion Alert (matches LiveSessionScreen.kt Card) */}
-      {activeSession && deloadSuggested && !dismissedDeload && (
-        <div
-          role="status"
-          className="rounded-2xl border border-amber-200 dark:border-amber-800/70 bg-amber-50 dark:bg-amber-950/40 p-4 sm:p-5 flex items-start justify-between gap-4"
-        >
-          <div className="flex items-start gap-3">
-            <AlertTriangle className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
-            <div>
-              <h3 className="text-sm font-semibold text-amber-950 dark:text-amber-100">
-                {t.deloadTitle}
-              </h3>
-              <p className="mt-1 text-xs sm:text-sm text-amber-800 dark:text-amber-200/90 leading-relaxed">
-                {t.deloadBody}
-              </p>
+          {feedback && (
+            <div className="rounded-xl border border-teal-200 dark:border-teal-800 bg-teal-50 dark:bg-teal-950/50 px-4 py-3 text-sm font-medium text-teal-800 dark:text-teal-200">
+              {feedback}
             </div>
-          </div>
-          <button
-            type="button"
-            onClick={() => setDismissedDeload(true)}
-            className="min-h-[44px] px-3 text-xs font-medium text-amber-900 dark:text-amber-200 hover:underline whitespace-nowrap shrink-0"
-          >
-            {t.dismiss}
-          </button>
-        </div>
-      )}
+          )}
 
-      {!activeSession ? (
-        <section className="rounded-2xl border border-slate-200 bg-white dm-card p-5 sm:p-6 space-y-5">
-          <div>
-            <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">
-              {t.emptyTitle}
-            </h3>
-            <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-              {t.emptyBody}
-            </p>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            {WORKOUT_TEMPLATES.map((tpl) => (
-              <div
-                key={tpl.id}
-                className="rounded-xl border border-slate-200 p-4 flex flex-col justify-between gap-4 bg-slate-50/70 dm-block"
-              >
+          {/* Deload Suggestion Alert */}
+          {activeSession && deloadSuggested && !dismissedDeload && (
+            <div
+              role="status"
+              className="rounded-2xl border border-amber-200 dark:border-amber-800/70 bg-amber-50 dark:bg-amber-950/40 p-4 sm:p-5 flex items-start justify-between gap-4"
+            >
+              <div className="flex items-start gap-3">
+                <AlertTriangle className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
                 <div>
-                  <h4 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-                    {tpl.title[lang]}
-                  </h4>
-                  <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                    {tpl.subtitle[lang]}
+                  <h3 className="text-sm font-semibold text-amber-950 dark:text-amber-100">
+                    {t.deloadTitle}
+                  </h3>
+                  <p className="mt-1 text-xs sm:text-sm text-amber-800 dark:text-amber-200/90 leading-relaxed">
+                    {t.deloadBody}
                   </p>
                 </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDismissedDeload(true)}
+                className="min-h-[44px] px-3 text-xs font-medium text-amber-900 dark:text-amber-200 hover:underline whitespace-nowrap shrink-0"
+              >
+                {t.dismiss}
+              </button>
+            </div>
+          )}
+
+          {!activeSession ? (
+            <section className="rounded-2xl border border-slate-200 bg-white dm-card p-5 sm:p-6 space-y-5">
+              <div>
+                <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">
+                  {workoutMode === 'home'
+                    ? t.homeTemplatesTitle
+                    : t.gymTemplatesTitle}
+                </h3>
+                <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
+                  {workoutMode === 'home' ? t.homeTemplatesSubtitle : t.emptyBody}
+                </p>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                {visibleTemplates.map((tpl) => (
+                  <div
+                    key={tpl.id}
+                    className="rounded-xl border border-slate-200 p-4 flex flex-col justify-between gap-4 bg-slate-50/70 dm-block"
+                  >
+                    <div>
+                      <h4 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                        {tpl.title[lang]}
+                      </h4>
+                      <p className="mt-1 text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+                        {tpl.subtitle[lang]} · {tpl.durationMinutes}{' '}
+                        {t.minutesSuffix}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => onStartTemplate(tpl)}
+                      className="min-h-[44px] w-full px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold transition-colors"
+                    >
+                      {t.startTemplate}
+                    </button>
+                  </div>
+                ))}
+              </div>
+
+              <div className="pt-2">
                 <button
                   type="button"
-                  onClick={() => onStartTemplate(tpl)}
-                  className="min-h-[44px] w-full px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold transition-colors"
+                  onClick={onBrowseCatalog}
+                  className="min-h-[44px] px-4 py-2 rounded-xl border border-slate-200 dm-btn-secondary text-sm font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 inline-flex items-center gap-2 transition-colors"
                 >
-                  {t.startTemplate}
+                  <Dumbbell className="w-4 h-4" />
+                  <span>{t.browseCatalog}</span>
                 </button>
               </div>
-            ))}
-          </div>
+            </section>
+          ) : (
+            <div className="space-y-5">
+              {/* Session progress bar */}
+              <div className="h-2 w-full rounded-full bg-slate-200 dark:bg-[#1a2435] overflow-hidden">
+                <div
+                  className="h-full bg-teal-600 dark:bg-teal-400 transition-[width] duration-200"
+                  style={{ width: `${Math.round(progress * 100)}%` }}
+                />
+              </div>
 
-          <div className="pt-2">
-            <button
-              type="button"
-              onClick={onBrowseCatalog}
-              className="min-h-[44px] px-4 py-2 rounded-xl border border-slate-200 dm-btn-secondary text-sm font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 inline-flex items-center gap-2 transition-colors"
-            >
-              <Dumbbell className="w-4 h-4" />
-              <span>{t.browseCatalog}</span>
-            </button>
-          </div>
-        </section>
-      ) : (
-        <div className="space-y-5">
-          {/* Session progress bar */}
-          <div className="h-2 w-full rounded-full bg-slate-200 dark:bg-[#1a2435] overflow-hidden">
-            <div
-              className="h-full bg-teal-600 dark:bg-teal-400 transition-[width] duration-200"
-              style={{ width: `${Math.round(progress * 100)}%` }}
-            />
-          </div>
-
-          {/* Dynamic Mobility Warmup Section */}
-          <WarmupSection lang={lang} exercises={exercises} />
+              {/* Dynamic Mobility Warmup Section */}
+              <WarmupSection lang={lang} exercises={exercises} />
 
           {exercises.map((sessionEx) => {
             const recent = getRecentSessionsForExercise(
@@ -285,11 +350,18 @@ export function WorkoutTab({
                   <div className="flex items-center gap-2 text-xs font-medium text-teal-700 dark:text-teal-300 border border-teal-200/70 dark:border-teal-800/60 bg-teal-50/70 dark:bg-[#102228] rounded-xl px-3 py-2">
                     <TrendingUp className="w-4 h-4 shrink-0" />
                     <span className="tabular-nums">
-                      {t.suggestion[suggestion.reasonKey](
-                        suggestion.recommendedWeight,
-                        suggestion.recommendedReps,
-                        unitLabel
-                      )}
+                      {sessionEx.exercise.equipment === 'bodyweight' &&
+                      suggestion.recommendedWeight === 0
+                        ? t.suggestion[suggestion.reasonKey](
+                            0,
+                            suggestion.recommendedReps,
+                            t.bodyweightLabel
+                          )
+                        : t.suggestion[suggestion.reasonKey](
+                            suggestion.recommendedWeight,
+                            suggestion.recommendedReps,
+                            unitLabel
+                          )}
                     </span>
                   </div>
                 )}
@@ -496,6 +568,8 @@ export function WorkoutTab({
           </ul>
         )}
       </section>
+        </>
+      )}
     </div>
   );
 }
