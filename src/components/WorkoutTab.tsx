@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Check,
@@ -75,6 +75,15 @@ export function WorkoutTab({
   const unitLabel = getUnitLabel(weightUnit, lang);
   const [dismissedDeload, setDismissedDeload] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
+  const feedbackTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (feedbackTimerRef.current !== null) {
+        window.clearTimeout(feedbackTimerRef.current);
+      }
+    };
+  }, []);
 
   const exercises = activeSession?.exercises ?? [];
   const totalSets = exercises.reduce((sum, ex) => sum + ex.sets.length, 0);
@@ -104,7 +113,10 @@ export function WorkoutTab({
     }
     setFeedback(t.sessionSaved);
     setDismissedDeload(false);
-    window.setTimeout(() => setFeedback(null), 3500);
+    if (feedbackTimerRef.current !== null) {
+      window.clearTimeout(feedbackTimerRef.current);
+    }
+    feedbackTimerRef.current = window.setTimeout(() => setFeedback(null), 3500);
   };
 
   return (
@@ -327,19 +339,11 @@ export function WorkoutTab({
                         className="col-span-3 min-h-[44px] px-2 rounded-lg border border-slate-200 bg-white dm-well text-sm font-mono tabular-nums text-center text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500"
                       />
 
-                      <input
-                        type="number"
-                        step="0.5"
-                        min={5}
-                        max={10}
-                        inputMode="decimal"
-                        value={set.rpe}
-                        onChange={(e) =>
-                          onUpdateSet(sessionEx.exercise.id, set.index, {
-                            rpe: Math.min(10, Math.max(5, parseFloat(e.target.value) || 8)),
-                          })
+                      <SetRpeInput
+                        rpe={set.rpe}
+                        onCommitRpe={(rpe) =>
+                          onUpdateSet(sessionEx.exercise.id, set.index, { rpe })
                         }
-                        className="col-span-2 min-h-[44px] px-1.5 rounded-lg border border-slate-200 bg-white dm-well text-sm font-mono tabular-nums text-center text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500"
                       />
 
                       <div className="col-span-2 flex justify-center">
@@ -541,6 +545,53 @@ function SetWeightInput({
         }
       }}
       className="col-span-3 min-h-[44px] px-2 rounded-lg border border-slate-200 bg-white dm-well text-sm font-mono tabular-nums text-center text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500"
+    />
+  );
+}
+
+function SetRpeInput({
+  rpe,
+  onCommitRpe,
+}: {
+  rpe: number;
+  onCommitRpe: (rpe: number) => void;
+}) {
+  const [focused, setFocused] = useState(false);
+  const [draft, setDraft] = useState(() => String(rpe));
+
+  useEffect(() => {
+    if (!focused) {
+      setDraft(String(rpe));
+    }
+  }, [rpe, focused]);
+
+  return (
+    <input
+      type="number"
+      step="0.5"
+      min={5}
+      max={10}
+      inputMode="decimal"
+      value={draft}
+      onFocus={() => setFocused(true)}
+      onBlur={() => {
+        setFocused(false);
+        const parsed = parseFloat(draft);
+        const clamped = Number.isFinite(parsed)
+          ? Math.min(10, Math.max(5, parsed))
+          : 8;
+        onCommitRpe(clamped);
+        setDraft(String(clamped));
+      }}
+      onChange={(e) => {
+        const next = e.target.value;
+        setDraft(next);
+        const parsed = parseFloat(next);
+        if (Number.isFinite(parsed) && parsed >= 5 && parsed <= 10) {
+          onCommitRpe(parsed);
+        }
+      }}
+      className="col-span-2 min-h-[44px] px-1.5 rounded-lg border border-slate-200 bg-white dm-well text-sm font-mono tabular-nums text-center text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500"
     />
   );
 }

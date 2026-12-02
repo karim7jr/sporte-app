@@ -13,7 +13,22 @@ function loadTimer(): PersistedTimerState {
   try {
     const raw = localStorage.getItem(TIMER_STORAGE_KEY);
     if (!raw) return { durationSec: 90, endTimeMs: null, pausedRemainingSec: null };
-    return JSON.parse(raw) as PersistedTimerState;
+    const parsed = JSON.parse(raw) as Partial<PersistedTimerState>;
+    const durationSec =
+      typeof parsed.durationSec === 'number' && Number.isFinite(parsed.durationSec)
+        ? Math.min(600, Math.max(15, Math.round(parsed.durationSec)))
+        : 90;
+    const endTimeMs =
+      typeof parsed.endTimeMs === 'number' && Number.isFinite(parsed.endTimeMs)
+        ? parsed.endTimeMs
+        : null;
+    const pausedRemainingSec =
+      typeof parsed.pausedRemainingSec === 'number' &&
+      Number.isFinite(parsed.pausedRemainingSec) &&
+      parsed.pausedRemainingSec > 0
+        ? Math.min(600, Math.round(parsed.pausedRemainingSec))
+        : null;
+    return { durationSec, endTimeMs, pausedRemainingSec };
   } catch {
     return { durationSec: 90, endTimeMs: null, pausedRemainingSec: null };
   }
@@ -189,9 +204,16 @@ export function useRestTimer(lang: Language) {
         setEndTimeMs(nextEnd);
         setRemainingSec(left);
         saveTimer({ durationSec, endTimeMs: nextEnd, pausedRemainingSec: null });
+      } else if (pausedRemainingSec !== null) {
+        const nextPaused = Math.max(5, Math.min(600, pausedRemainingSec + deltaSec));
+        const nextDur = Math.max(durationSec, nextPaused);
+        setDurationSec(nextDur);
+        setPausedRemainingSec(nextPaused);
+        setRemainingSec(nextPaused);
+        setJustFinished(false);
+        saveTimer({ durationSec: nextDur, endTimeMs: null, pausedRemainingSec: nextPaused });
       } else {
-        const base = pausedRemainingSec ?? remainingSec;
-        const next = Math.max(15, Math.min(600, base + deltaSec));
+        const next = Math.max(15, Math.min(600, remainingSec + deltaSec));
         setDurationSec(next);
         setPausedRemainingSec(null);
         setRemainingSec(next);

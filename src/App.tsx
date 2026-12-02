@@ -128,6 +128,11 @@ export default function App() {
   const [videoExercise, setVideoExercise] = useState<Exercise | null>(null);
   const [showProModal, setShowProModal] = useState(false);
   const lastSyncedSnapshotRef = useRef<string>('');
+  const progressPayloadRef = useRef<Omit<
+    TraineeProgressDoc,
+    'traineeId' | 'coachId' | 'displayName'
+  > | null>(null);
+  const accountRef = useRef<UserAccount | null>(null);
   const isApkAuthMode =
     typeof window !== 'undefined' &&
     new URLSearchParams(window.location.search).get('apk_auth') === '1';
@@ -375,6 +380,9 @@ export default function App() {
     todayEpochDay,
   ]);
 
+  progressPayloadRef.current = progressPayload;
+  accountRef.current = account;
+
   useEffect(() => {
     if (!account || account.accountType !== 'trainee') return;
     const unsubSelf = subscribeTraineeSelfProgress(
@@ -383,15 +391,19 @@ export default function App() {
         if (!remote) return;
         setData((prev) => {
           if (prev.weeklyWorkoutGoal === remote.weeklyWorkoutGoal) return prev;
-          const nextPayload = {
-            ...progressPayload,
-            weeklyWorkoutGoal: remote.weeklyWorkoutGoal,
-          };
-          lastSyncedSnapshotRef.current = JSON.stringify({
-            coachId: account.coachId,
-            displayName: account.displayName,
-            payload: nextPayload,
-          });
+          const latestPayload = progressPayloadRef.current;
+          const latestAccount = accountRef.current;
+          if (latestPayload && latestAccount) {
+            const nextPayload = {
+              ...latestPayload,
+              weeklyWorkoutGoal: remote.weeklyWorkoutGoal,
+            };
+            lastSyncedSnapshotRef.current = JSON.stringify({
+              coachId: latestAccount.coachId,
+              displayName: latestAccount.displayName,
+              payload: nextPayload,
+            });
+          }
           return { ...prev, weeklyWorkoutGoal: remote.weeklyWorkoutGoal };
         });
       },
@@ -399,7 +411,7 @@ export default function App() {
     );
     return () => unsubSelf();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [account?.uid, account?.accountType]);
+  }, [account?.uid, account?.accountType, handleAsyncError]);
 
   useEffect(() => {
     if (!account || account.accountType !== 'trainee') return;
@@ -435,6 +447,9 @@ export default function App() {
           progressPayload
         );
       } else {
+        if (lastSyncedSnapshotRef.current === serialized) {
+          lastSyncedSnapshotRef.current = '';
+        }
         handleAsyncError(err);
       }
     });
@@ -954,7 +969,7 @@ export default function App() {
                   e.preventDefault();
                   openWebsiteView();
                 }}
-                className="hidden lg:inline-flex min-h-[40px] px-3 py-1.5 rounded-xl border border-slate-200 dm-btn-secondary text-slate-700 dark:text-slate-200 hover:bg-slate-100 text-xs font-semibold items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
+                className="hidden md:inline-flex min-h-[40px] px-3 py-1.5 rounded-xl border border-slate-200 dm-btn-secondary text-slate-700 dark:text-slate-200 hover:bg-slate-100 text-xs font-semibold items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
               >
                 <ExternalLink className="w-3.5 h-3.5 shrink-0" />
                 <span>{t.nav.officialWebsite}</span>
