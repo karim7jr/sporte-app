@@ -162,6 +162,18 @@ async function startServer() {
     res.json({ ok: true });
   });
 
+  app.get('/api/apk-status', (_req, res) => {
+    const candidates = [
+      path.resolve(__dirname, 'public/downloads/Strength-and-fitness.apk'),
+      path.resolve(__dirname, 'dist/downloads/Strength-and-fitness.apk'),
+    ];
+    const targetPath = candidates.find((p) => fs.existsSync(p)) ?? null;
+    res.json({
+      available: Boolean(targetPath),
+      url: targetPath ? '/downloads/Strength-and-fitness.apk' : null,
+    });
+  });
+
   app.post('/api/assistant/chat', async (req, res) => {
     const body = (req.body ?? {}) as AssistantRequestBody;
     const messages = sanitizeMessages(body.messages);

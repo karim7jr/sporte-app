@@ -69,6 +69,7 @@ jobs:
       - name: Rename and stage Strength-and-fitness.apk
         working-directory: android-apk
         run: |
+          mkdir -p ../public/downloads
           cp app-release-signed.apk Strength-and-fitness.apk
           cp app-release-signed.apk ../public/downloads/Strength-and-fitness.apk
 

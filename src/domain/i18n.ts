@@ -715,7 +715,7 @@ export const STRINGS = {
         },
       ] as readonly { id: string; tag: string; title: string; desc: string }[],
       featuresTitle: 'ماذا يقدم لك تطبيق Strength and fitness؟',
-      featuresSubtitle: 'منصة رياضية متكاملة تجمع 10 أدوات احترافية للتمرين والتغذية والركض والتعافي في مكان واحد.',
+      featuresSubtitle: 'منصة رياضية متكاملة تجمع 12 أداة احترافية للتمرين والتغذية والركض والتعافي والتحليلات في مكان واحد.',
       features: [
         {
           id: 'home',
@@ -739,12 +739,12 @@ export const STRINGS = {
         },
         {
           id: 'engine',
-          title: 'محرك الحمل التدريجي الذكي',
-          desc: 'يقترح الأوزان والتكرارات التالية من سجل أدائك مع تنبيه أسبوع التخفيف (Deload) عند تراكم الإجهاد.',
+          title: 'محرك الحمل التدريجي والإحماء الديناميكي',
+          desc: 'يقترح الأوزان والتكرارات التالية مع حركات إحماء ديناميكي مخصصة للعضلات وتنبيه أسبوع التخفيف (Deload).',
         },
         {
           id: 'catalog',
-          title: 'كتالوج تمارين ثنائي اللغة',
+          title: 'كتالوج تمارين ثنائي اللغة بالفيديو',
           desc: 'تصفّح تمارين الجيم والمنزل بالعربية والإنجليزية حسب العضلة والأداة مع فيديوهات وشروحات دقيقة.',
         },
         {
@@ -763,9 +763,19 @@ export const STRINGS = {
           desc: 'راقب جودة النوم وإجهاد العضلات واستورد خطواتك ونشاطك من Health Connect و Google Fit.',
         },
         {
+          id: 'analytics',
+          title: 'رسوم الأداء وتقويم الالتزام والنصيحة اليومية',
+          desc: 'تابع سلسلة الانتظام الأسبوعية، رسوم الحجم التدريبي والـ RPE الشهرية، وتقويم أيام التدريب.',
+        },
+        {
           id: 'coach',
           title: 'حسابات المدرب واللاعب السحابية',
           desc: 'سجّل الدخول بحساب Google للربط مع مدربك عبر كود الدعوة ومزامنة جلساتك وأهدافك لحظياً.',
+        },
+        {
+          id: 'offline',
+          title: 'العمل دون إنترنت وتصدير CSV والتخصيص',
+          desc: 'حفظ محلي مع مزامنة تلقائية، التبديل بين kg و lbs والوضع الداكن/الفاتح، وخيار Pro بدون إعلانات وتصدير CSV.',
         },
       ] as readonly { id: string; title: string; desc: string }[],
       installTitle: 'ثبّت تطبيق Strength and fitness على هاتفك خلال ثوانٍ',
@@ -1496,7 +1506,7 @@ export const STRINGS = {
         },
       ] as readonly { id: string; tag: string; title: string; desc: string }[],
       featuresTitle: 'Everything built inside Strength and fitness',
-      featuresSubtitle: 'Ten offline-capable tools designed for gym lifting, home bodyweight training, running, and daily nutrition.',
+      featuresSubtitle: 'Twelve offline-capable tools built for gym lifting, home bodyweight training, running, nutrition, and analytics.',
       features: [
         {
           id: 'home',
@@ -1520,12 +1530,12 @@ export const STRINGS = {
         },
         {
           id: 'engine',
-          title: 'Smart Progression Engine',
-          desc: 'Recommends your next working weight and reps from session history, and flags deload timing automatically.',
+          title: 'Smart Progression & Dynamic Warmup',
+          desc: 'Recommends next weight/reps from history, builds muscle-specific warmup drills, and flags deload timing.',
         },
         {
           id: 'catalog',
-          title: 'Bilingual Exercise Catalog',
+          title: 'Bilingual Exercise Catalog & Videos',
           desc: 'Browse gym and home exercises in Arabic and English by muscle group or equipment with video guides.',
         },
         {
@@ -1544,9 +1554,19 @@ export const STRINGS = {
           desc: 'Monitor sleep, soreness, and training load, plus import activity from Health Connect and Google Fit.',
         },
         {
+          id: 'analytics',
+          title: 'Volume, RPE Charts & Streak Calendar',
+          desc: 'Track weekly consistency streaks, 30-day volume and RPE trends, workout history calendar, and daily tips.',
+        },
+        {
           id: 'coach',
           title: 'Coach & Trainee Cloud Sync',
           desc: 'Sign in with Google to connect with your coach via invite code and sync workouts live.',
+        },
+        {
+          id: 'offline',
+          title: 'Offline Mode, CSV Export & Custom Units',
+          desc: 'Work offline with auto-sync, toggle kg/lbs and Dark/Light themes, or go Pro for ad-free CSV exports.',
         },
       ] as readonly { id: string; title: string; desc: string }[],
       installTitle: 'Install Strength and fitness on your phone in seconds',

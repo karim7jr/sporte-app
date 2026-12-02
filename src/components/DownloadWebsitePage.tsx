@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Activity,
   ArrowUpRight,
+  BarChart3,
   BookOpen,
   Calculator,
   Check,
@@ -20,6 +21,7 @@ import {
   Timer,
   Users,
   Watch,
+  WifiOff,
   X,
 } from 'lucide-react';
 import { getStrings } from '../domain/i18n';
@@ -48,7 +50,29 @@ export function DownloadWebsitePage({
   const [copied, setCopied] = useState(false);
   const [showInstallGuide, setShowInstallGuide] = useState(false);
 
-  const apkUrl = (import.meta.env.VITE_ANDROID_APK_URL ?? '').trim();
+  const configuredApkUrl = (import.meta.env.VITE_ANDROID_APK_URL ?? '').trim();
+  const [apkUrl, setApkUrl] = useState(configuredApkUrl);
+
+  useEffect(() => {
+    if (configuredApkUrl) {
+      setApkUrl(configuredApkUrl);
+      return;
+    }
+    let cancelled = false;
+    fetch('/api/apk-status')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { available?: boolean; url?: string | null } | null) => {
+        if (!cancelled && data?.available && typeof data.url === 'string') {
+          setApkUrl(data.url);
+        }
+      })
+      .catch(() => {
+        // APK download button stays hidden if standalone APK file is not hosted
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [configuredApkUrl]);
 
   const featureIcons: Record<string, typeof Dumbbell> = {
     home: Home,
@@ -60,7 +84,9 @@ export function DownloadWebsitePage({
     timer: Timer,
     nutrition: Calculator,
     recovery: Activity,
+    analytics: BarChart3,
     coach: Users,
+    offline: WifiOff,
   };
 
   const getWebsiteShareUrl = () => {
