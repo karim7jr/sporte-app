@@ -392,11 +392,102 @@ export const EXERCISE_CATALOG: Exercise[] = [
     },
     videoId: 'nmwgirgXLYM',
   },
+  // Spine-Safe, Joint-Friendly Rehab & Low-Impact Fat-Loss Exercises
+  {
+    id: 'rehab_bird_dog',
+    name: { ar: 'تمرين توازن الظهر المتبادل (Bird-Dog)', en: 'Controlled Bird-Dog (Spine Safe)' },
+    muscle: 'core',
+    equipment: 'bodyweight',
+    isCompound: true,
+    defaultSets: 3,
+    repRangeMin: 10,
+    repRangeMax: 14,
+    cues: {
+      ar: 'على اليدين والركبتين: مد الذراع اليمنى مع الساق اليسرى أفقياً دون تقوّس أسفل الظهر واثبت 3 ثوانٍ.',
+      en: 'On all fours, extend opposite arm and leg straight out with a neutral spine and hold 3 seconds.',
+    },
+    videoId: 'wiFNA3sqjCA',
+  },
+  {
+    id: 'rehab_dead_bug',
+    name: { ar: 'تثبيت الجذع الآمن للظهر (Dead Bug)', en: 'Dead Bug Core Brace' },
+    muscle: 'core',
+    equipment: 'bodyweight',
+    isCompound: false,
+    defaultSets: 3,
+    repRangeMin: 10,
+    repRangeMax: 16,
+    cues: {
+      ar: 'استلقِ على الظهر مع إلصاق أسفل الظهر بالأرض وأنزل ذراعاً وساقاً متعاكستين ببطء وتحكم.',
+      en: 'Lie supine with lower back pressed gently to the floor; slowly lower opposite arm and leg.',
+    },
+    videoId: '4XLEnwUr1d8',
+  },
+  {
+    id: 'rehab_wall_sit',
+    name: { ar: 'ثبات الحائط الآمن للركبة (Wall Sit)', en: 'Supported Wall Sit' },
+    muscle: 'legs',
+    equipment: 'bodyweight',
+    isCompound: true,
+    defaultSets: 3,
+    repRangeMin: 20,
+    repRangeMax: 45,
+    cues: {
+      ar: 'أسند الظهر بالكامل على الحائط وانزل بزاوية مريحة لا تسبب ألم ركبة (التكرار = ثانية).',
+      en: 'Press back flat against wall and slide to a pain-free knee angle above 90° (reps = sec).',
+    },
+    videoId: 'y-wV4Venusw',
+  },
+  {
+    id: 'rehab_wall_pushup',
+    name: { ar: 'ضغط الحائط اللطيف للكتف والصدر', en: 'Wall Push-Ups (Joint Safe)' },
+    muscle: 'chest',
+    equipment: 'bodyweight',
+    isCompound: true,
+    defaultSets: 3,
+    repRangeMin: 12,
+    repRangeMax: 20,
+    cues: {
+      ar: 'قف أمام الحائط مع إبقاء المرفقين بزاوية 45 درجة واضغط ببطء دون إجهاد الكتف أو الرقبة.',
+      en: 'Stand facing a wall, elbows tucked at 45°, press smoothly without shrugging shoulders.',
+    },
+    videoId: 'a6YHbXD2XlU',
+  },
+  {
+    id: 'rehab_wall_angel',
+    name: { ar: 'تمرين ملائكة الحائط للرقبة والكتف', en: 'Wall Angels (Cervical & Posture)' },
+    muscle: 'shoulders',
+    equipment: 'bodyweight',
+    isCompound: false,
+    defaultSets: 3,
+    repRangeMin: 10,
+    repRangeMax: 15,
+    cues: {
+      ar: 'أسند الرأس والظهر والمرفقين على الحائط وارفع الذراعين للأعلى ببطء مع خفض الكتفين.',
+      en: 'Keep head, upper back, and wrists lightly on the wall while sliding arms overhead smoothly.',
+    },
+    videoId: 'M_ooIhKYs7c',
+  },
+  {
+    id: 'rehab_step_march',
+    name: { ar: 'مشي مكاني منخفض الصدمات', en: 'Low-Impact Marching & Arm Swing' },
+    muscle: 'legs',
+    equipment: 'bodyweight',
+    isCompound: true,
+    defaultSets: 3,
+    repRangeMin: 30,
+    repRangeMax: 60,
+    cues: {
+      ar: 'ارفع الركبتين بالتبادل بإيقاع مريح مع تنفس منتظم دون قفز لحماية القلب والمفاصل (التكرار = ثانية).',
+      en: 'March steadily in place with natural breathing and zero jumping impact (reps = sec).',
+    },
+    videoId: 'fcN37TxBE_s',
+  },
 ];
 
 export interface WorkoutTemplate {
   id: string;
-  category: 'gym' | 'home';
+  category: 'gym' | 'home' | 'weight_loss' | 'rehab';
   durationMinutes: number;
   title: BilingualText;
   subtitle: BilingualText;
@@ -451,5 +542,63 @@ export const WORKOUT_TEMPLATES: WorkoutTemplate[] = [
     title: { ar: 'الأرجل واللياقة بالمنزل', en: 'Home Legs & Conditioning' },
     subtitle: { ar: 'سكوات · طعن · أرداف · متسلق الجبال', en: 'Squats · Lunges · Glutes · Climbers' },
     exerciseIds: ['home_air_squat', 'home_reverse_lunge', 'home_glute_bridge', 'home_mountain_climbers'],
+  },
+  // Weight-Loss Program Templates (Chronic Safe & Healthy Intensive)
+  {
+    id: 'wl_chronic_metabolic',
+    category: 'weight_loss',
+    durationMinutes: 25,
+    title: { ar: 'تنحيف آمن للسكري وضغط الدم', en: 'Metabolic Low-Impact Burn (Chronic-Safe)' },
+    subtitle: { ar: 'مشي مكاني · حائط · حوض · جذع آمن', en: 'Low-impact march · Wall press · Bridge · Core' },
+    exerciseIds: ['rehab_step_march', 'rehab_wall_pushup', 'home_glute_bridge', 'rehab_dead_bug'],
+  },
+  {
+    id: 'wl_chronic_joint_friendly',
+    category: 'weight_loss',
+    durationMinutes: 25,
+    title: { ar: 'تنحيف منخفض الصدمات للمفاصل والتنفس', en: 'Joint & Breathing Friendly Fat Loss' },
+    subtitle: { ar: 'حرق دهون بدون قفز وبراحة كاملة بين الجولات', en: 'Zero-jump conditioning with paced recovery' },
+    exerciseIds: ['rehab_step_march', 'rehab_wall_sit', 'rehab_wall_angel', 'rehab_bird_dog'],
+  },
+  {
+    id: 'wl_healthy_hiit_burn',
+    category: 'weight_loss',
+    durationMinutes: 35,
+    title: { ar: 'حرق الدهون المكثف للأصحاء (HIIT + مقاومة)', en: 'Healthy High-Intensity Fat Loss (HIIT + Strength)' },
+    subtitle: { ar: 'ضغط · سكوات · طعن · متسلق الجبال', en: 'Push-ups · Squats · Lunges · Mountain Climbers' },
+    exerciseIds: ['home_pushups', 'home_air_squat', 'home_reverse_lunge', 'home_mountain_climbers'],
+  },
+  {
+    id: 'wl_healthy_lean_cut',
+    category: 'weight_loss',
+    durationMinutes: 45,
+    title: { ar: 'برنامج التنشيف والحفاظ على العضل للأصحاء', en: 'Healthy Lean Cut & Muscle Retention' },
+    subtitle: { ar: 'مقاومة مركبة لحماية الكتلة العضلية مع عجز السعرات', en: 'Compound resistance to keep muscle during fat loss' },
+    exerciseIds: ['bench_press', 'lat_pulldown', 'leg_press', 'home_plank'],
+  },
+  // Physical Condition & Orthopedic Rehabilitation Templates
+  {
+    id: 'rehab_lumbar_disc',
+    category: 'rehab',
+    durationMinutes: 20,
+    title: { ar: 'بروتوكول الديسك القطني وأسفل الظهر', en: 'Lumbar Disc & Lower Back Safe Protocol' },
+    subtitle: { ar: 'تثبيت العمود الفقري دون ضغط أو ثني للفقرات', en: 'Core bracing & glute activation with zero spinal load' },
+    exerciseIds: ['rehab_bird_dog', 'rehab_dead_bug', 'home_glute_bridge'],
+  },
+  {
+    id: 'rehab_cervical_shoulder',
+    category: 'rehab',
+    durationMinutes: 20,
+    title: { ar: 'بروتوكول الديسك الرقبي وآلام الكتف', en: 'Cervical Disc & Shoulder Care Protocol' },
+    subtitle: { ar: 'تصحيح القوام وتقوية لوحي الكتف بلطف', en: 'Scapular stability & gentle posture alignment' },
+    exerciseIds: ['rehab_wall_angel', 'home_prone_ytw', 'rehab_wall_pushup'],
+  },
+  {
+    id: 'rehab_knee_joint',
+    category: 'rehab',
+    durationMinutes: 20,
+    title: { ar: 'تأهيل الركبة وخشونة المفاصل', en: 'Knee Stability & Joint-Friendly Routine' },
+    subtitle: { ar: 'تقوية الفخذ والأرداف دون تحميل مفاجئ على الركبة', en: 'Isometric & hip-dominant strengthening for knees' },
+    exerciseIds: ['rehab_wall_sit', 'home_glute_bridge', 'rehab_step_march'],
   },
 ];

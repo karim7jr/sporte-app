@@ -168,6 +168,10 @@ export const STRINGS = {
       quickShortcutsTitle: 'الأقسام الجديدة والوصول السريع',
       quickHomeTitle: 'تمارين بالمنزل بدون معدات',
       quickHomeDesc: 'تمارين بوزن الجسم وجداول جاهزة للبيت',
+      quickWeightLossTitle: 'برامج التنحيف المتخصصة',
+      quickWeightLossDesc: 'خطط للمصابين بأمراض مزمنة وخطط لمن لا يعاني من أمراض',
+      quickRehabTitle: 'تدريب الحالات الجسدية والديسك',
+      quickRehabDesc: 'تمارين آمنة للانزلاق الغضروفي والرقبة والركبة والكتف',
       quickRecipesTitle: 'وصفات الأكلات الصحية',
       quickRecipesDesc: 'وجبات محسوبة السعرات والماكروز بإضافة فورية',
       quickRunTitle: 'الساعة الذكية وتتبع الركض',
@@ -346,7 +350,10 @@ export const STRINGS = {
       title: 'جلسة التمرين المباشرة',
       modeGym: 'تمارين الجيم',
       modeHome: 'بالمنزل (بدون معدات)',
+      modeWeightLoss: 'برامج التنحيف',
+      modeRehab: 'الحالات الجسدية والديسك',
       modeRun: 'الركض والساعة الذكية',
+      activeSessionReturnBtn: 'العودة إلى الجلسة الجارية',
       homeTemplatesTitle: 'برامج منزلية بدون معدات',
       homeTemplatesSubtitle: 'تمارين فعّالة بوزن الجسم فقط في المنزل دون الحاجة لأي أدوات.',
       gymTemplatesTitle: 'برامج الجيم والأوزان',
@@ -394,6 +401,46 @@ export const STRINGS = {
         toggleHide: 'طي القسم',
         allDone: 'تم إكمال الإحماء!',
       },
+    },
+    weightLoss: {
+      sectionTitle: 'برامج التنحيف وحرق الدهون',
+      sectionSubtitle:
+        'اختر المسار المناسب لحالتك الصحية بدقة: مسار مخصص للمصابين بأمراض مزمنة ومسار متكامل لمن لا يعاني من أي أمراض نهائياً.',
+      trackSelectorLabel: 'اختيار مسار التنحيف',
+      trackHealthyBtn: 'الأشخاص الأصحاء (بدون أمراض مزمنة أبداً)',
+      trackChronicBtn: 'المصابون بأمراض مزمنة (سكري · ضغط · ربو · غدة)',
+      healthyNoticeTitle: 'مسار الأصحاء الخالي من الأمراض المزمنة',
+      healthyNoticeBody:
+        'برامج عالية الفعالية تجمع تمارين المقاومة، الـ HIIT، وعجز السعرات المدروس لحرق الدهون بسرعة مع الحفاظ على الكتلة العضلية.',
+      chronicNoticeTitle: 'مسار مخصص ومراعي للأمراض المزمنة',
+      chronicNoticeBody:
+        'تم تصميم هذه الجداول بشدة مضبوطة دون قفز أو إجهاد مفاجئ للضغط والسكر والتنفس. يرجى مراجعة طبيبك المعالج لتأكيد ملاءمة التوقيت والأدوية.',
+      weeksDaysMeta: (weeks: number, days: number) =>
+        `${weeks} أسبوعاً · ${days} أيام / أسبوع`,
+      nutritionPlanLabel: 'التوجيه الغذائي والسعرات',
+      weeklyScheduleLabel: 'الخطة الأسبوعية المقترحة',
+      safetyLabel: 'تنبيه السلامة',
+      startProgramBtn: 'ابدأ تمرين هذا البرنامج',
+    },
+    rehab: {
+      sectionTitle: 'التدريب للحالات الجسدية والإصابات (الديسك وغيره)',
+      sectionSubtitle:
+        'بروتوكولات تمرين مدروسة وآمنة للانزلاق الغضروفي القطني والرقبي، خشونة وآلام الركبة، ومشاكل الكتف واستعادة الحركة.',
+      medicalNoticeTitle: 'إرشاد طبي وسلامة التمرين',
+      medicalNoticeBody:
+        'هذه التمارين موجهة لتقوية الدعم العضلي وتخفيف الضغط الميكانيكي دون تحميل مباشر على الغضاريف أو المفاصل. توقف فوراً عند أي ألم حاد أو تنميل، واستشر طبيب العظام أو أخصائي العلاج الطبيعي.',
+      filters: {
+        all: 'جميع الحالات',
+        disc: 'الديسك وأسفل الظهر',
+        neck_shoulder: 'ديسك الرقبة والكتف',
+        knee: 'خشونة وآلام الركبة',
+        recovery: 'تأهيل الكتف والحركة',
+      },
+      sessionMeta: (days: number, mins: number) =>
+        `${days} أيام / أسبوع · ${mins} دقيقة`,
+      safeMovementsTitle: 'التمارين والحركات الآمنة',
+      avoidMovementsTitle: 'حركات يُنصح بتجنبها',
+      startSafeRoutineBtn: 'ابدأ الجلسة الآمنة الآن',
     },
     timer: {
       title: 'مؤقت الراحة',
@@ -721,8 +768,20 @@ export const STRINGS = {
       shareBtn: 'مشاركة الرابط',
       copiedLink: 'تم نسخ الرابط!',
       whatsNewTitle: 'الجديد في الإصدار v2.0.1',
-      whatsNewSubtitle: 'تحديث شامل يضم 4 أقسام متكاملة لتحسين تمرينك وتغذيتك وحياتك اليومية.',
+      whatsNewSubtitle: 'تحديث شامل يضم أقساماً متكاملة للتنحيف، تدريب الديسك والحالات الجسدية، التمارين المنزلية، والساعة الذكية.',
       whatsNewItems: [
+        {
+          id: 'weight_loss',
+          tag: 'جديد',
+          title: 'قسم برامج التنحيف (للأصحاء والأمراض المزمنة)',
+          desc: 'مساران منفصلان: برامج حرق مكثف لمن لا يعاني من أمراض، وبرامج آمنة مخصصة لمرضى السكري والضغط والربو والغدة والمفاصل.',
+        },
+        {
+          id: 'rehab',
+          tag: 'جديد',
+          title: 'تدريب الحالات الجسدية (الديسك والركبة والكتف)',
+          desc: 'بروتوكولات آمنة للديسك القطني والرقبي وخشونة الركبة وأوتار الكتف مع قائمة الحركات الآمنة والممنوعة.',
+        },
         {
           id: 'home',
           tag: 'جديد',
@@ -749,8 +808,18 @@ export const STRINGS = {
         },
       ] as readonly { id: string; tag: string; title: string; desc: string }[],
       featuresTitle: 'ماذا يقدم لك تطبيق Strength and fitness؟',
-      featuresSubtitle: 'منصة رياضية متكاملة تجمع 12 أداة احترافية للتمرين والتغذية والركض والتعافي والتحليلات في مكان واحد.',
+      featuresSubtitle: 'منصة رياضية متكاملة تجمع 14 أداة احترافية للتمرين والتنحيف وتأهيل الحالات الجسدية والتغذية والركض في مكان واحد.',
       features: [
+        {
+          id: 'weight_loss',
+          title: 'برامج تنحيف للأصحاء والأمراض المزمنة',
+          desc: 'خطط حرق دهون مفصولة بوضوح بين الأشخاص الأصحاء تماماً والمصابين بالسكري أو الضغط أو الربو والغدة.',
+        },
+        {
+          id: 'rehab',
+          title: 'تدريب الحالات الجسدية (الديسك والمفاصل)',
+          desc: 'جلسات تثبيت وحماية للعمود الفقري، الديسك القطني والرقبي، الركبة، والكتف مع تنبيهات التمارين الممنوعة.',
+        },
         {
           id: 'home',
           title: 'تمارين بالمنزل بدون معدات',
@@ -1002,6 +1071,10 @@ export const STRINGS = {
       quickShortcutsTitle: 'New Sections & Quick Launch',
       quickHomeTitle: 'Home Workouts (No Equipment)',
       quickHomeDesc: 'Bodyweight routines and exercises for home',
+      quickWeightLossTitle: 'Weight-Loss Programs',
+      quickWeightLossDesc: 'Separate tracks for chronic conditions vs completely healthy',
+      quickRehabTitle: 'Physical Conditions & Disc Rehab',
+      quickRehabDesc: 'Safe training for lumbar/cervical disc, knees & shoulders',
       quickRecipesTitle: 'Healthy Recipes',
       quickRecipesDesc: 'Macro-calculated meals with 1-tap logging',
       quickRunTitle: 'Smartwatch & Run Tracker',
@@ -1171,7 +1244,10 @@ export const STRINGS = {
       title: 'Live Workout Session',
       modeGym: 'Gym Workouts',
       modeHome: 'Home (No Equipment)',
+      modeWeightLoss: 'Weight-Loss Programs',
+      modeRehab: 'Disc & Physical Rehab',
       modeRun: 'Run & Smartwatch',
+      activeSessionReturnBtn: 'Return to Active Session',
       homeTemplatesTitle: 'No-Equipment Home Routines',
       homeTemplatesSubtitle: 'Effective bodyweight workouts built for home with zero equipment.',
       gymTemplatesTitle: 'Gym Lifting Templates',
@@ -1219,6 +1295,46 @@ export const STRINGS = {
         toggleHide: 'Collapse',
         allDone: 'Warmup complete!',
       },
+    },
+    weightLoss: {
+      sectionTitle: 'Weight-Loss & Fat-Burn Programs',
+      sectionSubtitle:
+        'Pick the track tailored to your health profile: dedicated gentle programs for chronic medical conditions or intensive programs for completely healthy users.',
+      trackSelectorLabel: 'Select weight-loss health track',
+      trackHealthyBtn: 'Completely Healthy (No Chronic Conditions)',
+      trackChronicBtn: 'Chronic Conditions (Diabetes · BP · Asthma · Thyroid)',
+      healthyNoticeTitle: 'For Healthy Individuals Without Chronic Conditions',
+      healthyNoticeBody:
+        'Higher-intensity plans combining resistance training, HIIT, and a structured calorie deficit to burn fat efficiently while preserving muscle.',
+      chronicNoticeTitle: 'Tailored Safely for Chronic Medical Conditions',
+      chronicNoticeBody:
+        'Low-impact routines with paced breathing and steady progression to protect blood sugar, blood pressure, and joints. Consult your doctor for medication timing.',
+      weeksDaysMeta: (weeks: number, days: number) =>
+        `${weeks} weeks · ${days} days / week`,
+      nutritionPlanLabel: 'Calorie & Nutrition Guidance',
+      weeklyScheduleLabel: 'Suggested Weekly Schedule',
+      safetyLabel: 'Safety Note',
+      startProgramBtn: 'Start Program Session',
+    },
+    rehab: {
+      sectionTitle: 'Physical Conditions & Injury Training (Disc & Joints)',
+      sectionSubtitle:
+        'Safe, structured protocols for lumbar and cervical disc herniation, knee osteoarthritis, shoulder tendon care, and post-inactivity mobility recovery.',
+      medicalNoticeTitle: 'Medical & Joint Safety Reminder',
+      medicalNoticeBody:
+        'Designed to build muscular stability without compressing discs or aggravating sensitive joints. Stop immediately if sharp pain, numbness, or radiating symptoms occur and consult a physician or physiotherapist.',
+      filters: {
+        all: 'All Conditions',
+        disc: 'Lumbar Disc & Lower Back',
+        neck_shoulder: 'Cervical Disc & Neck',
+        knee: 'Knee Pain & Arthritis',
+        recovery: 'Shoulder & Mobility Rehab',
+      },
+      sessionMeta: (days: number, mins: number) =>
+        `${days} days / week · ${mins} min`,
+      safeMovementsTitle: 'Recommended Safe Movements',
+      avoidMovementsTitle: 'Movements to Avoid',
+      startSafeRoutineBtn: 'Start Safe Protocol Session',
     },
     timer: {
       title: 'Rest Timer',
@@ -1546,8 +1662,20 @@ export const STRINGS = {
       shareBtn: 'Share Website',
       copiedLink: 'Link copied!',
       whatsNewTitle: "What's New in Version 2.0.1",
-      whatsNewSubtitle: 'A major release adding 4 complete workspaces to support your training, nutrition, and daily routine.',
+      whatsNewSubtitle: 'A complete release adding Weight-Loss tracks, Disc & Physical Rehab training, Home workouts, Recipes, and Smartwatch tracking.',
       whatsNewItems: [
+        {
+          id: 'weight_loss',
+          tag: 'NEW',
+          title: 'Weight-Loss Programs (Healthy & Chronic Care)',
+          desc: 'Dedicated high-efficiency fat-loss tracks for completely healthy users plus safe low-impact programs for diabetes, hypertension, asthma, and thyroid care.',
+        },
+        {
+          id: 'rehab',
+          tag: 'NEW',
+          title: 'Physical Conditions & Disc Rehab Training',
+          desc: 'Spine-safe and joint-friendly protocols for lumbar disc, cervical disc, knee arthritis, and shoulder recovery with clear safe/avoid guidance.',
+        },
         {
           id: 'home',
           tag: 'NEW',
@@ -1574,8 +1702,18 @@ export const STRINGS = {
         },
       ] as readonly { id: string; tag: string; title: string; desc: string }[],
       featuresTitle: 'Everything built inside Strength and fitness',
-      featuresSubtitle: 'Twelve offline-capable tools built for gym lifting, home bodyweight training, running, nutrition, and analytics.',
+      featuresSubtitle: 'Fourteen offline-capable tools built for gym lifting, fat loss, disc & joint rehab, running, nutrition, and analytics.',
       features: [
+        {
+          id: 'weight_loss',
+          title: 'Weight-Loss Tracks (Chronic vs Healthy)',
+          desc: 'Separate structured fat-loss programs for people with chronic medical conditions and healthy individuals without any conditions.',
+        },
+        {
+          id: 'rehab',
+          title: 'Physical Conditions & Disc Rehab',
+          desc: 'Guided lumbar/cervical disc, knee pain, and shoulder stability routines highlighting safe vs avoided exercises.',
+        },
         {
           id: 'home',
           title: 'Home / No-Equipment Workouts',

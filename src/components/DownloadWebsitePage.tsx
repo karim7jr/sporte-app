@@ -10,6 +10,7 @@ import {
   Copy,
   Download,
   Dumbbell,
+  Flame,
   Globe,
   Home,
   Moon,
@@ -75,6 +76,8 @@ export function DownloadWebsitePage({
   }, [configuredApkUrl]);
 
   const featureIcons: Record<string, typeof Dumbbell> = {
+    weight_loss: Flame,
+    rehab: Activity,
     home: Home,
     recipes: ChefHat,
     running: Watch,

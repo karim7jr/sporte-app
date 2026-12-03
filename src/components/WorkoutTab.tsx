@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Activity,
   AlertTriangle,
   Check,
   Dumbbell,
+  Flame,
   Home,
   MessageSquareText,
   PlayCircle,
@@ -31,11 +33,13 @@ import {
   toDisplayVolume,
 } from '../domain/units';
 import { getRecentSessionsForExercise } from '../storage/fitnessStore';
+import { PhysicalConditionsSection } from './PhysicalConditionsSection';
 import { RunTrackerSection } from './RunTrackerSection';
 import { UnitToggle } from './UnitToggle';
 import { WarmupSection } from './WarmupSection';
+import { WeightLossProgramsSection } from './WeightLossProgramsSection';
 
-export type WorkoutWorkspaceMode = 'gym' | 'home' | 'run';
+export type WorkoutWorkspaceMode = 'gym' | 'home' | 'weight_loss' | 'rehab' | 'run';
 
 interface WorkoutTabProps {
   lang: Language;
@@ -158,12 +162,14 @@ export function WorkoutTab({
         <UnitToggle lang={lang} unit={weightUnit} onChange={onChangeWeightUnit} />
       </div>
 
-      {/* 3-Mode Workspace Switcher: Gym / Home No Equipment / Run & Smartwatch */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 p-1.5 rounded-2xl border border-slate-200/80 bg-slate-100 dm-track">
+      {/* 5-Mode Workspace Switcher: Gym / Home / Weight-Loss / Rehab / Run & Smartwatch */}
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2 p-1.5 rounded-2xl border border-slate-200/80 bg-slate-100 dm-track">
         {(
           [
             { key: 'gym', label: t.modeGym, icon: Dumbbell },
             { key: 'home', label: t.modeHome, icon: Home },
+            { key: 'weight_loss', label: t.modeWeightLoss, icon: Flame },
+            { key: 'rehab', label: t.modeRehab, icon: Activity },
             { key: 'run', label: t.modeRun, icon: Watch },
           ] as const
         ).map((mode) => {
@@ -174,7 +180,7 @@ export function WorkoutTab({
               key={mode.key}
               type="button"
               onClick={() => onChangeWorkoutMode(mode.key)}
-              className={`min-h-[44px] px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors ${
+              className={`min-h-[44px] px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 transition-colors ${
                 active
                   ? 'bg-white text-slate-900 shadow-sm dm-thumb dark:text-slate-50'
                   : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
@@ -195,6 +201,48 @@ export function WorkoutTab({
           onSaveRun={onSaveRun}
           onDeleteRun={onDeleteRun}
         />
+      ) : workoutMode === 'weight_loss' ? (
+        <div className="space-y-5">
+          {activeSession && (
+            <div className="rounded-xl border border-teal-200 dark:border-teal-800/60 bg-teal-50/70 dark:bg-[#102228] px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+              <span className="text-xs sm:text-sm font-medium text-teal-900 dark:text-teal-200 tabular-nums">
+                {t.setsCompleted(doneSets, totalSets)}
+              </span>
+              <button
+                type="button"
+                onClick={() => onChangeWorkoutMode('home')}
+                className="min-h-[40px] px-4 py-1.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold transition-colors"
+              >
+                {t.activeSessionReturnBtn}
+              </button>
+            </div>
+          )}
+          <WeightLossProgramsSection
+            lang={lang}
+            onStartTemplate={onStartTemplate}
+          />
+        </div>
+      ) : workoutMode === 'rehab' ? (
+        <div className="space-y-5">
+          {activeSession && (
+            <div className="rounded-xl border border-teal-200 dark:border-teal-800/60 bg-teal-50/70 dark:bg-[#102228] px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+              <span className="text-xs sm:text-sm font-medium text-teal-900 dark:text-teal-200 tabular-nums">
+                {t.setsCompleted(doneSets, totalSets)}
+              </span>
+              <button
+                type="button"
+                onClick={() => onChangeWorkoutMode('home')}
+                className="min-h-[40px] px-4 py-1.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold transition-colors"
+              >
+                {t.activeSessionReturnBtn}
+              </button>
+            </div>
+          )}
+          <PhysicalConditionsSection
+            lang={lang}
+            onStartTemplate={onStartTemplate}
+          />
+        </div>
       ) : (
         <>
           {/* Background-capable Rest Timer */}

@@ -1,5 +1,6 @@
 import { FormEvent, useState } from 'react';
 import {
+  Activity,
   ChefHat,
   ChevronRight,
   Flame,
@@ -92,6 +93,8 @@ interface TodayTabProps {
   onNavigateToProfile: () => void;
   onNavigateToWorkout: () => void;
   onNavigateToHomeWorkouts?: () => void;
+  onNavigateToWeightLoss?: () => void;
+  onNavigateToRehab?: () => void;
   onNavigateToRecipes?: () => void;
   onNavigateToRunTracker?: () => void;
   onOpenAssistant?: () => void;
@@ -127,6 +130,8 @@ export function TodayTab({
   onNavigateToProfile,
   onNavigateToWorkout,
   onNavigateToHomeWorkouts,
+  onNavigateToWeightLoss,
+  onNavigateToRehab,
   onNavigateToRecipes,
   onNavigateToRunTracker,
   onOpenAssistant,
@@ -230,8 +235,10 @@ export function TodayTab({
       {/* Flagship App Cover & Identity */}
       <AppCoverShowcase lang={lang} onStartWorkout={onNavigateToWorkout} />
 
-      {/* Quick Launch Strip: Home Workouts, Healthy Recipes, Smartwatch & Run Tracker, Smart Assistant */}
+      {/* Quick Launch Strip */}
       {(onNavigateToHomeWorkouts ||
+        onNavigateToWeightLoss ||
+        onNavigateToRehab ||
         onNavigateToRecipes ||
         onNavigateToRunTracker ||
         onOpenAssistant) && (
@@ -239,7 +246,53 @@ export function TodayTab({
           <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-300">
             {t.quickShortcutsTitle}
           </h3>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+            {onNavigateToWeightLoss && (
+              <button
+                type="button"
+                onClick={onNavigateToWeightLoss}
+                className="min-h-[84px] text-start rounded-2xl border border-slate-200 bg-white dm-card hover:border-teal-400 dark:hover:border-teal-600 p-4 flex items-center justify-between gap-3 transition-colors"
+              >
+                <div className="flex items-start gap-3 min-w-0">
+                  <div className="w-10 h-10 rounded-xl bg-teal-50 dark:bg-teal-950/60 text-teal-700 dark:text-teal-300 flex items-center justify-center shrink-0">
+                    <Flame className="w-5 h-5" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                      {t.quickWeightLossTitle}
+                    </p>
+                    <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+                      {t.quickWeightLossDesc}
+                    </p>
+                  </div>
+                </div>
+                <ChevronRight className="w-4 h-4 text-slate-400 shrink-0 rtl:rotate-180" />
+              </button>
+            )}
+
+            {onNavigateToRehab && (
+              <button
+                type="button"
+                onClick={onNavigateToRehab}
+                className="min-h-[84px] text-start rounded-2xl border border-slate-200 bg-white dm-card hover:border-teal-400 dark:hover:border-teal-600 p-4 flex items-center justify-between gap-3 transition-colors"
+              >
+                <div className="flex items-start gap-3 min-w-0">
+                  <div className="w-10 h-10 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 flex items-center justify-center shrink-0">
+                    <Activity className="w-5 h-5" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                      {t.quickRehabTitle}
+                    </p>
+                    <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+                      {t.quickRehabDesc}
+                    </p>
+                  </div>
+                </div>
+                <ChevronRight className="w-4 h-4 text-slate-400 shrink-0 rtl:rotate-180" />
+              </button>
+            )}
+
             {onNavigateToHomeWorkouts && (
               <button
                 type="button"

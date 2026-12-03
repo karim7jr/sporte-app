@@ -38,7 +38,8 @@ function createFirestoreInstance(): Firestore {
     return initializeFirestore(
       app,
       {
-        experimentalAutoDetectLongPolling: true,
+        experimentalForceLongPolling: true,
+        experimentalLongPollingOptions: { timeoutSeconds: 15 },
         ignoreUndefinedProperties: true,
         localCache: memoryLocalCache(),
       },
@@ -64,7 +65,9 @@ export function isOfflineOrNetworkError(error: unknown): boolean {
   return (
     (typeof navigator !== 'undefined' && !navigator.onLine) ||
     message.includes('client is offline') ||
+    message.includes("backend didn't respond") ||
     message.includes('unavailable') ||
+    message.includes('deadline-exceeded') ||
     message.includes('network-request-failed') ||
     message.includes('failed to fetch') ||
     message.includes('network error')
@@ -123,6 +126,35 @@ export function handleFirestoreError(
   throw new Error(JSON.stringify(errInfo));
 }
 
+async function verifyFirestoreConfigViaRest(): Promise<'valid' | 'invalid' | 'unreachable'> {
+  if (typeof fetch !== 'function') return 'unreachable';
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timer = controller ? setTimeout(() => controller.abort(), 5000) : null;
+  try {
+    const dbId = encodeURIComponent(firebaseConfig.firestoreDatabaseId || '(default)');
+    const projectId = encodeURIComponent(firebaseConfig.projectId);
+    const key = encodeURIComponent(firebaseConfig.apiKey);
+    const res = await fetch(
+      `https://firestore.googleapis.com/v1/projects/${projectId}/databases/${dbId}/documents/test/connection?key=${key}`,
+      {
+        method: 'GET',
+        signal: controller?.signal,
+      }
+    );
+    if (res.status === 200 || res.status === 403) {
+      return 'valid';
+    }
+    if (res.status === 400 || res.status === 404) {
+      return 'invalid';
+    }
+    return 'unreachable';
+  } catch {
+    return 'unreachable';
+  } finally {
+    if (timer !== null) clearTimeout(timer);
+  }
+}
+
 async function testConnection() {
   if (typeof navigator !== 'undefined' && !navigator.onLine) {
     return;
@@ -134,7 +166,19 @@ async function testConnection() {
       return;
     }
     if (error instanceof Error && error.message.includes('the client is offline')) {
-      console.error('Please check your Firebase configuration.');
+      const restStatus = await verifyFirestoreConfigViaRest();
+      if (restStatus === 'invalid') {
+        console.error('Please check your Firebase configuration.');
+        return;
+      }
+      if (restStatus === 'valid') {
+        await new Promise((resolve) => setTimeout(resolve, 1500));
+        try {
+          await getDocFromServer(doc(db, 'test', 'connection'));
+        } catch {
+          // Transient WebChannel stall while REST endpoint is healthy; will reconnect automatically.
+        }
+      }
     }
   }
 }

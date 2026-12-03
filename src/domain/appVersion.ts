@@ -4,16 +4,16 @@ export const APP_RELEASE_DATE = '2026-12-03';
 
 export const APP_RELEASE_HIGHLIGHTS = {
   ar: [
+    'قسم برامج التنحيف بمسارين منفصلين: مسار للمصابين بأمراض مزمنة ومسار للأصحاء بدون أمراض نهائياً',
+    'قسم تدريب الحالات الجسدية والإصابات (الديسك القطني والرقبي، خشونة الركبة، وآلام الكتف)',
     'زر مخصص للبحث عن التحديثات والتحديث الفوري لآخر إصدار داخل التطبيق ونسخة APK',
-    'تحديث الأيقونة الرسمية وصورة الغلاف الجديدة في التطبيق والموقع والتثبيت',
-    'المساعد الذكي الشامل المرتبط بـ Gemini داخل وخارج التطبيق',
-    'التمارين المنزلية بدون معدات، الوصفات الصحية المحسوبة، والساعة الذكية والركض GPS',
+    'المساعد الذكي الشامل، التمارين المنزلية بدون معدات، الوصفات الصحية، والساعة الذكية والركض GPS',
   ],
   en: [
+    'Dedicated Weight-Loss Programs split into Chronic Conditions and Completely Healthy tracks',
+    'Physical Conditions & Rehab training for Lumbar/Cervical Disc, Knee Pain, and Shoulder Care',
     'Dedicated in-app Check for Updates & instant update center for both app and Android APK',
-    'New official app icon and hero cover across app, website, and install screens',
-    'All-purpose Smart AI Assistant connected live to Gemini',
-    'No-equipment home workouts, macro-calculated healthy recipes, and BLE smartwatch & GPS run tracking',
+    'Smart AI Assistant, no-equipment home workouts, healthy recipes, and smartwatch & GPS run tracking',
   ],
 } as const;
 

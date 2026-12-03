@@ -778,6 +778,17 @@ export default function App() {
         exercises,
       },
     }));
+
+    if (
+      template.category === 'weight_loss' ||
+      template.category === 'rehab'
+    ) {
+      const hasGymEquipment = exercises.some(
+        (ex) => ex.exercise.equipment !== 'bodyweight'
+      );
+      setWorkoutMode(hasGymEquipment ? 'gym' : 'home');
+      setActiveTab('workout');
+    }
   };
 
   const handleStartHomeTemplateFromCatalog = (template: WorkoutTemplate) => {
@@ -1172,6 +1183,14 @@ export default function App() {
             onNavigateToWorkout={() => setActiveTab('workout')}
             onNavigateToHomeWorkouts={() => {
               setWorkoutMode('home');
+              setActiveTab('workout');
+            }}
+            onNavigateToWeightLoss={() => {
+              setWorkoutMode('weight_loss');
+              setActiveTab('workout');
+            }}
+            onNavigateToRehab={() => {
+              setWorkoutMode('rehab');
               setActiveTab('workout');
             }}
             onNavigateToRecipes={() => {
