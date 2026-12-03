@@ -16,11 +16,13 @@ import {
   ExternalLink,
   Globe,
   Moon,
+  RefreshCw,
   Sun,
   User as UserIcon,
   Users,
 } from 'lucide-react';
 import { ApkAuthScreen } from './components/ApkAuthScreen';
+import { AppUpdateModal } from './components/AppUpdateModal';
 import { CatalogTab } from './components/CatalogTab';
 import { CoachTab } from './components/CoachTab';
 import { DownloadWebsitePage } from './components/DownloadWebsitePage';
@@ -135,6 +137,7 @@ export default function App() {
   const [videoExercise, setVideoExercise] = useState<Exercise | null>(null);
   const [showProModal, setShowProModal] = useState(false);
   const [showAssistant, setShowAssistant] = useState(false);
+  const [showUpdateModal, setShowUpdateModal] = useState(false);
   const lastSyncedSnapshotRef = useRef<string>('');
   const progressPayloadRef = useRef<Omit<
     TraineeProgressDoc,
@@ -1034,6 +1037,14 @@ export default function App() {
                 <span>{t.nav.officialWebsite}</span>
               </a>
             )}
+            <button
+              type="button"
+              onClick={() => setShowUpdateModal(true)}
+              className="hidden md:inline-flex min-h-[40px] px-3 py-1.5 rounded-xl border border-slate-200 dm-btn-secondary text-slate-700 dark:text-slate-200 hover:bg-slate-100 text-xs font-semibold items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
+            >
+              <RefreshCw className="w-3.5 h-3.5 shrink-0" />
+              <span>{t.nav.checkUpdates}</span>
+            </button>
             <PWAInstallButton lang={lang} />
             <button
               type="button"
@@ -1125,6 +1136,7 @@ export default function App() {
               setActiveTab('workout');
             }}
             onOpenAssistant={() => setShowAssistant(true)}
+            onOpenUpdates={() => setShowUpdateModal(true)}
             onOpenProModal={() => setShowProModal(true)}
           />
         )}
@@ -1230,22 +1242,32 @@ export default function App() {
             onError={handleAsyncError}
           />
         )}
-        {!isNativeApk && (
-          <footer className="mt-10 pt-5 border-t border-slate-200 dark:border-[#1d2738] flex flex-wrap items-center justify-between gap-3 text-xs text-slate-500 dark:text-slate-400">
-            <span>{t.website.footerCopyright}</span>
-            <a
-              href="/download"
-              onClick={(e) => {
-                e.preventDefault();
-                openWebsiteView();
-              }}
+        <footer className="mt-10 pt-5 border-t border-slate-200 dark:border-[#1d2738] flex flex-wrap items-center justify-between gap-3 text-xs text-slate-500 dark:text-slate-400">
+          <span>{t.website.footerCopyright}</span>
+          <div className="flex flex-wrap items-center gap-4">
+            <button
+              type="button"
+              onClick={() => setShowUpdateModal(true)}
               className="inline-flex items-center gap-1.5 font-semibold text-teal-700 dark:text-teal-300 hover:underline"
             >
-              <span>{t.nav.officialWebsite}</span>
-              <ExternalLink className="w-3.5 h-3.5 shrink-0" />
-            </a>
-          </footer>
-        )}
+              <RefreshCw className="w-3.5 h-3.5 shrink-0" />
+              <span>{t.updates.checkBtn}</span>
+            </button>
+            {!isNativeApk && (
+              <a
+                href="/download"
+                onClick={(e) => {
+                  e.preventDefault();
+                  openWebsiteView();
+                }}
+                className="inline-flex items-center gap-1.5 font-semibold text-teal-700 dark:text-teal-300 hover:underline"
+              >
+                <span>{t.nav.officialWebsite}</span>
+                <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+              </a>
+            )}
+          </div>
+        </footer>
       </main>
 
       {/* Fixed Mobile Bottom Navigation Bar */}
@@ -1295,6 +1317,13 @@ export default function App() {
         isOpen={showAssistant}
         onOpen={() => setShowAssistant(true)}
         onClose={() => setShowAssistant(false)}
+      />
+
+      <AppUpdateModal
+        isOpen={showUpdateModal}
+        lang={lang}
+        isNativeApk={isNativeApk}
+        onClose={() => setShowUpdateModal(false)}
       />
     </div>
   );

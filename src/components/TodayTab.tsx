@@ -5,11 +5,14 @@ import {
   Flame,
   Home,
   Plus,
+  RefreshCw,
   Scale,
+  Smartphone,
   Sparkles,
   Trash2,
   Watch,
 } from 'lucide-react';
+import { APP_VERSION } from '../domain/appVersion';
 import { ParsedHealthRecord } from '../domain/healthImport';
 import { getStrings } from '../domain/i18n';
 import { formatEpochDay, getLocalEpochDay, ProfileValidator } from '../domain/nutrition';
@@ -92,6 +95,7 @@ interface TodayTabProps {
   onNavigateToRecipes?: () => void;
   onNavigateToRunTracker?: () => void;
   onOpenAssistant?: () => void;
+  onOpenUpdates?: () => void;
   onOpenProModal: () => void;
 }
 
@@ -126,10 +130,13 @@ export function TodayTab({
   onNavigateToRecipes,
   onNavigateToRunTracker,
   onOpenAssistant,
+  onOpenUpdates,
   onOpenProModal,
 }: TodayTabProps) {
-  const t = getStrings(lang).today;
-  const runStrings = getStrings(lang).running;
+  const allStrings = getStrings(lang);
+  const t = allStrings.today;
+  const uStrings = allStrings.updates;
+  const runStrings = allStrings.running;
   const unitLabel = getUnitLabel(weightUnit, lang);
 
   const [mealName, setMealName] = useState('');
@@ -664,6 +671,38 @@ export function TodayTab({
         meals={meals}
         onOpenProModal={onOpenProModal}
       />
+
+      {/* Dedicated App & Android APK Update Center Card */}
+      {onOpenUpdates && (
+        <section className="rounded-2xl border border-slate-200 bg-white dm-card p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="flex items-start gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-xl bg-teal-50 dark:bg-teal-950/60 border border-teal-100 dark:border-teal-900/60 text-teal-700 dark:text-teal-300 flex items-center justify-center shrink-0">
+              <Smartphone className="w-5 h-5" />
+            </div>
+            <div className="min-w-0 space-y-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-slate-100">
+                  {uStrings.cardTitle}
+                </h3>
+                <span className="rounded-lg bg-slate-100 dark:bg-[#1a2435] px-2 py-0.5 text-[11px] font-mono font-semibold text-slate-700 dark:text-slate-300">
+                  v{APP_VERSION}
+                </span>
+              </div>
+              <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+                {uStrings.cardDesc}
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onOpenUpdates}
+            className="min-h-[44px] w-full sm:w-auto px-4 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2 sm:whitespace-nowrap shrink-0 transition-colors"
+          >
+            <RefreshCw className="w-4 h-4 shrink-0" />
+            <span>{uStrings.checkBtn}</span>
+          </button>
+        </section>
+      )}
 
       {/* Responsive Google AdSense Banner (Free Tier Only) */}
       <GoogleAdSenseBanner

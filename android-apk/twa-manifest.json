@@ -21,8 +21,8 @@
     "path": "./strength-fitness-release.keystore",
     "alias": "strengthfitness"
   },
-  "appVersionName": "2.0.0",
-  "appVersionCode": 2,
+  "appVersionName": "2.0.1",
+  "appVersionCode": 3,
   "shortcuts": [],
   "generatorApp": "bubblewrap-cli",
   "webManifestUrl": "https://ais-pre-7e2sgssjjkgmcy7cowr4ne-708842245069.europe-west3.run.app/manifest.webmanifest",
@@ -38,5 +38,5 @@
   "fingerprints": [],
   "additionalTrustedOrigins": [],
   "retainedBundles": [],
-  "appVersion": "2.0.0"
+  "appVersion": "2.0.1"
 }

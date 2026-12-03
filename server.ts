@@ -4,6 +4,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { GoogleGenAI, ThinkingLevel } from '@google/genai';
+import {
+  APP_BUILD_CODE,
+  APP_RELEASE_DATE,
+  APP_RELEASE_HIGHLIGHTS,
+  APP_VERSION,
+} from './src/domain/appVersion.ts';
 
 interface ChatTurnInput {
   role: 'user' | 'model';
@@ -163,14 +169,41 @@ async function startServer() {
   });
 
   app.get('/api/apk-status', (_req, res) => {
+    const envApkUrl = (process.env.VITE_ANDROID_APK_URL ?? '').trim();
     const candidates = [
       path.resolve(__dirname, 'public/downloads/Strength-and-fitness.apk'),
       path.resolve(__dirname, 'dist/downloads/Strength-and-fitness.apk'),
     ];
     const targetPath = candidates.find((p) => fs.existsSync(p)) ?? null;
+    const sizeBytes = targetPath ? fs.statSync(targetPath).size : null;
+    const available = Boolean(envApkUrl || targetPath);
     res.json({
-      available: Boolean(targetPath),
-      url: targetPath ? '/downloads/Strength-and-fitness.apk' : null,
+      available,
+      url: envApkUrl || (targetPath ? '/downloads/Strength-and-fitness.apk' : null),
+      sizeBytes,
+    });
+  });
+
+  app.get('/api/app-version', (_req, res) => {
+    const envApkUrl = (process.env.VITE_ANDROID_APK_URL ?? '').trim();
+    const candidates = [
+      path.resolve(__dirname, 'public/downloads/Strength-and-fitness.apk'),
+      path.resolve(__dirname, 'dist/downloads/Strength-and-fitness.apk'),
+    ];
+    const targetPath = candidates.find((p) => fs.existsSync(p)) ?? null;
+    const apkSizeBytes = targetPath ? fs.statSync(targetPath).size : null;
+    const apkAvailable = Boolean(envApkUrl || targetPath);
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({
+      version: APP_VERSION,
+      buildCode: APP_BUILD_CODE,
+      releasedAt: APP_RELEASE_DATE,
+      appName: 'Strength and fitness',
+      apkAvailable,
+      apkUrl: envApkUrl || (targetPath ? '/downloads/Strength-and-fitness.apk' : null),
+      apkVersion: apkAvailable ? APP_VERSION : null,
+      apkSizeBytes,
+      highlights: APP_RELEASE_HIGHLIGHTS,
     });
   });
 
