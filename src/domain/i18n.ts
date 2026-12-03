@@ -746,6 +746,14 @@ export const STRINGS = {
           'تمت محاولات تسجيل دخول كثيرة خلال وقت قصير. انتظر دقيقة ثم أعد المحاولة.',
         accountExistsDifferentCred:
           'هذا البريد مسجل مسبقاً بطريقة دخول مختلفة.',
+        operationNotAllowed:
+          'تسجيل الدخول بحساب Google غير مفعّل حالياً في إعدادات المصادقة.',
+        userDisabled:
+          'تم تعطيل هذا الحساب مؤقتاً. تواصل مع الدعم أو استخدم حساباً آخر.',
+        invalidCredential:
+          'تعذر التحقق من بيانات تسجيل الدخول. أعد المحاولة من جديد.',
+        internalError:
+          'حدث خطأ داخلي مؤقت أثناء الاتصال بخدمة Google. حاول مرة أخرى أو افتح التطبيق في نافذة متصفح مستقلة.',
         genericSignIn: 'تعذر تسجيل الدخول بحساب Google. حاول مرة أخرى أو افتح التطبيق في المتصفح.',
         genericCreate: 'حدث خطأ أثناء إنشاء الحساب. يرجى المحاولة مرة أخرى.',
         retryBtn: 'إعادة المحاولة',
@@ -1641,6 +1649,14 @@ export const STRINGS = {
           'Too many sign-in attempts in a short time. Please wait a minute and try again.',
         accountExistsDifferentCred:
           'An account already exists with the same email using a different sign-in method.',
+        operationNotAllowed:
+          'Google Sign-In is currently disabled in Firebase Authentication settings.',
+        userDisabled:
+          'This account has been disabled. Try another account or contact support.',
+        invalidCredential:
+          'Could not verify sign-in credentials. Please try again.',
+        internalError:
+          'A temporary authentication error occurred. Try again or open the app in a standalone browser tab.',
         genericSignIn: 'Could not sign in with Google. Try again or open in a standalone browser tab.',
         genericCreate: 'Failed to create account. Please try again.',
         retryBtn: 'Retry',

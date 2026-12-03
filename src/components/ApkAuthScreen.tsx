@@ -9,6 +9,10 @@ import {
 import { AlertTriangle, ArrowLeft, CheckCircle2, LogIn } from 'lucide-react';
 import { getStrings } from '../domain/i18n';
 import { Language } from '../domain/types';
+import {
+  getAuthErrorCode,
+  getFriendlyAuthError,
+} from '../firebase/authErrors';
 import { auth, googleProvider } from '../firebase/firebase';
 
 interface ApkAuthScreenProps {
@@ -29,7 +33,7 @@ export function ApkAuthScreen({ lang }: ApkAuthScreenProps) {
 
       if (!idToken && !accessToken) {
         setStatus('error');
-        setErrorMsg(t.errors.genericSignIn);
+        setErrorMsg(t.errors.invalidCredential);
         return;
       }
 
@@ -45,7 +49,7 @@ export function ApkAuthScreen({ lang }: ApkAuthScreenProps) {
         setErrorMsg(t.errors.networkError);
       }
     },
-    [t.errors.genericSignIn, t.errors.networkError]
+    [t.errors.invalidCredential, t.errors.networkError]
   );
 
   useEffect(() => {
@@ -59,14 +63,13 @@ export function ApkAuthScreen({ lang }: ApkAuthScreenProps) {
       })
       .catch((err) => {
         if (!active) return;
-        const msg = err instanceof Error ? err.message : String(err);
         setStatus('error');
-        setErrorMsg(msg || t.errors.genericSignIn);
+        setErrorMsg(getFriendlyAuthError(err, t.errors, 'signin'));
       });
     return () => {
       active = false;
     };
-  }, [forwardCredential, t.errors.genericSignIn]);
+  }, [forwardCredential, t.errors]);
 
   const handleContinue = async () => {
     setErrorMsg(null);
@@ -75,10 +78,7 @@ export function ApkAuthScreen({ lang }: ApkAuthScreenProps) {
       const result = await signInWithPopup(auth, googleProvider);
       await forwardCredential(result);
     } catch (err) {
-      const code =
-        typeof err === 'object' && err !== null && 'code' in err
-          ? String((err as { code?: unknown }).code)
-          : '';
+      const code = getAuthErrorCode(err);
       if (
         code === 'auth/popup-blocked' ||
         code === 'auth/operation-not-supported-in-this-environment'
@@ -87,19 +87,13 @@ export function ApkAuthScreen({ lang }: ApkAuthScreenProps) {
           await signInWithRedirect(auth, googleProvider);
           return;
         } catch (redirectErr) {
-          const rMsg =
-            redirectErr instanceof Error
-              ? redirectErr.message
-              : String(redirectErr);
           setStatus('error');
-          setErrorMsg(rMsg || t.errors.popupBlocked);
+          setErrorMsg(getFriendlyAuthError(redirectErr, t.errors, 'signin'));
           return;
         }
       }
       setStatus('error');
-      setErrorMsg(
-        code ? `${t.errors.genericSignIn} (${code})` : t.errors.genericSignIn
-      );
+      setErrorMsg(getFriendlyAuthError(err, t.errors, 'signin'));
     }
   };
 

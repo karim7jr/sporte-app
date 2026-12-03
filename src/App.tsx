@@ -285,6 +285,11 @@ export default function App() {
       }
     };
 
+    const redirectGuardTimer = window.setTimeout(() => {
+      redirectSettled = true;
+      finishLoadingIfReady();
+    }, 2000);
+
     void getRedirectResult(auth)
       .then((res) => {
         if (mounted && res?.user) {
@@ -298,6 +303,7 @@ export default function App() {
         }
       })
       .finally(() => {
+        window.clearTimeout(redirectGuardTimer);
         redirectSettled = true;
         finishLoadingIfReady();
       });
@@ -319,6 +325,7 @@ export default function App() {
     });
     return () => {
       mounted = false;
+      window.clearTimeout(redirectGuardTimer);
       unsubAuth();
     };
   }, [isApkAuthMode]);

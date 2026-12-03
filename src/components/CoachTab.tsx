@@ -32,6 +32,10 @@ import {
   toDisplayVolume,
 } from '../domain/units';
 import {
+  getAuthErrorCode,
+  getFriendlyAuthError,
+} from '../firebase/authErrors';
+import {
   AccountType,
   CoachNoteDoc,
   createAccount,
@@ -69,76 +73,6 @@ interface CoachTabProps {
   onSignOut: () => Promise<void>;
   onAccountCreated: (acc: UserAccount) => void;
   onError: (err: unknown) => void;
-}
-
-function getFriendlyAuthError(
-  err: unknown,
-  t: ReturnType<typeof getStrings>['coach'],
-  phase: 'signin' | 'create'
-): string {
-  const code =
-    typeof err === 'object' && err !== null && 'code' in err
-      ? String((err as { code?: unknown }).code)
-      : '';
-  const msg = (
-    err instanceof Error ? err.message : String(err)
-  ).toLowerCase();
-
-  let base: string;
-  if (code === 'auth/popup-blocked' || msg.includes('popup-blocked')) {
-    base = t.errors.popupBlocked;
-  } else if (
-    code === 'auth/popup-closed-by-user' ||
-    code === 'auth/cancelled-popup-request' ||
-    msg.includes('popup-closed-by-user') ||
-    msg.includes('cancelled-popup-request')
-  ) {
-    base = t.errors.popupClosed;
-  } else if (
-    code === 'auth/unauthorized-domain' ||
-    msg.includes('unauthorized-domain')
-  ) {
-    base = t.errors.unauthorizedDomain;
-  } else if (
-    code === 'auth/web-storage-unsupported' ||
-    msg.includes('web-storage-unsupported')
-  ) {
-    base = t.errors.webStorageUnsupported;
-  } else if (
-    code === 'auth/too-many-requests' ||
-    msg.includes('too-many-requests')
-  ) {
-    base = t.errors.tooManyRequests;
-  } else if (
-    code === 'auth/account-exists-with-different-credential' ||
-    msg.includes('account-exists-with-different-credential')
-  ) {
-    base = t.errors.accountExistsDifferentCred;
-  } else if (
-    code === 'auth/network-request-failed' ||
-    code === 'unavailable' ||
-    code === 'deadline-exceeded' ||
-    msg.includes('network-request-failed') ||
-    msg.includes('client is offline') ||
-    msg.includes("backend didn't respond") ||
-    msg.includes('failed to get document') ||
-    msg.includes('deadline-exceeded') ||
-    msg.includes('unavailable') ||
-    msg.includes('failed to fetch') ||
-    msg.includes('network error')
-  ) {
-    base = t.errors.networkError;
-  } else if (
-    code === 'permission-denied' ||
-    msg.includes('permission-denied') ||
-    msg.includes('missing or insufficient permissions')
-  ) {
-    base = t.errors.permissionDenied;
-  } else {
-    base = phase === 'signin' ? t.errors.genericSignIn : t.errors.genericCreate;
-  }
-
-  return code ? `${base} (${code})` : base;
 }
 
 export function CoachTab({
@@ -204,9 +138,9 @@ export function CoachTab({
   useEffect(() => {
     if (redirectAuthError) {
       setIsSigningIn(false);
-      setAuthError(getFriendlyAuthError(redirectAuthError, t, 'signin'));
+      setAuthError(getFriendlyAuthError(redirectAuthError, t.errors, 'signin'));
     }
-  }, [redirectAuthError, t]);
+  }, [redirectAuthError, t.errors]);
 
   useEffect(() => {
     if (!isNativeApk || typeof window === 'undefined') return;
@@ -242,7 +176,7 @@ export function CoachTab({
       );
       onAccountCreated(created);
     } catch (err) {
-      setAuthError(getFriendlyAuthError(err, t, 'create'));
+      setAuthError(getFriendlyAuthError(err, t.errors, 'create'));
     } finally {
       setIsCreating(false);
     }
@@ -355,35 +289,13 @@ export function CoachTab({
                     setIsSigningIn(true);
                     let redirecting = false;
 
-                    // Standalone PWAs (Chrome Android WebAPK / iOS PWA) often lose
-                    // window.opener across tabs, so same-origin redirect is primary.
-                    if (isStandalone && !isInIframe && onSignInRedirect) {
-                      try {
-                        redirecting = true;
-                        await onSignInRedirect();
-                        return;
-                      } catch (redirectErr) {
-                        redirecting = false;
-                        setAuthError(
-                          getFriendlyAuthError(redirectErr, t, 'signin')
-                        );
-                        return;
-                      } finally {
-                        if (!redirecting) {
-                          setIsSigningIn(false);
-                        }
-                      }
-                    }
-
                     try {
                       await onSignIn();
                     } catch (err) {
-                      const code =
-                        typeof err === 'object' && err !== null && 'code' in err
-                          ? String((err as { code?: unknown }).code)
-                          : '';
+                      const code = getAuthErrorCode(err);
                       const shouldAutoRedirect =
                         !isInIframe &&
+                        !isStandalone &&
                         Boolean(onSignInRedirect) &&
                         (code === 'auth/popup-blocked' ||
                           code === 'auth/operation-not-supported-in-this-environment' ||
@@ -398,7 +310,7 @@ export function CoachTab({
                           redirecting = false;
                           setShowRedirectFallback(true);
                           setAuthError(
-                            getFriendlyAuthError(redirectErr, t, 'signin')
+                            getFriendlyAuthError(redirectErr, t.errors, 'signin')
                           );
                           return;
                         }
@@ -407,7 +319,7 @@ export function CoachTab({
                       if (!isInIframe && onSignInRedirect) {
                         setShowRedirectFallback(true);
                       }
-                      setAuthError(getFriendlyAuthError(err, t, 'signin'));
+                      setAuthError(getFriendlyAuthError(err, t.errors, 'signin'));
                     } finally {
                       if (!redirecting) {
                         setIsSigningIn(false);
@@ -430,7 +342,7 @@ export function CoachTab({
                       try {
                         await onSignInRedirect();
                       } catch (err) {
-                        setAuthError(getFriendlyAuthError(err, t, 'signin'));
+                        setAuthError(getFriendlyAuthError(err, t.errors, 'signin'));
                         setIsSigningIn(false);
                       }
                     }}
