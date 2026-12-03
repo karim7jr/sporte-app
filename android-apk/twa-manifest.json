@@ -23,7 +23,14 @@
   },
   "appVersionName": "2.0.1",
   "appVersionCode": 3,
-  "shortcuts": [],
+  "shortcuts": [
+    {
+      "name": "البحث عن التحديثات",
+      "shortName": "التحديثات",
+      "url": "/?open=updates",
+      "chosenIconUrl": "https://ais-pre-7e2sgssjjkgmcy7cowr4ne-708842245069.europe-west3.run.app/pwa-192x192.png"
+    }
+  ],
   "generatorApp": "bubblewrap-cli",
   "webManifestUrl": "https://ais-pre-7e2sgssjjkgmcy7cowr4ne-708842245069.europe-west3.run.app/manifest.webmanifest",
   "fallbackType": "customtabs",

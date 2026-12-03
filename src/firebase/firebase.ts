@@ -10,7 +10,28 @@ import {
 } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
 
-const app = initializeApp(firebaseConfig);
+const SAME_ORIGIN_AUTH_HOST_PATTERNS = [
+  /^ais-(dev|pre|mob)-7e2sgssjjkgmcy7cowr4ne-708842245069\.europe-west3\.run\.app$/i,
+  /^qowafit-smart-fitness-nutrition(?:-202368938582\.europe-west1\.run\.app|\.ai\.studio)$/i,
+  /^strength-and-fitness-smart-fitness-nutrition(?:-202368938582\.europe-west1\.run\.app|\.ai\.studio)$/i,
+];
+
+function resolveAuthDomain(): string {
+  if (typeof window !== 'undefined' && window.location.protocol === 'https:') {
+    const hostname = window.location.hostname;
+    if (
+      SAME_ORIGIN_AUTH_HOST_PATTERNS.some((pattern) => pattern.test(hostname))
+    ) {
+      return window.location.host;
+    }
+  }
+  return firebaseConfig.authDomain;
+}
+
+const app = initializeApp({
+  ...firebaseConfig,
+  authDomain: resolveAuthDomain(),
+});
 
 function createFirestoreInstance(): Firestore {
   try {

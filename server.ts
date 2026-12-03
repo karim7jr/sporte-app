@@ -31,6 +31,23 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT) || 3000;
 const IS_PROD = process.env.NODE_ENV === 'production';
 
+function readFirebaseAuthDomain(): string {
+  try {
+    const cfgPath = path.resolve(__dirname, 'firebase-applet-config.json');
+    if (fs.existsSync(cfgPath)) {
+      const parsed = JSON.parse(fs.readFileSync(cfgPath, 'utf8')) as {
+        authDomain?: string;
+      };
+      if (parsed.authDomain && /^[a-z0-9.-]+$/i.test(parsed.authDomain)) {
+        return parsed.authDomain;
+      }
+    }
+  } catch {
+    // Fallback below
+  }
+  return 'serious-ability-5drm3.firebaseapp.com';
+}
+
 function createGeminiClient(): GoogleGenAI | null {
   const apiKey = process.env.GEMINI_API_KEY?.trim();
   if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
@@ -162,6 +179,100 @@ function classifyGeminiError(err: unknown): {
 
 async function startServer() {
   const app = express();
+  const firebaseAuthDomain = readFirebaseAuthDomain();
+
+  // Reverse-proxy Firebase Auth helper endpoints on the same origin so
+  // signInWithRedirect & auth iframes work under 3rd-party storage partitioning
+  // (Chrome Android WebAPK, mobile browsers, and Safari).
+  app.use(['/__/auth', '/__/firebase'], async (req, res) => {
+    try {
+      const targetUrl = `https://${firebaseAuthDomain}${req.originalUrl}`;
+      const forwardHeaders = new Headers();
+      for (const headerName of [
+        'accept',
+        'accept-language',
+        'content-type',
+        'cookie',
+        'user-agent',
+      ]) {
+        const val = req.headers[headerName];
+        if (typeof val === 'string' && val.length > 0) {
+          forwardHeaders.set(headerName, val);
+        }
+      }
+      forwardHeaders.set('host', firebaseAuthDomain);
+
+      let bodyBuffer: Buffer | undefined;
+      if (req.method !== 'GET' && req.method !== 'HEAD') {
+        const chunks: Buffer[] = [];
+        for await (const chunk of req) {
+          chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+        }
+        if (chunks.length > 0) {
+          bodyBuffer = Buffer.concat(chunks);
+        }
+      }
+
+      const upstream = await fetch(targetUrl, {
+        method: req.method,
+        headers: forwardHeaders,
+        body: bodyBuffer ? new Uint8Array(bodyBuffer) : undefined,
+        redirect: 'manual',
+      });
+
+      const reqHost = req.get('host');
+      const reqProto =
+        (typeof req.headers['x-forwarded-proto'] === 'string'
+          ? req.headers['x-forwarded-proto'].split(',')[0].trim()
+          : req.protocol) || 'https';
+
+      upstream.headers.forEach((value, key) => {
+        const lower = key.toLowerCase();
+        if (
+          lower === 'content-encoding' ||
+          lower === 'content-length' ||
+          lower === 'transfer-encoding' ||
+          lower === 'connection' ||
+          lower === 'set-cookie' ||
+          lower === 'alt-svc'
+        ) {
+          return;
+        }
+        if (
+          lower === 'location' &&
+          reqHost &&
+          value.startsWith(`https://${firebaseAuthDomain}/__/`)
+        ) {
+          const rewritten = value.replace(
+            `https://${firebaseAuthDomain}`,
+            `${reqProto}://${reqHost}`
+          );
+          res.setHeader('location', rewritten);
+          return;
+        }
+        res.setHeader(key, value);
+      });
+
+      const getSetCookie = (
+        upstream.headers as unknown as { getSetCookie?: () => string[] }
+      ).getSetCookie;
+      if (typeof getSetCookie === 'function') {
+        const cookies = getSetCookie
+          .call(upstream.headers)
+          .map((c) => c.replace(/;\s*Domain=[^;]+/gi, ''));
+        if (cookies.length > 0) {
+          res.setHeader('set-cookie', cookies);
+        }
+      }
+
+      res.status(upstream.status);
+      const payload = Buffer.from(await upstream.arrayBuffer());
+      res.send(payload);
+    } catch {
+      res.status(502).type('text/plain').send('Auth proxy unavailable.');
+    }
+  });
+
   app.use(express.json({ limit: '1mb' }));
 
   app.get('/api/health', (_req, res) => {

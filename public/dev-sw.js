@@ -68,6 +68,7 @@ self.addEventListener('fetch', (event) => {
     url.origin === self.location.origin &&
     !url.pathname.startsWith('/@') &&
     !url.pathname.startsWith('/__') &&
+    !url.pathname.startsWith('/api/') &&
     !url.pathname.startsWith('/downloads/') &&
     !url.pathname.endsWith('.apk')
   ) {

@@ -86,6 +86,21 @@ function detectWebsiteRoute(): boolean {
 
 type TabKey = 'today' | 'workout' | 'catalog' | 'profile' | 'coach';
 
+function detectInitialTab(): TabKey {
+  if (typeof window === 'undefined') return 'today';
+  const raw = new URLSearchParams(window.location.search).get('tab');
+  if (
+    raw === 'today' ||
+    raw === 'workout' ||
+    raw === 'catalog' ||
+    raw === 'profile' ||
+    raw === 'coach'
+  ) {
+    return raw;
+  }
+  return 'today';
+}
+
 function buildDefaultSets(
   exercise: Exercise,
   history: SavedWorkoutSession[],
@@ -115,7 +130,7 @@ function buildDefaultSets(
 
 export default function App() {
   const [data, setData] = useState<AppPersistedData>(() => loadAppData());
-  const [activeTab, setActiveTab] = useState<TabKey>('today');
+  const [activeTab, setActiveTab] = useState<TabKey>(() => detectInitialTab());
   const [workoutMode, setWorkoutMode] = useState<WorkoutWorkspaceMode>('gym');
   const [profileSection, setProfileSection] =
     useState<ProfileSectionMode>('calculator');
@@ -137,7 +152,10 @@ export default function App() {
   const [videoExercise, setVideoExercise] = useState<Exercise | null>(null);
   const [showProModal, setShowProModal] = useState(false);
   const [showAssistant, setShowAssistant] = useState(false);
-  const [showUpdateModal, setShowUpdateModal] = useState(false);
+  const [showUpdateModal, setShowUpdateModal] = useState(() => {
+    if (typeof window === 'undefined') return false;
+    return new URLSearchParams(window.location.search).get('open') === 'updates';
+  });
   const lastSyncedSnapshotRef = useRef<string>('');
   const progressPayloadRef = useRef<Omit<
     TraineeProgressDoc,
@@ -257,12 +275,37 @@ export default function App() {
       setAuthLoading(false);
       return;
     }
-    void getRedirectResult(auth).catch((err) => {
-      setRedirectAuthError(err);
-    });
+    let mounted = true;
+    let redirectSettled = false;
+    let authSettled = false;
+
+    const finishLoadingIfReady = () => {
+      if (mounted && redirectSettled && authSettled) {
+        setAuthLoading(false);
+      }
+    };
+
+    void getRedirectResult(auth)
+      .then((res) => {
+        if (mounted && res?.user) {
+          setFirebaseUser(res.user);
+          setRedirectAuthError(null);
+        }
+      })
+      .catch((err) => {
+        if (mounted) {
+          setRedirectAuthError(err);
+        }
+      })
+      .finally(() => {
+        redirectSettled = true;
+        finishLoadingIfReady();
+      });
+
     const unsubAuth = onAuthStateChanged(auth, (user) => {
+      if (!mounted) return;
       setFirebaseUser(user);
-      setAuthLoading(false);
+      authSettled = true;
       if (!user) {
         setAccount(null);
         setAccountLoadError(null);
@@ -272,8 +315,12 @@ export default function App() {
         setAccountLoadError(null);
         setRedirectAuthError(null);
       }
+      finishLoadingIfReady();
     });
-    return () => unsubAuth();
+    return () => {
+      mounted = false;
+      unsubAuth();
+    };
   }, [isApkAuthMode]);
 
   useEffect(() => {

@@ -169,7 +169,18 @@ export function CoachTab({
   const [showRedirectFallback, setShowRedirectFallback] = useState(false);
   const isInIframe =
     typeof window !== 'undefined' && window.self !== window.top;
+  const isStandalone =
+    typeof window !== 'undefined' &&
+    (window.matchMedia('(display-mode: standalone)').matches ||
+      (window.navigator as unknown as { standalone?: boolean }).standalone ===
+        true);
   const isNativeApk = isRunningInsideNativeApk();
+  const coachTabExternalUrl = (() => {
+    if (typeof window === 'undefined') return '/?tab=coach';
+    const nextUrl = new URL(window.location.href);
+    nextUrl.searchParams.set('tab', 'coach');
+    return nextUrl.toString();
+  })();
 
   useEffect(() => {
     const fallbackName =
@@ -337,6 +348,28 @@ export function CoachTab({
                     setAuthError(null);
                     setShowRedirectFallback(false);
                     setIsSigningIn(true);
+                    let redirecting = false;
+
+                    // Standalone PWAs (Chrome Android WebAPK / iOS PWA) often lose
+                    // window.opener across tabs, so same-origin redirect is primary.
+                    if (isStandalone && !isInIframe && onSignInRedirect) {
+                      try {
+                        redirecting = true;
+                        await onSignInRedirect();
+                        return;
+                      } catch (redirectErr) {
+                        redirecting = false;
+                        setAuthError(
+                          getFriendlyAuthError(redirectErr, t, 'signin')
+                        );
+                        return;
+                      } finally {
+                        if (!redirecting) {
+                          setIsSigningIn(false);
+                        }
+                      }
+                    }
+
                     try {
                       await onSignIn();
                     } catch (err) {
@@ -344,16 +377,36 @@ export function CoachTab({
                         typeof err === 'object' && err !== null && 'code' in err
                           ? String((err as { code?: unknown }).code)
                           : '';
-                      if (
+                      const shouldAutoRedirect =
                         !isInIframe &&
+                        Boolean(onSignInRedirect) &&
                         (code === 'auth/popup-blocked' ||
-                          code === 'auth/operation-not-supported-in-this-environment')
-                      ) {
+                          code === 'auth/operation-not-supported-in-this-environment' ||
+                          code === 'auth/web-storage-unsupported');
+
+                      if (shouldAutoRedirect && onSignInRedirect) {
+                        try {
+                          redirecting = true;
+                          await onSignInRedirect();
+                          return;
+                        } catch (redirectErr) {
+                          redirecting = false;
+                          setShowRedirectFallback(true);
+                          setAuthError(
+                            getFriendlyAuthError(redirectErr, t, 'signin')
+                          );
+                          return;
+                        }
+                      }
+
+                      if (!isInIframe && onSignInRedirect) {
                         setShowRedirectFallback(true);
                       }
                       setAuthError(getFriendlyAuthError(err, t, 'signin'));
                     } finally {
-                      setIsSigningIn(false);
+                      if (!redirecting) {
+                        setIsSigningIn(false);
+                      }
                     }
                   }}
                   className="min-h-[48px] px-6 py-3 rounded-xl bg-teal-600 hover:bg-teal-700 disabled:opacity-60 text-white text-sm font-semibold inline-flex items-center gap-2 transition-colors"
@@ -385,7 +438,7 @@ export function CoachTab({
 
                 {(isInIframe || authError) && typeof window !== 'undefined' && (
                   <a
-                    href={window.location.href}
+                    href={coachTabExternalUrl}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="min-h-[48px] px-5 py-3 rounded-xl border border-slate-200 dm-btn-secondary text-slate-700 dark:text-slate-200 hover:bg-slate-50 text-sm font-semibold inline-flex items-center gap-2 transition-colors"
