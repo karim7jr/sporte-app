@@ -472,6 +472,7 @@ export const STRINGS = {
       cuesTitle: 'نقاط الأداء الصحيح',
       openOnYoutube: 'فتح في يوتيوب',
       closeVideo: 'إغلاق',
+      emptyResults: 'لا توجد تمارين مطابقة لبحثك الحالي. جرّب مسح البحث أو تغيير الفلتر.',
       targetRange: (min: number, max: number, sets: number) => `${sets} مجموعات · ${min}–${max} تكرار`,
       muscles: {
         chest: 'الصدر',
@@ -1366,6 +1367,7 @@ export const STRINGS = {
       cuesTitle: 'Key Form Cues',
       openOnYoutube: 'Watch on YouTube',
       closeVideo: 'Close',
+      emptyResults: 'No exercises match your current search or filter. Try clearing the search box.',
       targetRange: (min: number, max: number, sets: number) => `${sets} sets · ${min}–${max} reps`,
       muscles: {
         chest: 'Chest',
@@ -1781,7 +1783,7 @@ export const STRINGS = {
         {
           step: '1',
           title: 'Tap "Install App on Phone"',
-          desc: 'On Android Chrome, tap Install to add the full app directly to your home screen with all v2.0.0 features.',
+          desc: 'On Android Chrome, tap Install to add the full app directly to your home screen with all v2.0.1 features.',
         },
         {
           step: '2',

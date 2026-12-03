@@ -116,8 +116,13 @@ function getFriendlyAuthError(
     base = t.errors.accountExistsDifferentCred;
   } else if (
     code === 'auth/network-request-failed' ||
+    code === 'unavailable' ||
+    code === 'deadline-exceeded' ||
     msg.includes('network-request-failed') ||
     msg.includes('client is offline') ||
+    msg.includes("backend didn't respond") ||
+    msg.includes('failed to get document') ||
+    msg.includes('deadline-exceeded') ||
     msg.includes('unavailable') ||
     msg.includes('failed to fetch') ||
     msg.includes('network error')

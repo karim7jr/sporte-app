@@ -311,7 +311,7 @@ export function DownloadWebsitePage({
           </div>
         </section>
 
-        {/* What's New in v2.0.0 Release Section */}
+        {/* What's New in v2.0.1 Release Section */}
         <section
           id="whats-new"
           className="rounded-3xl border border-teal-200 dark:border-teal-900/70 bg-teal-50/50 dark:bg-teal-950/20 p-6 sm:p-8 space-y-6"

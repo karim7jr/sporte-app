@@ -771,6 +771,8 @@ export default function App() {
         sets: buildDefaultSets(exercise, data.workoutHistory, weightUnit),
       }));
 
+    if (exercises.length === 0) return;
+
     setData((prev) => ({
       ...prev,
       activeSession: {

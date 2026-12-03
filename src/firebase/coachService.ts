@@ -375,20 +375,24 @@ export async function syncTraineeProgress(
   payload: Omit<TraineeProgressDoc, 'traineeId' | 'coachId' | 'displayName'>
 ): Promise<void> {
   const path = `trainee_progress/${traineeUid}`;
+  const progRef = doc(db, 'trainee_progress', traineeUid);
   const fields = buildTraineeProgressFields(traineeUid, coachId, displayName, payload);
   try {
     const { traineeId: _tid, ...updateFields } = fields;
     void _tid;
-    await updateDoc(doc(db, 'trainee_progress', traineeUid), updateFields);
+    await updateDoc(progRef, updateFields);
   } catch (error) {
     const code =
       typeof error === 'object' && error !== null && 'code' in error
         ? String((error as { code?: unknown }).code)
         : '';
-    if (code === 'not-found') {
+    if (code === 'not-found' || code === 'permission-denied') {
       try {
-        await setDoc(doc(db, 'trainee_progress', traineeUid), fields);
-        return;
+        const snap = await getDoc(progRef);
+        if (!snap.exists()) {
+          await setDoc(progRef, fields);
+          return;
+        }
       } catch (createErr) {
         handleFirestoreError(createErr, OperationType.CREATE, path);
       }

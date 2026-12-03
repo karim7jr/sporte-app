@@ -181,68 +181,74 @@ export function CatalogTab({
         })}
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-        {filtered.map((exercise) => {
-          const inSession = activeExerciseIds.includes(exercise.id);
-          return (
-            <article
-              key={exercise.id}
-              className="rounded-2xl border border-slate-200 bg-white dm-card p-5 flex flex-col justify-between gap-4"
-            >
-              <div>
-                <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">
-                  {exercise.name[lang]}
-                </h3>
-                <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                  {t.muscles[exercise.muscle]} · {t.equipment[exercise.equipment]} ·{' '}
-                  {t.targetRange(
-                    exercise.repRangeMin,
-                    exercise.repRangeMax,
-                    exercise.defaultSets
-                  )}
-                </p>
-                <p className="mt-3 text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
-                  {exercise.cues[lang]}
-                </p>
-              </div>
+      {filtered.length === 0 ? (
+        <div className="rounded-2xl border border-dashed border-slate-200 dark:border-[#2a384f] bg-white dm-card p-8 text-center text-sm text-slate-500 dark:text-slate-400">
+          {t.emptyResults}
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          {filtered.map((exercise) => {
+            const inSession = activeExerciseIds.includes(exercise.id);
+            return (
+              <article
+                key={exercise.id}
+                className="rounded-2xl border border-slate-200 bg-white dm-card p-5 flex flex-col justify-between gap-4"
+              >
+                <div>
+                  <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">
+                    {exercise.name[lang]}
+                  </h3>
+                  <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                    {t.muscles[exercise.muscle]} · {t.equipment[exercise.equipment]} ·{' '}
+                    {t.targetRange(
+                      exercise.repRangeMin,
+                      exercise.repRangeMax,
+                      exercise.defaultSets
+                    )}
+                  </p>
+                  <p className="mt-3 text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+                    {exercise.cues[lang]}
+                  </p>
+                </div>
 
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => onWatchVideo(exercise)}
-                  className="min-h-[44px] px-3.5 py-2 rounded-xl border border-slate-200 bg-slate-50 dm-btn-secondary hover:bg-slate-100 text-slate-800 dark:text-slate-100 text-xs font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
-                >
-                  <PlayCircle className="w-4 h-4 text-teal-600 dark:text-teal-400" />
-                  <span>{t.watchVideo}</span>
-                </button>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => onWatchVideo(exercise)}
+                    className="min-h-[44px] px-3.5 py-2 rounded-xl border border-slate-200 bg-slate-50 dm-btn-secondary hover:bg-slate-100 text-slate-800 dark:text-slate-100 text-xs font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
+                  >
+                    <PlayCircle className="w-4 h-4 text-teal-600 dark:text-teal-400" />
+                    <span>{t.watchVideo}</span>
+                  </button>
 
-                <button
-                  type="button"
-                  onClick={() => onAddExercise(exercise)}
-                  disabled={inSession}
-                  className={`min-h-[44px] flex-1 px-4 py-2 rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors ${
-                    inSession
-                      ? 'bg-teal-50 dark:bg-teal-950/50 text-teal-700 dark:text-teal-300 border border-teal-200 dark:border-teal-800'
-                      : 'bg-teal-600 hover:bg-teal-700 text-white'
-                  }`}
-                >
-                  {inSession ? (
-                    <>
-                      <Check className="w-4 h-4 shrink-0" />
-                      <span>{t.added}</span>
-                    </>
-                  ) : (
-                    <>
-                      <Plus className="w-4 h-4 shrink-0" />
-                      <span>{t.addToSession}</span>
-                    </>
-                  )}
-                </button>
-              </div>
-            </article>
-          );
-        })}
-      </div>
+                  <button
+                    type="button"
+                    onClick={() => onAddExercise(exercise)}
+                    disabled={inSession}
+                    className={`min-h-[44px] flex-1 px-4 py-2 rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors ${
+                      inSession
+                        ? 'bg-teal-50 dark:bg-teal-950/50 text-teal-700 dark:text-teal-300 border border-teal-200 dark:border-teal-800'
+                        : 'bg-teal-600 hover:bg-teal-700 text-white'
+                    }`}
+                  >
+                    {inSession ? (
+                      <>
+                        <Check className="w-4 h-4 shrink-0" />
+                        <span>{t.added}</span>
+                      </>
+                    ) : (
+                      <>
+                        <Plus className="w-4 h-4 shrink-0" />
+                        <span>{t.addToSession}</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      )}
 
       <GoogleAdSenseBanner
         lang={lang}
