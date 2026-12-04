@@ -180,7 +180,7 @@ export function WorkoutTab({
               key={mode.key}
               type="button"
               onClick={() => onChangeWorkoutMode(mode.key)}
-              className={`min-h-[44px] px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 transition-colors ${
+              className={`pressable min-h-[44px] px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 ${
                 active
                   ? 'bg-white text-slate-900 shadow-sm dm-thumb dark:text-slate-50'
                   : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
@@ -193,6 +193,7 @@ export function WorkoutTab({
         })}
       </div>
 
+      <div key={workoutMode} className="animate-view-enter space-y-6">
       {workoutMode === 'run' ? (
         <RunTrackerSection
           lang={lang}
@@ -298,7 +299,7 @@ export function WorkoutTab({
                 {visibleTemplates.map((tpl) => (
                   <div
                     key={tpl.id}
-                    className="rounded-xl border border-slate-200 p-4 flex flex-col justify-between gap-4 bg-slate-50/70 dm-block"
+                    className="card-hover rounded-xl border border-slate-200 p-4 flex flex-col justify-between gap-4 bg-slate-50/70 dm-block"
                   >
                     <div>
                       <h4 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
@@ -312,7 +313,7 @@ export function WorkoutTab({
                     <button
                       type="button"
                       onClick={() => onStartTemplate(tpl)}
-                      className="min-h-[44px] w-full px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold transition-colors"
+                      className="pressable min-h-[44px] w-full px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold"
                     >
                       {t.startTemplate}
                     </button>
@@ -618,6 +619,7 @@ export function WorkoutTab({
       </section>
         </>
       )}
+      </div>
     </div>
   );
 }

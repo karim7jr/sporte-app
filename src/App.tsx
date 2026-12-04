@@ -38,17 +38,19 @@ import { WorkoutTab, WorkoutWorkspaceMode } from './components/WorkoutTab';
 import { EXERCISE_CATALOG, WorkoutTemplate } from './domain/exerciseCatalog';
 import { ParsedHealthRecord } from './domain/healthImport';
 import { getStrings } from './domain/i18n';
+import { verifyStripeCheckoutSession } from './domain/monetization';
 import { getLocalEpochDay } from './domain/nutrition';
 import { ProgressionEngine } from './domain/progressionEngine';
 import {
   Exercise,
   HealthSyncSource,
   MealEntry,
-  PlanTier,
+  ReminderSettings,
   SavedRunSession,
   SavedWorkoutSession,
   SessionExercise,
   SetLog,
+  SubscriptionRecord,
   ThemeMode,
   UserProfile,
   WeightUnit,
@@ -66,6 +68,7 @@ import { useAndroidHealthBridge } from './hooks/useAndroidHealthBridge';
 import { useOfflineSync } from './hooks/useOfflineSync';
 import { isRunningInsideNativeApk } from './hooks/usePWAInstall';
 import { useRestTimer } from './hooks/useRestTimer';
+import { useSmartReminders } from './hooks/useSmartReminders';
 import {
   AppPersistedData,
   getRecentSessionsForExercise,
@@ -151,6 +154,9 @@ export default function App() {
   const [cloudError, setCloudError] = useState<string | null>(null);
   const [videoExercise, setVideoExercise] = useState<Exercise | null>(null);
   const [showProModal, setShowProModal] = useState(false);
+  const [paymentStatusBanner, setPaymentStatusBanner] = useState<
+    'verifying' | 'verified' | 'cancelled' | 'verify_failed' | null
+  >(null);
   const [showAssistant, setShowAssistant] = useState(false);
   const [showUpdateModal, setShowUpdateModal] = useState(() => {
     if (typeof window === 'undefined') return false;
@@ -174,6 +180,41 @@ export default function App() {
   const t = getStrings(lang);
 
   const restTimer = useRestTimer(lang);
+
+  const todayWaterMl = useMemo(
+    () => data.waterIntake.find((w) => w.dateEpochDay === todayEpochDay)?.ml ?? 0,
+    [data.waterIntake, todayEpochDay]
+  );
+
+  const hasCompletedWorkoutToday = useMemo(
+    () =>
+      data.workoutHistory.some(
+        (s) => getLocalEpochDay(new Date(s.startedAt)) === todayEpochDay
+      ),
+    [data.workoutHistory, todayEpochDay]
+  );
+
+  const handleUpdateReminderSettings = useCallback(
+    (patch: Partial<ReminderSettings>) => {
+      setData((prev) => ({
+        ...prev,
+        reminderSettings: {
+          ...prev.reminderSettings,
+          ...patch,
+        },
+      }));
+    },
+    []
+  );
+
+  const smartReminders = useSmartReminders({
+    lang,
+    settings: data.reminderSettings,
+    todayWaterMl,
+    dailyWaterGoalMl: data.dailyWaterGoalMl,
+    hasCompletedWorkoutToday,
+    onUpdateSettings: handleUpdateReminderSettings,
+  });
 
   const handleAsyncError = useCallback((err: unknown) => {
     if (isOfflineOrNetworkError(err)) {
@@ -244,6 +285,50 @@ export default function App() {
       window.clearInterval(id);
       window.removeEventListener('focus', syncDay);
     };
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    const paymentState = params.get('payment');
+    const sessionId = params.get('session_id');
+    if (!paymentState) return;
+
+    params.delete('payment');
+    params.delete('session_id');
+    const remaining = params.toString();
+    const cleanUrl = `${window.location.pathname}${remaining ? `?${remaining}` : ''}${window.location.hash}`;
+    window.history.replaceState(null, '', cleanUrl);
+
+    if (paymentState === 'cancelled') {
+      setPaymentStatusBanner('cancelled');
+      return;
+    }
+
+    if (paymentState === 'success' && sessionId) {
+      let active = true;
+      setPaymentStatusBanner('verifying');
+      void verifyStripeCheckoutSession(sessionId)
+        .then((result) => {
+          if (!active) return;
+          if (result.verified && result.subscription) {
+            setData((prev) => ({
+              ...prev,
+              planTier: result.subscription!.tier,
+              subscription: result.subscription!,
+            }));
+            setPaymentStatusBanner('verified');
+          } else {
+            setPaymentStatusBanner('verify_failed');
+          }
+        })
+        .catch(() => {
+          if (active) setPaymentStatusBanner('verify_failed');
+        });
+      return () => {
+        active = false;
+      };
+    }
   }, []);
 
   useEffect(() => {
@@ -560,9 +645,21 @@ export default function App() {
     setData((prev) => ({ ...prev, weightUnit: unit }));
   };
 
-  const handleChangePlanTier = (tier: PlanTier) => {
-    setData((prev) => ({ ...prev, planTier: tier }));
-  };
+  const handleActivateSubscription = useCallback((record: SubscriptionRecord) => {
+    setData((prev) => ({
+      ...prev,
+      planTier: record.tier,
+      subscription: record,
+    }));
+  }, []);
+
+  const handleDowngradeToFree = useCallback(() => {
+    setData((prev) => ({
+      ...prev,
+      planTier: 'free',
+      subscription: null,
+    }));
+  }, []);
 
   const handleSaveProfile = (profile: UserProfile) => {
     setData((prev) => ({ ...prev, profile }));
@@ -638,6 +735,37 @@ export default function App() {
       };
     });
   };
+
+  const handleAddWater = useCallback((deltaMl: number) => {
+    const day = getLocalEpochDay();
+    setTodayEpochDay(day);
+    setData((prev) => {
+      const existing = prev.waterIntake.find((w) => w.dateEpochDay === day);
+      const nextMl = Math.min(10000, Math.max(0, (existing?.ml ?? 0) + deltaMl));
+      const others = prev.waterIntake.filter((w) => w.dateEpochDay !== day);
+      return {
+        ...prev,
+        waterIntake: [
+          { dateEpochDay: day, ml: nextMl, updatedAt: Date.now() },
+          ...others,
+        ].sort((a, b) => b.dateEpochDay - a.dateEpochDay),
+      };
+    });
+  }, []);
+
+  const handleResetWater = useCallback(() => {
+    const day = getLocalEpochDay();
+    setTodayEpochDay(day);
+    setData((prev) => ({
+      ...prev,
+      waterIntake: prev.waterIntake.filter((w) => w.dateEpochDay !== day),
+    }));
+  }, []);
+
+  const handleUpdateWaterGoal = useCallback((goalMl: number) => {
+    const clamped = Math.min(5000, Math.max(1500, Math.round(goalMl / 250) * 250));
+    setData((prev) => ({ ...prev, dailyWaterGoalMl: clamped }));
+  }, []);
 
   const handleSaveTodayActivity = useCallback(
     (entry: {
@@ -1090,34 +1218,13 @@ export default function App() {
             })}
           </nav>
 
-          <div className="flex items-center gap-1 sm:gap-2 shrink-0">
-            {!isNativeApk && (
-              <a
-                href="/download"
-                onClick={(e) => {
-                  e.preventDefault();
-                  openWebsiteView();
-                }}
-                className="hidden md:inline-flex min-h-[40px] px-3 py-1.5 rounded-xl border border-slate-200 dm-btn-secondary text-slate-700 dark:text-slate-200 hover:bg-slate-100 text-xs font-semibold items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
-              >
-                <ExternalLink className="w-3.5 h-3.5 shrink-0" />
-                <span>{t.nav.officialWebsite}</span>
-              </a>
-            )}
-            <button
-              type="button"
-              onClick={() => setShowUpdateModal(true)}
-              className="hidden md:inline-flex min-h-[40px] px-3 py-1.5 rounded-xl border border-slate-200 dm-btn-secondary text-slate-700 dark:text-slate-200 hover:bg-slate-100 text-xs font-semibold items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
-            >
-              <RefreshCw className="w-3.5 h-3.5 shrink-0" />
-              <span>{t.nav.checkUpdates}</span>
-            </button>
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             <PWAInstallButton lang={lang} />
             <button
               type="button"
               onClick={toggleTheme}
               aria-label={theme === 'dark' ? t.nav.lightMode : t.nav.darkMode}
-              className="min-h-[36px] min-w-[36px] sm:min-h-[40px] sm:min-w-[40px] rounded-xl text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#1e293c] flex items-center justify-center transition-colors"
+              className="pressable min-h-[38px] min-w-[38px] sm:min-h-[40px] sm:min-w-[40px] rounded-xl text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#1e293c] flex items-center justify-center"
             >
               {theme === 'dark' ? (
                 <Sun className="w-4 h-4" />
@@ -1128,7 +1235,7 @@ export default function App() {
             <button
               type="button"
               onClick={toggleLanguage}
-              className="min-h-[36px] sm:min-h-[40px] px-2 sm:px-3.5 py-1.5 rounded-xl bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 text-xs font-semibold inline-flex items-center gap-1 sm:gap-1.5 whitespace-nowrap shrink-0 transition-colors"
+              className="pressable min-h-[38px] sm:min-h-[40px] px-2.5 sm:px-3.5 py-1.5 rounded-xl bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
             >
               <Globe className="w-3.5 h-3.5 shrink-0" />
               <span>{t.nav.switchLang}</span>
@@ -1149,11 +1256,80 @@ export default function App() {
           historyCachedCount={offlineSync.historyCachedCount}
           onSyncNow={() => void offlineSync.triggerSync()}
         />
+        {activeTab !== 'today' && smartReminders.activeAlert && (
+          <div
+            role="status"
+            className="animate-card-enter mb-5 rounded-2xl border border-teal-200 dark:border-teal-800/70 bg-teal-50/90 dark:bg-[#10252b] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+          >
+            <div className="min-w-0">
+              <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                {smartReminders.activeAlert.type === 'water'
+                  ? t.today.reminders.bannerWaterTitle
+                  : t.today.reminders.bannerWorkoutTitle}
+              </p>
+              <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-300">
+                {smartReminders.activeAlert.type === 'water'
+                  ? t.today.reminders.bannerWaterBody
+                  : t.today.reminders.bannerWorkoutBody}
+              </p>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => {
+                  if (smartReminders.activeAlert?.type === 'water') {
+                    handleAddWater(250);
+                  } else {
+                    setActiveTab('workout');
+                  }
+                  smartReminders.dismissAlert();
+                }}
+                className="pressable min-h-[40px] px-3.5 py-1.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold whitespace-nowrap"
+              >
+                {smartReminders.activeAlert.type === 'water'
+                  ? t.today.reminders.bannerWaterAction
+                  : t.today.reminders.bannerWorkoutAction}
+              </button>
+              <button
+                type="button"
+                onClick={smartReminders.dismissAlert}
+                className="pressable min-h-[40px] px-3 py-1.5 rounded-xl border border-slate-200 dm-btn-secondary text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-white"
+              >
+                {t.today.reminders.dismissBtn}
+              </button>
+            </div>
+          </div>
+        )}
+        {paymentStatusBanner && (
+          <div
+            role="status"
+            className="animate-card-enter mb-5 rounded-2xl border border-teal-200 dark:border-teal-800/70 bg-teal-50/90 dark:bg-[#10252b] p-4 flex items-center justify-between gap-3"
+          >
+            <p className="text-xs sm:text-sm font-semibold text-slate-900 dark:text-slate-100">
+              {paymentStatusBanner === 'verifying'
+                ? t.monetization.verifyingBanner
+                : paymentStatusBanner === 'verified'
+                ? t.monetization.verifiedBanner
+                : paymentStatusBanner === 'cancelled'
+                ? t.monetization.cancelledBanner
+                : t.monetization.verifyFailedBanner}
+            </p>
+            <button
+              type="button"
+              onClick={() => setPaymentStatusBanner(null)}
+              className="pressable min-h-[36px] px-3 py-1 rounded-xl border border-slate-200 dm-btn-secondary text-xs font-semibold text-slate-700 dark:text-slate-200 shrink-0"
+            >
+              {t.monetization.close}
+            </button>
+          </div>
+        )}
+        <div key={activeTab} className="animate-view-enter">
         {activeTab === 'today' && (
           <TodayTab
             lang={lang}
             weightUnit={weightUnit}
             planTier={planTier}
+            subscription={data.subscription}
             onChangeWeightUnit={handleChangeWeightUnit}
             todayEpochDay={todayEpochDay}
             profile={data.profile}
@@ -1206,10 +1382,28 @@ export default function App() {
               setProfileSection('recipes');
               setActiveTab('profile');
             }}
+            onNavigateToNutritionGuide={() => {
+              setProfileSection('guide');
+              setActiveTab('profile');
+            }}
             onNavigateToRunTracker={() => {
               setWorkoutMode('run');
               setActiveTab('workout');
             }}
+            waterIntake={data.waterIntake}
+            dailyWaterGoalMl={data.dailyWaterGoalMl}
+            onAddWater={handleAddWater}
+            onResetWater={handleResetWater}
+            onUpdateWaterGoal={handleUpdateWaterGoal}
+            reminderSettings={data.reminderSettings}
+            notificationPermission={smartReminders.notificationPermission}
+            activeReminderAlert={smartReminders.activeAlert}
+            onUpdateReminderSettings={handleUpdateReminderSettings}
+            onRequestReminderNotifications={
+              smartReminders.requestNotificationPermission
+            }
+            onTestReminder={smartReminders.testReminder}
+            onDismissReminderAlert={smartReminders.dismissAlert}
             onOpenAssistant={() => setShowAssistant(true)}
             onOpenUpdates={() => setShowUpdateModal(true)}
             onOpenProModal={() => setShowProModal(true)}
@@ -1317,6 +1511,7 @@ export default function App() {
             onError={handleAsyncError}
           />
         )}
+        </div>
         <footer className="mt-10 pt-5 border-t border-slate-200 dark:border-[#1d2738] flex flex-wrap items-center justify-between gap-3 text-xs text-slate-500 dark:text-slate-400">
           <span>{t.website.footerCopyright}</span>
           <div className="flex flex-wrap items-center gap-4">
@@ -1358,13 +1553,17 @@ export default function App() {
               key={item.key}
               type="button"
               onClick={() => setActiveTab(item.key)}
-              className={`min-h-[44px] h-full px-1 flex flex-col items-center justify-center gap-1 transition-colors ${
+              className={`pressable min-h-[44px] h-full px-1 flex flex-col items-center justify-center gap-1 ${
                 active
                   ? 'text-teal-600 dark:text-teal-400'
                   : 'text-slate-500 dark:text-slate-400'
               }`}
             >
-              <Icon className="w-5 h-5" />
+              <Icon
+                className={`w-5 h-5 transition-transform duration-200 ${
+                  active ? 'scale-110' : ''
+                }`}
+              />
               <span className="text-[10px] font-medium whitespace-nowrap truncate max-w-full">
                 {item.label}
               </span>
@@ -1383,7 +1582,13 @@ export default function App() {
         isOpen={showProModal}
         lang={lang}
         planTier={planTier}
-        onChangePlanTier={handleChangePlanTier}
+        subscription={data.subscription}
+        defaultEmail={firebaseUser?.email ?? undefined}
+        weightUnit={weightUnit}
+        workoutHistory={data.workoutHistory}
+        meals={data.meals}
+        onActivateSubscription={handleActivateSubscription}
+        onDowngradeToFree={handleDowngradeToFree}
         onClose={() => setShowProModal(false)}
       />
 

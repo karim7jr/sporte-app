@@ -1,61 +1,314 @@
-import { useEffect, useState } from 'react';
-import { Check, Crown, ExternalLink, X } from 'lucide-react';
+import { FormEvent, useEffect, useState } from 'react';
+import {
+  ArrowLeft,
+  Check,
+  CheckCircle2,
+  CreditCard,
+  Crown,
+  Download,
+  ExternalLink,
+  Lock,
+  Receipt,
+  Smartphone,
+  Sparkles,
+  Tag,
+  X,
+} from 'lucide-react';
 import { getStrings } from '../domain/i18n';
-import { getMonetizationConfig, isProPlan } from '../domain/monetization';
-import { Language, PlanTier } from '../domain/types';
+import {
+  buildFitnessCsvExport,
+  computeOrderSummary,
+  createCheckoutSession,
+  downloadCsvFile,
+  fetchPaymentGatewayConfig,
+  formatUsd,
+  getMonetizationConfig,
+  isProPlan,
+  OrderSummaryBreakdown,
+  PaidPlanTier,
+  PaymentGatewayConfig,
+  validatePromoOnServer,
+} from '../domain/monetization';
+import {
+  Language,
+  MealEntry,
+  PaymentMethodId,
+  PlanTier,
+  SavedWorkoutSession,
+  SubscriptionRecord,
+  WeightUnit,
+} from '../domain/types';
+
+type CheckoutStep = 'plans' | 'checkout' | 'receipt';
 
 interface ProMembershipModalProps {
   isOpen: boolean;
   lang: Language;
   planTier: PlanTier;
-  onChangePlanTier: (tier: PlanTier) => void;
+  subscription: SubscriptionRecord | null;
+  defaultEmail?: string;
+  weightUnit: WeightUnit;
+  workoutHistory: SavedWorkoutSession[];
+  meals: MealEntry[];
+  onActivateSubscription: (record: SubscriptionRecord) => void;
+  onDowngradeToFree: () => void;
   onClose: () => void;
+}
+
+function formatShortDate(epochMs: number, lang: Language): string {
+  try {
+    return new Intl.DateTimeFormat(lang === 'ar' ? 'ar-SA' : 'en-US', {
+      year: 'numeric',
+      month: 'short',
+      day: 'numeric',
+    }).format(new Date(epochMs));
+  } catch {
+    return new Date(epochMs).toISOString().slice(0, 10);
+  }
 }
 
 export function ProMembershipModal({
   isOpen,
   lang,
   planTier,
-  onChangePlanTier,
+  subscription,
+  defaultEmail,
+  weightUnit,
+  workoutHistory,
+  meals,
+  onActivateSubscription,
+  onDowngradeToFree,
   onClose,
 }: ProMembershipModalProps) {
-  const [selectedCycle, setSelectedCycle] = useState<'pro_monthly' | 'pro_annual'>(
+  const t = getStrings(lang).monetization;
+  const localConfig = getMonetizationConfig();
+
+  const [step, setStep] = useState<CheckoutStep>('plans');
+  const [selectedCycle, setSelectedCycle] = useState<PaidPlanTier>(
     planTier === 'pro_monthly' ? 'pro_monthly' : 'pro_annual'
   );
-  const t = getStrings(lang).monetization;
-  const config = getMonetizationConfig();
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethodId>('card');
+  const [gatewayConfig, setGatewayConfig] = useState<PaymentGatewayConfig>({
+    stripeConfigured: false,
+    paymentLinkConfigured: Boolean(
+      localConfig.stripeMonthlyUrl || localConfig.stripeAnnualUrl
+    ),
+    availableMethods: ['card', 'wallet', 'instant'],
+  });
+
+  const [promoInput, setPromoInput] = useState('');
+  const [appliedPromo, setAppliedPromo] = useState<{
+    code: string;
+    discountPercent: number;
+  } | null>(null);
+  const [promoFeedback, setPromoFeedback] = useState<{
+    ok: boolean;
+    message: string;
+  } | null>(null);
+  const [checkingPromo, setCheckingPromo] = useState(false);
+
+  const [billingEmail, setBillingEmail] = useState(
+    defaultEmail ?? subscription?.billingEmail ?? ''
+  );
+  const [checkoutError, setCheckoutError] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [stripeHostedUrl, setStripeHostedUrl] = useState<string | null>(null);
+  const [latestReceipt, setLatestReceipt] = useState<SubscriptionRecord | null>(
+    null
+  );
 
   useEffect(() => {
     if (!isOpen) return;
+    setStep('plans');
+    setSelectedCycle(planTier === 'pro_monthly' ? 'pro_monthly' : 'pro_annual');
+    setCheckoutError(null);
+    setStripeHostedUrl(null);
+    setPromoFeedback(null);
+    setAppliedPromo(null);
+    setPromoInput('');
+    if (defaultEmail || subscription?.billingEmail) {
+      setBillingEmail(defaultEmail ?? subscription?.billingEmail ?? '');
+    }
+
+    let active = true;
+    void fetchPaymentGatewayConfig().then((cfg) => {
+      if (!active) return;
+      setGatewayConfig(cfg);
+      if (cfg.availableMethods.length > 0 && !cfg.availableMethods.includes('card')) {
+        setPaymentMethod(cfg.availableMethods[0]);
+      }
+    });
+
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isOpen, onClose]);
+    return () => {
+      active = false;
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [isOpen, planTier, defaultEmail, subscription?.billingEmail, onClose]);
 
   if (!isOpen) return null;
 
   const isPro = isProPlan(planTier);
-  const checkoutUrl =
+  const orderSummary: OrderSummaryBreakdown = computeOrderSummary(
+    selectedCycle,
+    appliedPromo?.discountPercent ?? 0,
+    appliedPromo?.code ?? null
+  );
+
+  const externalPaymentLink =
     selectedCycle === 'pro_annual'
-      ? config.stripeAnnualUrl
-      : config.stripeMonthlyUrl;
+      ? localConfig.stripeAnnualUrl
+      : localConfig.stripeMonthlyUrl;
+
+  const handleApplyPromo = async () => {
+    const code = promoInput.trim();
+    if (!code) {
+      setAppliedPromo(null);
+      setPromoFeedback(null);
+      return;
+    }
+    setCheckingPromo(true);
+    setPromoFeedback(null);
+    try {
+      const res = await validatePromoOnServer(selectedCycle, code);
+      if (res.valid) {
+        setAppliedPromo({
+          code: res.code,
+          discountPercent: res.discountPercent,
+        });
+        setPromoFeedback({
+          ok: true,
+          message: t.promoAppliedMsg(res.code, res.discountPercent),
+        });
+      } else {
+        setAppliedPromo(null);
+        setPromoFeedback({
+          ok: false,
+          message: t.promoInvalidMsg,
+        });
+      }
+    } catch {
+      setPromoFeedback({
+        ok: false,
+        message: t.promoInvalidMsg,
+      });
+    } finally {
+      setCheckingPromo(false);
+    }
+  };
+
+  const handleConfirmPayment = async (e: FormEvent) => {
+    e.preventDefault();
+    setCheckoutError(null);
+
+    const trimmedEmail = billingEmail.trim();
+    if (trimmedEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+      setCheckoutError(t.emailInvalidMsg);
+      return;
+    }
+
+    setIsSubmitting(true);
+    setStripeHostedUrl(null);
+    try {
+      const res = await createCheckoutSession({
+        planTier: selectedCycle,
+        paymentMethod,
+        ...(trimmedEmail ? { billingEmail: trimmedEmail } : {}),
+        ...(appliedPromo?.code ? { promoCode: appliedPromo.code } : {}),
+      });
+
+      if (res.mode === 'stripe' && res.checkoutUrl) {
+        let insideIframe = false;
+        try {
+          insideIframe = window.self !== window.top;
+        } catch {
+          insideIframe = true;
+        }
+        if (!insideIframe) {
+          window.location.assign(res.checkoutUrl);
+          return;
+        }
+        setStripeHostedUrl(res.checkoutUrl);
+        return;
+      }
+
+      if (res.subscription) {
+        onActivateSubscription(res.subscription);
+        setLatestReceipt(res.subscription);
+        setStep('receipt');
+      }
+    } catch (err) {
+      setCheckoutError(
+        err instanceof Error && err.message
+          ? err.message
+          : t.verifyFailedBanner
+      );
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleExportCsv = () => {
+    const csv = buildFitnessCsvExport(workoutHistory, meals, weightUnit);
+    const todayIso = new Date().toISOString().slice(0, 10);
+    downloadCsvFile(`strength-and-fitness-export-${todayIso}.csv`, csv);
+  };
+
+  const activeRecord = latestReceipt ?? subscription;
+
+  const stepsMeta: { key: CheckoutStep; label: string }[] = [
+    { key: 'plans', label: t.stepPlans },
+    { key: 'checkout', label: t.stepCheckout },
+    { key: 'receipt', label: t.stepReceipt },
+  ];
+
+  const methodCandidates: {
+    id: PaymentMethodId;
+    title: string;
+    desc: string;
+    icon: typeof CreditCard;
+  }[] = [
+    {
+      id: 'card',
+      title: t.methodCardTitle,
+      desc: t.methodCardDesc,
+      icon: CreditCard,
+    },
+    {
+      id: 'wallet',
+      title: t.methodWalletTitle,
+      desc: t.methodWalletDesc,
+      icon: Smartphone,
+    },
+    {
+      id: 'instant',
+      title: t.methodInstantTitle,
+      desc: t.methodInstantDesc,
+      icon: Sparkles,
+    },
+  ];
+  const methodOptions = methodCandidates.filter((opt) =>
+    gatewayConfig.availableMethods.includes(opt.id)
+  );
 
   return (
     <div
       role="dialog"
       aria-modal="true"
       aria-labelledby="pro-modal-title"
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/65 backdrop-blur-sm p-0 sm:p-4"
+      className="animate-backdrop-fade fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/65 backdrop-blur-sm p-0 sm:p-4"
       onClick={onClose}
     >
       <div
-        className="w-full sm:max-w-2xl bg-white border border-slate-200 dm-modal rounded-t-3xl sm:rounded-2xl shadow-2xl overflow-hidden max-h-[92vh] flex flex-col"
+        className="animate-modal-pop w-full sm:max-w-2xl bg-white border border-slate-200 dm-modal rounded-t-3xl sm:rounded-2xl shadow-2xl overflow-hidden max-h-[92vh] flex flex-col"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="sm:hidden w-10 h-1.5 bg-slate-300 dark:bg-slate-600 rounded-full mx-auto mt-3 shrink-0" />
 
+        {/* Header */}
         <div className="px-5 sm:px-6 pt-4 pb-4 border-b border-slate-100 dm-divider flex items-start justify-between gap-4">
           <div className="min-w-0">
             <div className="flex items-center gap-2 text-xs font-medium text-teal-700 dark:text-teal-400">
@@ -77,165 +330,554 @@ export function ProMembershipModal({
             type="button"
             onClick={onClose}
             aria-label={t.close}
-            className="min-h-[44px] min-w-[44px] rounded-xl text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-[#1e293c] hover:text-slate-900 dark:hover:text-slate-100 flex items-center justify-center shrink-0 transition-colors"
+            className="pressable min-h-[44px] min-w-[44px] rounded-xl text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-[#1e293c] hover:text-slate-900 dark:hover:text-slate-100 flex items-center justify-center shrink-0 transition-colors"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        <div className="p-5 sm:p-6 space-y-5 overflow-y-auto">
-          {/* Billing cycle selector */}
-          <div className="flex items-center justify-between gap-3 flex-wrap">
-            <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">
-              {t.billingCycleLabel}
-            </span>
-            <div className="inline-flex items-center gap-1 p-1 rounded-xl border border-slate-200/80 bg-slate-100 dm-track">
-              <button
-                type="button"
-                onClick={() => setSelectedCycle('pro_monthly')}
-                className={`min-h-[40px] px-3.5 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors ${
-                  selectedCycle === 'pro_monthly'
-                    ? 'bg-white text-slate-900 shadow-sm dm-thumb dark:text-slate-50'
-                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+        {/* Step Indicator Strip */}
+        <div className="px-5 sm:px-6 py-2.5 bg-slate-50/80 dark:bg-[#0d1420] border-b border-slate-100 dm-divider grid grid-cols-3 gap-2">
+          {stepsMeta.map((item) => {
+            const active = step === item.key;
+            const passed =
+              (item.key === 'plans' && step !== 'plans') ||
+              (item.key === 'checkout' && step === 'receipt');
+            return (
+              <div
+                key={item.key}
+                className={`text-[11px] sm:text-xs font-semibold truncate text-center py-1 rounded-lg transition-colors ${
+                  active
+                    ? 'text-teal-700 dark:text-teal-300 bg-white dark:bg-[#162132] shadow-xs border border-teal-200/70 dark:border-teal-800/70'
+                    : passed
+                    ? 'text-emerald-700 dark:text-emerald-400'
+                    : 'text-slate-400 dark:text-slate-500'
                 }`}
               >
-                {t.monthlyTab}
-              </button>
-              <button
-                type="button"
-                onClick={() => setSelectedCycle('pro_annual')}
-                className={`min-h-[40px] px-3.5 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors ${
-                  selectedCycle === 'pro_annual'
-                    ? 'bg-white text-slate-900 shadow-sm dm-thumb dark:text-slate-50'
-                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
-                }`}
-              >
-                {t.annualTab}
-              </button>
-            </div>
-          </div>
-
-          {/* 2-Column Plan Comparison */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-stretch">
-            {/* Free Plan */}
-            <div
-              className={`rounded-2xl border p-5 flex flex-col justify-between gap-4 ${
-                !isPro
-                  ? 'border-slate-900 dark:border-[#4b6186] bg-slate-50/70 dm-block'
-                  : 'border-slate-200 bg-white dm-card'
-              }`}
-            >
-              <div>
-                <div className="flex items-baseline justify-between gap-2">
-                  <h4 className="text-base font-bold text-slate-900 dark:text-slate-50">
-                    {t.freeTitle}
-                  </h4>
-                  <span className="font-mono text-lg font-bold tabular-nums text-slate-900 dark:text-slate-50">
-                    $0
-                  </span>
-                </div>
-                <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                  {t.freeSubtitle}
-                </p>
-                <ul className="mt-4 space-y-2.5 text-xs text-slate-600 dark:text-slate-300">
-                  {t.freeFeatures.map((feat) => (
-                    <li key={feat} className="flex items-start gap-2">
-                      <Check className="w-4 h-4 text-slate-500 dark:text-slate-400 shrink-0 mt-0.5" />
-                      <span>{feat}</span>
-                    </li>
-                  ))}
-                </ul>
+                {item.label}
               </div>
+            );
+          })}
+        </div>
 
-              <button
-                type="button"
-                onClick={() => onChangePlanTier('free')}
-                disabled={!isPro}
-                className={`min-h-[44px] w-full px-4 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition-colors ${
-                  !isPro
-                    ? 'bg-slate-200 dark:bg-[#1e293c] text-slate-700 dark:text-slate-300 cursor-default'
-                    : 'border border-slate-200 dm-btn-secondary text-slate-700 dark:text-slate-200 hover:bg-slate-100'
-                }`}
-              >
-                {!isPro ? t.currentPlan : t.switchToFree}
-              </button>
-            </div>
+        {/* Scrollable Content */}
+        <div className="p-5 sm:p-6 overflow-y-auto">
+          <div key={step} className="animate-view-enter space-y-5">
+            {step === 'plans' && (
+              <>
+                {/* Active Subscription Summary (when already Pro) */}
+                {isPro && subscription && (
+                  <section className="rounded-2xl border border-teal-200 dark:border-teal-800/70 bg-teal-50/60 dark:bg-[#10252b] p-4 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 text-xs font-bold text-teal-800 dark:text-teal-300">
+                        <Receipt className="w-4 h-4 shrink-0" />
+                        <span>{t.activeSummaryTitle}</span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={handleExportCsv}
+                        className="pressable min-h-[38px] px-3 py-1.5 rounded-xl bg-white dark:bg-[#162132] border border-teal-200 dark:border-teal-800 text-xs font-semibold text-teal-800 dark:text-teal-200 inline-flex items-center gap-1.5"
+                      >
+                        <Download className="w-3.5 h-3.5 shrink-0" />
+                        <span>{t.exportCsvBtn}</span>
+                      </button>
+                    </div>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+                      <div>
+                        <span className="block text-slate-500 dark:text-slate-400">
+                          {t.receiptLabel}
+                        </span>
+                        <span className="font-mono font-semibold text-slate-900 dark:text-slate-100 tabular-nums">
+                          {subscription.receiptId}
+                        </span>
+                      </div>
+                      <div>
+                        <span className="block text-slate-500 dark:text-slate-400">
+                          {t.amountPaidLabel}
+                        </span>
+                        <span className="font-mono font-semibold text-slate-900 dark:text-slate-100 tabular-nums">
+                          {formatUsd(subscription.amountPaidUsd)}
+                        </span>
+                      </div>
+                      <div>
+                        <span className="block text-slate-500 dark:text-slate-400">
+                          {t.methodLabel}
+                        </span>
+                        <span className="font-semibold text-slate-900 dark:text-slate-100 truncate block">
+                          {subscription.paymentMethodLabel}
+                        </span>
+                      </div>
+                      {subscription.nextBillingAt && (
+                        <div>
+                          <span className="block text-slate-500 dark:text-slate-400">
+                            {t.nextBillingLabel}
+                          </span>
+                          <span className="font-semibold text-slate-900 dark:text-slate-100 tabular-nums">
+                            {formatShortDate(subscription.nextBillingAt, lang)}
+                          </span>
+                        </div>
+                      )}
+                    </div>
+                  </section>
+                )}
 
-            {/* Pro Plan */}
-            <div
-              className={`rounded-2xl border p-5 flex flex-col justify-between gap-4 ${
-                isPro
-                  ? 'border-teal-600 dark:border-teal-400/80 bg-teal-50/40 dark:bg-[#11272e]'
-                  : 'border-teal-300 dark:border-teal-600/60 bg-white dm-block'
-              }`}
-            >
-              <div>
-                <div className="flex items-baseline justify-between gap-2">
-                  <h4 className="text-base font-bold text-slate-900 dark:text-slate-50">
-                    {t.proTitle}
-                  </h4>
-                  <span className="font-mono text-lg font-bold tabular-nums text-teal-700 dark:text-teal-300">
-                    {selectedCycle === 'pro_annual' ? '$24.99/yr' : '$2.99/mo'}
+                {/* Billing Cycle Selector */}
+                <div className="flex items-center justify-between gap-3 flex-wrap">
+                  <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+                    {t.billingCycleLabel}
                   </span>
+                  <div className="inline-flex items-center gap-1 p-1 rounded-xl border border-slate-200/80 bg-slate-100 dm-track">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedCycle('pro_monthly')}
+                      className={`pressable min-h-[40px] px-3.5 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors ${
+                        selectedCycle === 'pro_monthly'
+                          ? 'bg-white text-slate-900 shadow-sm dm-thumb dark:text-slate-50'
+                          : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+                      }`}
+                    >
+                      {t.monthlyTab}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedCycle('pro_annual')}
+                      className={`pressable min-h-[40px] px-3.5 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors ${
+                        selectedCycle === 'pro_annual'
+                          ? 'bg-white text-slate-900 shadow-sm dm-thumb dark:text-slate-50'
+                          : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+                      }`}
+                    >
+                      {t.annualTab}
+                    </button>
+                  </div>
                 </div>
-                <p className="mt-1 text-xs text-teal-700 dark:text-teal-400">
-                  {selectedCycle === 'pro_annual'
-                    ? t.annualSavingsHint
-                    : t.proSubtitle}
-                </p>
-                <ul className="mt-4 space-y-2.5 text-xs text-slate-700 dark:text-slate-200">
-                  {t.proFeatures.map((feat) => (
-                    <li key={feat} className="flex items-start gap-2">
-                      <Check className="w-4 h-4 text-teal-600 dark:text-teal-400 shrink-0 mt-0.5" />
-                      <span>{feat}</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
 
-              <div className="space-y-2">
-                {checkoutUrl ? (
+                {/* 2-Column Plan Comparison */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-stretch">
+                  {/* Free Plan */}
+                  <div
+                    className={`rounded-2xl border p-5 flex flex-col justify-between gap-4 ${
+                      !isPro
+                        ? 'border-slate-900 dark:border-[#4b6186] bg-slate-50/70 dm-block'
+                        : 'border-slate-200 bg-white dm-card'
+                    }`}
+                  >
+                    <div>
+                      <div className="flex items-baseline justify-between gap-2">
+                        <h4 className="text-base font-bold text-slate-900 dark:text-slate-50">
+                          {t.freeTitle}
+                        </h4>
+                        <span className="font-mono text-lg font-bold tabular-nums text-slate-900 dark:text-slate-50">
+                          $0
+                        </span>
+                      </div>
+                      <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                        {t.freeSubtitle}
+                      </p>
+                      <ul className="mt-4 space-y-2.5 text-xs text-slate-600 dark:text-slate-300">
+                        {t.freeFeatures.map((feat) => (
+                          <li key={feat} className="flex items-start gap-2">
+                            <Check className="w-4 h-4 text-slate-500 dark:text-slate-400 shrink-0 mt-0.5" />
+                            <span>{feat}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onDowngradeToFree();
+                        onClose();
+                      }}
+                      disabled={!isPro}
+                      className={`pressable min-h-[44px] w-full px-4 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition-colors ${
+                        !isPro
+                          ? 'bg-slate-200 dark:bg-[#1e293c] text-slate-700 dark:text-slate-300 cursor-default'
+                          : 'border border-slate-200 dm-btn-secondary text-slate-700 dark:text-slate-200 hover:bg-slate-100'
+                      }`}
+                    >
+                      {!isPro ? t.currentPlan : t.switchToFree}
+                    </button>
+                  </div>
+
+                  {/* Pro Plan */}
+                  <div
+                    className={`rounded-2xl border p-5 flex flex-col justify-between gap-4 ${
+                      isPro
+                        ? 'border-teal-600 dark:border-teal-400/80 bg-teal-50/40 dark:bg-[#11272e]'
+                        : 'border-teal-300 dark:border-teal-600/60 bg-white dm-block'
+                    }`}
+                  >
+                    <div>
+                      <div className="flex items-baseline justify-between gap-2">
+                        <h4 className="text-base font-bold text-slate-900 dark:text-slate-50">
+                          {t.proTitle}
+                        </h4>
+                        <span className="font-mono text-lg font-bold tabular-nums text-teal-700 dark:text-teal-300">
+                          {selectedCycle === 'pro_annual' ? '$24.99/yr' : '$2.99/mo'}
+                        </span>
+                      </div>
+                      <p className="mt-1 text-xs text-teal-700 dark:text-teal-400">
+                        {selectedCycle === 'pro_annual'
+                          ? t.annualSavingsHint
+                          : t.proSubtitle}
+                      </p>
+                      <ul className="mt-4 space-y-2.5 text-xs text-slate-700 dark:text-slate-200">
+                        {t.proFeatures.map((feat) => (
+                          <li key={feat} className="flex items-start gap-2">
+                            <Check className="w-4 h-4 text-teal-600 dark:text-teal-400 shrink-0 mt-0.5" />
+                            <span>{feat}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCheckoutError(null);
+                        setStep('checkout');
+                      }}
+                      disabled={planTier === selectedCycle}
+                      className={`pressable min-h-[44px] w-full px-4 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition-colors ${
+                        planTier === selectedCycle
+                          ? 'bg-teal-100 dark:bg-teal-900/50 text-teal-800 dark:text-teal-200 cursor-default'
+                          : 'bg-teal-600 hover:bg-teal-700 text-white shadow-sm'
+                      }`}
+                    >
+                      {planTier === selectedCycle
+                        ? t.currentPlan
+                        : isPro
+                        ? t.switchBillingCycleBtn
+                        : t.continueToCheckoutBtn}
+                    </button>
+                  </div>
+                </div>
+              </>
+            )}
+
+            {step === 'checkout' && (
+              <form onSubmit={handleConfirmPayment} className="space-y-5">
+                <div className="flex items-center justify-between gap-3">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCheckoutError(null);
+                      setStripeHostedUrl(null);
+                      setStep('plans');
+                    }}
+                    className="pressable min-h-[40px] px-3 py-1.5 rounded-xl border border-slate-200 dm-btn-secondary text-xs font-semibold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1.5"
+                  >
+                    <ArrowLeft className="w-3.5 h-3.5 shrink-0 rtl:rotate-180" />
+                    <span>{t.backToPlansBtn}</span>
+                  </button>
+                  <div className="flex items-center gap-1.5 text-xs font-medium text-slate-500 dark:text-slate-400">
+                    <Lock className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400 shrink-0" />
+                    <span>SSL / TLS</span>
+                  </div>
+                </div>
+
+                {/* Order Summary Box */}
+                <section className="rounded-2xl border border-slate-200 bg-slate-50/70 dm-card-muted p-4 space-y-2.5">
+                  <h4 className="text-xs font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                    {t.orderSummaryTitle}
+                  </h4>
+                  <div className="flex items-center justify-between text-xs sm:text-sm">
+                    <span className="text-slate-600 dark:text-slate-300">
+                      {t.planLineLabel}
+                    </span>
+                    <span className="font-semibold text-slate-900 dark:text-slate-100">
+                      {selectedCycle === 'pro_annual' ? t.tierAnnual : t.tierMonthly}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between text-xs sm:text-sm">
+                    <span className="text-slate-600 dark:text-slate-300">
+                      {t.regularPriceLabel}
+                    </span>
+                    <span className="font-mono tabular-nums text-slate-900 dark:text-slate-100">
+                      {formatUsd(orderSummary.baseUsd)}
+                    </span>
+                  </div>
+                  {orderSummary.discountCents > 0 && (
+                    <div className="flex items-center justify-between text-xs sm:text-sm text-emerald-700 dark:text-emerald-400">
+                      <span>
+                        {t.discountLineLabel} ({orderSummary.promoCode})
+                      </span>
+                      <span className="font-mono font-semibold tabular-nums">
+                        -{formatUsd(orderSummary.discountUsd)}
+                      </span>
+                    </div>
+                  )}
+                  <div className="pt-2.5 border-t border-slate-200 dm-divider flex items-center justify-between">
+                    <span className="text-sm font-bold text-slate-900 dark:text-slate-50">
+                      {t.totalDueLabel}
+                    </span>
+                    <span className="text-lg font-bold font-mono tabular-nums text-teal-700 dark:text-teal-300">
+                      {formatUsd(orderSummary.totalUsd)}
+                    </span>
+                  </div>
+                </section>
+
+                {/* Promo Code & Billing Email */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="space-y-1.5">
+                    <label
+                      htmlFor="pro-promo-input"
+                      className="text-xs font-semibold text-slate-700 dark:text-slate-300 flex items-center gap-1.5"
+                    >
+                      <Tag className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400 shrink-0" />
+                      <span>{t.promoLabel}</span>
+                    </label>
+                    <div className="flex gap-2">
+                      <input
+                        id="pro-promo-input"
+                        type="text"
+                        value={promoInput}
+                        onChange={(e) => setPromoInput(e.target.value.toUpperCase())}
+                        placeholder={t.promoPlaceholder}
+                        maxLength={24}
+                        className="min-w-0 flex-1 min-h-[44px] px-3 rounded-xl border border-slate-200 bg-slate-50 dm-input text-xs font-mono uppercase text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => void handleApplyPromo()}
+                        disabled={checkingPromo}
+                        className="pressable min-h-[44px] px-3.5 rounded-xl border border-slate-200 dm-btn-secondary text-xs font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-100 whitespace-nowrap shrink-0"
+                      >
+                        {t.promoApplyBtn}
+                      </button>
+                    </div>
+                    {promoFeedback && (
+                      <p
+                        className={`text-xs font-medium ${
+                          promoFeedback.ok
+                            ? 'text-emerald-700 dark:text-emerald-400'
+                            : 'text-rose-600 dark:text-rose-400'
+                        }`}
+                      >
+                        {promoFeedback.message}
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label
+                      htmlFor="pro-email-input"
+                      className="text-xs font-semibold text-slate-700 dark:text-slate-300 block"
+                    >
+                      {t.emailLabel}
+                    </label>
+                    <input
+                      id="pro-email-input"
+                      type="email"
+                      value={billingEmail}
+                      onChange={(e) => setBillingEmail(e.target.value)}
+                      placeholder={t.emailPlaceholder}
+                      dir="ltr"
+                      className="w-full min-h-[44px] px-3 rounded-xl border border-slate-200 bg-slate-50 dm-input text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500"
+                    />
+                  </div>
+                </div>
+
+                {/* Payment Method Selector */}
+                <div className="space-y-2.5">
+                  <span className="text-xs font-semibold text-slate-700 dark:text-slate-300 block">
+                    {t.paymentMethodTitle}
+                  </span>
+                  <div className="grid grid-cols-1 gap-2.5">
+                    {methodOptions.map((method) => {
+                      const Icon = method.icon;
+                      const selected = paymentMethod === method.id;
+                      return (
+                        <button
+                          key={method.id}
+                          type="button"
+                          onClick={() => setPaymentMethod(method.id)}
+                          className={`pressable min-h-[56px] w-full text-start rounded-xl border p-3.5 flex items-center justify-between gap-3 transition-colors ${
+                            selected
+                              ? 'border-teal-600 dark:border-teal-400 bg-teal-50/50 dark:bg-[#10252b]'
+                              : 'border-slate-200 bg-white dm-card hover:border-slate-300'
+                          }`}
+                        >
+                          <div className="flex items-center gap-3 min-w-0">
+                            <div
+                              className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${
+                                selected
+                                  ? 'bg-teal-600 text-white'
+                                  : 'bg-slate-100 dark:bg-[#1a2435] text-slate-600 dark:text-slate-300'
+                              }`}
+                            >
+                              <Icon className="w-4 h-4" />
+                            </div>
+                            <div className="min-w-0">
+                              <p className="text-xs sm:text-sm font-semibold text-slate-900 dark:text-slate-100">
+                                {method.title}
+                              </p>
+                              <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                                {method.desc}
+                              </p>
+                            </div>
+                          </div>
+                          <span
+                            aria-hidden="true"
+                            className={`w-4 h-4 rounded-full border-2 shrink-0 flex items-center justify-center ${
+                              selected
+                                ? 'border-teal-600 dark:border-teal-400'
+                                : 'border-slate-300 dark:border-slate-600'
+                            }`}
+                          >
+                            {selected && (
+                              <span className="w-2 h-2 rounded-full bg-teal-600 dark:bg-teal-400" />
+                            )}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {checkoutError && (
+                  <p
+                    role="alert"
+                    className="rounded-xl border border-rose-200 dark:border-rose-900/70 bg-rose-50 dark:bg-rose-950/40 px-3.5 py-2.5 text-xs font-medium text-rose-700 dark:text-rose-300"
+                  >
+                    {checkoutError}
+                  </p>
+                )}
+
+                {stripeHostedUrl ? (
                   <a
-                    href={checkoutUrl}
+                    href={stripeHostedUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="min-h-[44px] w-full px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors"
+                    className="pressable min-h-[48px] w-full px-5 py-3 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-sm font-semibold inline-flex items-center justify-center gap-2"
                   >
-                    <span>{t.checkoutLinkBtn}</span>
-                    <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+                    <span>{t.hostedLinkBtn}</span>
+                    <ExternalLink className="w-4 h-4 shrink-0" />
                   </a>
-                ) : null}
+                ) : (
+                  <button
+                    type="submit"
+                    disabled={isSubmitting}
+                    className="pressable min-h-[48px] w-full px-5 py-3 rounded-xl bg-teal-600 hover:bg-teal-700 disabled:opacity-60 text-white text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors"
+                  >
+                    <Lock className="w-4 h-4 shrink-0" />
+                    <span>
+                      {isSubmitting
+                        ? gatewayConfig.stripeConfigured && paymentMethod !== 'instant'
+                          ? t.redirectingStripeBtn
+                          : t.processingPayBtn
+                        : t.payNowBtn(formatUsd(orderSummary.totalUsd))}
+                    </span>
+                  </button>
+                )}
 
-                <button
-                  type="button"
-                  onClick={() => {
-                    onChangePlanTier(selectedCycle);
-                    onClose();
-                  }}
-                  disabled={planTier === selectedCycle}
-                  className={`min-h-[44px] w-full px-4 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition-colors ${
-                    planTier === selectedCycle
-                      ? 'bg-teal-100 dark:bg-teal-900/50 text-teal-800 dark:text-teal-200 cursor-default'
-                      : checkoutUrl
-                      ? 'border border-teal-200 dark:border-teal-800 text-teal-800 dark:text-teal-200 hover:bg-teal-50 dark:hover:bg-teal-950/60'
-                      : 'bg-teal-600 hover:bg-teal-700 text-white'
-                  }`}
-                >
-                  {planTier === selectedCycle
-                    ? t.currentPlan
-                    : checkoutUrl
-                    ? t.activatePreviewBtn
-                    : t.upgradeBtn(
-                        selectedCycle === 'pro_annual' ? '$24.99/yr' : '$2.99/mo'
-                      )}
-                </button>
+                {externalPaymentLink && !stripeHostedUrl && (
+                  <div className="pt-2 border-t border-slate-100 dm-divider flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
+                    <span>{t.hostedLinkNote}</span>
+                    <a
+                      href={externalPaymentLink}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="font-semibold text-teal-700 dark:text-teal-300 inline-flex items-center gap-1 hover:underline"
+                    >
+                      <span>{t.hostedLinkBtn}</span>
+                      <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+                    </a>
+                  </div>
+                )}
+
+                <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+                  {t.securityNote}
+                </p>
+              </form>
+            )}
+
+            {step === 'receipt' && (
+              <div className="space-y-5 text-center py-2">
+                <div className="w-14 h-14 rounded-2xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800/70 text-emerald-600 dark:text-emerald-400 flex items-center justify-center mx-auto">
+                  <CheckCircle2 className="w-8 h-8" />
+                </div>
+
+                <div className="space-y-1.5">
+                  <h4 className="text-lg sm:text-xl font-bold text-slate-900 dark:text-slate-50">
+                    {t.receiptTitle}
+                  </h4>
+                  <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 max-w-md mx-auto leading-relaxed">
+                    {t.receiptSubtitle}
+                  </p>
+                </div>
+
+                {activeRecord && (
+                  <div className="rounded-2xl border border-slate-200 bg-slate-50/70 dm-card-muted p-4 text-start space-y-2.5 max-w-md mx-auto text-xs sm:text-sm">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-slate-500 dark:text-slate-400">
+                        {t.receiptLabel}
+                      </span>
+                      <span className="font-mono font-bold text-slate-900 dark:text-slate-100 tabular-nums">
+                        {activeRecord.receiptId}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-slate-500 dark:text-slate-400">
+                        {t.planLineLabel}
+                      </span>
+                      <span className="font-semibold text-teal-700 dark:text-teal-300">
+                        {activeRecord.tier === 'pro_annual'
+                          ? t.tierAnnual
+                          : t.tierMonthly}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-slate-500 dark:text-slate-400">
+                        {t.amountPaidLabel}
+                      </span>
+                      <span className="font-mono font-semibold text-slate-900 dark:text-slate-100 tabular-nums">
+                        {formatUsd(activeRecord.amountPaidUsd)}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-slate-500 dark:text-slate-400">
+                        {t.methodLabel}
+                      </span>
+                      <span className="font-semibold text-slate-900 dark:text-slate-100">
+                        {activeRecord.paymentMethodLabel}
+                      </span>
+                    </div>
+                    {activeRecord.nextBillingAt && (
+                      <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-200 dm-divider">
+                        <span className="text-slate-500 dark:text-slate-400">
+                          {t.nextBillingLabel}
+                        </span>
+                        <span className="font-semibold text-slate-900 dark:text-slate-100 tabular-nums">
+                          {formatShortDate(activeRecord.nextBillingAt, lang)}
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
+                  <button
+                    type="button"
+                    onClick={handleExportCsv}
+                    className="pressable min-h-[44px] w-full sm:w-auto px-5 py-2.5 rounded-xl border border-slate-200 dm-btn-secondary text-slate-800 dark:text-slate-100 hover:bg-slate-50 text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2"
+                  >
+                    <Download className="w-4 h-4 shrink-0" />
+                    <span>{t.receiptExportBtn}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onClose}
+                    className="pressable min-h-[44px] w-full sm:w-auto px-6 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs sm:text-sm font-semibold"
+                  >
+                    {t.receiptDoneBtn}
+                  </button>
+                </div>
               </div>
-            </div>
+            )}
           </div>
-
-          <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed pt-2 border-t border-slate-100 dm-divider">
-            {checkoutUrl ? t.livePaymentNote : t.sandboxPaymentNote}
-          </p>
         </div>
       </div>
     </div>

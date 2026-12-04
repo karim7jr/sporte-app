@@ -246,7 +246,7 @@ export function SmartAssistantDrawer({
       {/* Assistant Dialog */}
       {isOpen && (
         <div
-          className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
+          className="animate-backdrop-fade fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
           onClick={(e) => {
             if (e.target === e.currentTarget) onClose();
           }}
@@ -255,7 +255,7 @@ export function SmartAssistantDrawer({
             role="dialog"
             aria-modal="true"
             aria-labelledby="smart-assistant-title"
-            className="w-full sm:max-w-2xl h-[88vh] sm:h-[82vh] rounded-t-3xl sm:rounded-2xl border border-slate-200 bg-white dm-modal shadow-2xl flex flex-col overflow-hidden"
+            className="animate-modal-pop w-full sm:max-w-2xl h-[88vh] sm:h-[82vh] rounded-t-3xl sm:rounded-2xl border border-slate-200 bg-white dm-modal shadow-2xl flex flex-col overflow-hidden"
           >
             {/* Header */}
             <header className="px-4 sm:px-5 py-3.5 border-b border-slate-200 dm-divider flex items-start justify-between gap-3 shrink-0">

@@ -1,10 +1,17 @@
-import { FormEvent, useState } from 'react';
+import { FormEvent, useMemo, useState } from 'react';
 import {
   Activity,
+  BarChart3,
+  Bell,
   ChefHat,
   ChevronRight,
+  Crown,
+  Droplets,
+  Dumbbell,
   Flame,
+  Footprints,
   Home,
+  LayoutDashboard,
   Plus,
   RefreshCw,
   Scale,
@@ -16,6 +23,7 @@ import {
 import { APP_VERSION } from '../domain/appVersion';
 import { ParsedHealthRecord } from '../domain/healthImport';
 import { getStrings } from '../domain/i18n';
+import { isProPlan } from '../domain/monetization';
 import { formatEpochDay, getLocalEpochDay, ProfileValidator } from '../domain/nutrition';
 import {
   DailyActivityEntry,
@@ -24,9 +32,12 @@ import {
   MealEntry,
   PlanTier,
   RecoveryCheckIn,
+  ReminderSettings,
   SavedRunSession,
   SavedWorkoutSession,
+  SubscriptionRecord,
   UserProfile,
+  WaterIntakeEntry,
   WeightEntry,
   WeightUnit,
 } from '../domain/types';
@@ -35,22 +46,28 @@ import {
   fromDisplayWeight,
   getUnitLabel,
 } from '../domain/units';
+import { ActiveReminderAlert } from '../hooks/useSmartReminders';
 import { AndroidHealthCard } from './AndroidHealthCard';
 import { AppCoverShowcase } from './AppCoverShowcase';
 import { DailyFitnessTipCard } from './DailyFitnessTipCard';
 import { DailyRecoveryCard } from './DailyRecoveryCard';
 import { GoogleAdSenseBanner } from './GoogleAdSenseBanner';
 import { MembershipSummaryCard } from './MembershipSummaryCard';
+import { RemindersCard } from './RemindersCard';
 import { UnitToggle } from './UnitToggle';
+import { WaterTrackerCard } from './WaterTrackerCard';
 import { WeeklyFrequencyCard } from './WeeklyFrequencyCard';
 import { WeeklyRpeChart } from './WeeklyRpeChart';
 import { WeeklyVolumeChart } from './WeeklyVolumeChart';
 import { WorkoutCalendarCard } from './WorkoutCalendarCard';
 
+type TodayWorkspaceView = 'daily' | 'progress' | 'tools';
+
 interface TodayTabProps {
   lang: Language;
   weightUnit: WeightUnit;
   planTier: PlanTier;
+  subscription: SubscriptionRecord | null;
   onChangeWeightUnit: (unit: WeightUnit) => void;
   todayEpochDay: number;
   profile: UserProfile | null;
@@ -96,16 +113,36 @@ interface TodayTabProps {
   onNavigateToWeightLoss?: () => void;
   onNavigateToRehab?: () => void;
   onNavigateToRecipes?: () => void;
+  onNavigateToNutritionGuide?: () => void;
   onNavigateToRunTracker?: () => void;
+  waterIntake: WaterIntakeEntry[];
+  dailyWaterGoalMl: number;
+  onAddWater: (deltaMl: number) => void;
+  onResetWater: () => void;
+  onUpdateWaterGoal: (goalMl: number) => void;
+  reminderSettings: ReminderSettings;
+  notificationPermission: NotificationPermission | 'unsupported';
+  activeReminderAlert: ActiveReminderAlert | null;
+  onUpdateReminderSettings: (patch: Partial<ReminderSettings>) => void;
+  onRequestReminderNotifications: () => void;
+  onTestReminder: (type: 'water' | 'workout') => void;
+  onDismissReminderAlert: () => void;
   onOpenAssistant?: () => void;
   onOpenUpdates?: () => void;
   onOpenProModal: () => void;
+}
+
+function getWeekStartEpoch(epochDay: number, lang: Language): number {
+  const jsDay = new Date(epochDay * 86_400_000).getUTCDay();
+  const offset = lang === 'ar' ? (jsDay + 1) % 7 : (jsDay + 6) % 7;
+  return epochDay - offset;
 }
 
 export function TodayTab({
   lang,
   weightUnit,
   planTier,
+  subscription,
   onChangeWeightUnit,
   todayEpochDay,
   profile,
@@ -133,7 +170,20 @@ export function TodayTab({
   onNavigateToWeightLoss,
   onNavigateToRehab,
   onNavigateToRecipes,
+  onNavigateToNutritionGuide,
   onNavigateToRunTracker,
+  waterIntake,
+  dailyWaterGoalMl,
+  onAddWater,
+  onResetWater,
+  onUpdateWaterGoal,
+  reminderSettings,
+  notificationPermission,
+  activeReminderAlert,
+  onUpdateReminderSettings,
+  onRequestReminderNotifications,
+  onTestReminder,
+  onDismissReminderAlert,
   onOpenAssistant,
   onOpenUpdates,
   onOpenProModal,
@@ -143,6 +193,8 @@ export function TodayTab({
   const uStrings = allStrings.updates;
   const runStrings = allStrings.running;
   const unitLabel = getUnitLabel(weightUnit, lang);
+
+  const [workspaceView, setWorkspaceView] = useState<TodayWorkspaceView>('daily');
 
   const [mealName, setMealName] = useState('');
   const [mealKcal, setMealKcal] = useState('');
@@ -161,6 +213,25 @@ export function TodayTab({
   const todayRunKm = runHistory
     .filter((r) => getLocalEpochDay(new Date(r.startedAt)) === todayEpochDay)
     .reduce((sum, r) => sum + r.distanceKm, 0);
+
+  const todayWaterMl =
+    waterIntake.find((w) => w.dateEpochDay === todayEpochDay)?.ml ?? 0;
+
+  const todaySteps =
+    dailyActivity.find((a) => a.dateEpochDay === todayEpochDay)?.steps ?? 0;
+
+  const hasCompletedWorkoutToday = workoutHistory.some(
+    (s) => getLocalEpochDay(new Date(s.startedAt)) === todayEpochDay
+  );
+
+  const sessionsThisWeekCount = useMemo(() => {
+    const weekStart = getWeekStartEpoch(todayEpochDay, lang);
+    const weekEnd = weekStart + 6;
+    return workoutHistory.filter((s) => {
+      const d = getLocalEpochDay(new Date(s.startedAt));
+      return d >= weekStart && d <= weekEnd;
+    }).length;
+  }, [lang, todayEpochDay, workoutHistory]);
 
   const consumedKcal = todayMeals.reduce((sum, m) => sum + m.kcal, 0);
   const consumedProtein = todayMeals.reduce((sum, m) => sum + (m.proteinG ?? 0), 0);
@@ -218,8 +289,18 @@ export function TodayTab({
     .sort((a, b) => b.dateEpochDay - a.dateEpochDay)
     .slice(0, 5);
 
+  const waterDisplay = `${(todayWaterMl / 1000).toFixed(2).replace(/\.?0+$/, '')} / ${(
+    dailyWaterGoalMl / 1000
+  )
+    .toFixed(2)
+    .replace(/\.?0+$/, '')} ${lang === 'ar' ? 'لتر' : 'L'}`;
+
+  const anyReminderActive =
+    reminderSettings.waterEnabled || reminderSettings.workoutEnabled;
+
   return (
     <div className="space-y-6">
+      {/* Page Title & Weight Unit */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-slate-50">
@@ -229,533 +310,754 @@ export function TodayTab({
             {formatEpochDay(todayEpochDay, lang)}
           </p>
         </div>
-        <UnitToggle lang={lang} unit={weightUnit} onChange={onChangeWeightUnit} />
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={onOpenProModal}
+            className={`pressable min-h-[40px] px-3 py-1.5 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${
+              isProPlan(planTier)
+                ? 'border border-teal-200 dark:border-teal-800 bg-teal-50 dark:bg-teal-950/50 text-teal-800 dark:text-teal-200 hover:bg-teal-100'
+                : 'border border-slate-200 bg-white dm-btn-secondary text-slate-800 dark:text-slate-100 hover:border-teal-400'
+            }`}
+          >
+            <Crown className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400 shrink-0" />
+            <span>
+              {isProPlan(planTier)
+                ? allStrings.monetization.quickProBadge
+                : allStrings.monetization.quickFreeBadge}
+            </span>
+          </button>
+          <UnitToggle lang={lang} unit={weightUnit} onChange={onChangeWeightUnit} />
+        </div>
       </div>
 
-      {/* Flagship App Cover & Identity */}
+      {/* Hero Cover */}
       <AppCoverShowcase lang={lang} onStartWorkout={onNavigateToWorkout} />
 
-      {/* Quick Launch Strip */}
-      {(onNavigateToHomeWorkouts ||
-        onNavigateToWeightLoss ||
-        onNavigateToRehab ||
-        onNavigateToRecipes ||
-        onNavigateToRunTracker ||
-        onOpenAssistant) && (
-        <section className="space-y-3">
-          <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-300">
-            {t.quickShortcutsTitle}
-          </h3>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
-            {onNavigateToWeightLoss && (
-              <button
-                type="button"
-                onClick={onNavigateToWeightLoss}
-                className="min-h-[84px] text-start rounded-2xl border border-slate-200 bg-white dm-card hover:border-teal-400 dark:hover:border-teal-600 p-4 flex items-center justify-between gap-3 transition-colors"
-              >
-                <div className="flex items-start gap-3 min-w-0">
-                  <div className="w-10 h-10 rounded-xl bg-teal-50 dark:bg-teal-950/60 text-teal-700 dark:text-teal-300 flex items-center justify-center shrink-0">
-                    <Flame className="w-5 h-5" />
-                  </div>
-                  <div className="min-w-0">
-                    <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-                      {t.quickWeightLossTitle}
-                    </p>
-                    <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
-                      {t.quickWeightLossDesc}
-                    </p>
-                  </div>
-                </div>
-                <ChevronRight className="w-4 h-4 text-slate-400 shrink-0 rtl:rotate-180" />
-              </button>
-            )}
+      {/* 4-Metric Daily Pulse Summary Strip */}
+      <section
+        aria-label={t.title}
+        className="grid grid-cols-2 lg:grid-cols-4 gap-3.5"
+      >
+        <button
+          type="button"
+          onClick={() =>
+            profile ? setWorkspaceView('daily') : onNavigateToProfile()
+          }
+          className="animate-card-enter stagger-1 card-hover pressable text-start rounded-2xl border border-slate-200 bg-white dm-card p-4 flex flex-col justify-between gap-2 hover:border-teal-400 dark:hover:border-teal-600"
+        >
+          <div className="flex items-center justify-between gap-2 text-xs font-medium text-slate-500 dark:text-slate-400">
+            <span className="truncate">{t.workspace.pulse.calories}</span>
+            <Flame className="w-4 h-4 text-teal-600 dark:text-teal-400 shrink-0" />
+          </div>
+          <p className="text-lg sm:text-xl font-bold font-mono tabular-nums text-slate-900 dark:text-slate-50 truncate">
+            {profile ? `${consumedKcal} / ${targetKcal}` : t.workspace.pulse.caloriesNoProfile}
+          </p>
+        </button>
 
-            {onNavigateToRehab && (
-              <button
-                type="button"
-                onClick={onNavigateToRehab}
-                className="min-h-[84px] text-start rounded-2xl border border-slate-200 bg-white dm-card hover:border-teal-400 dark:hover:border-teal-600 p-4 flex items-center justify-between gap-3 transition-colors"
-              >
-                <div className="flex items-start gap-3 min-w-0">
-                  <div className="w-10 h-10 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 flex items-center justify-center shrink-0">
-                    <Activity className="w-5 h-5" />
-                  </div>
-                  <div className="min-w-0">
-                    <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-                      {t.quickRehabTitle}
-                    </p>
-                    <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
-                      {t.quickRehabDesc}
-                    </p>
-                  </div>
-                </div>
-                <ChevronRight className="w-4 h-4 text-slate-400 shrink-0 rtl:rotate-180" />
-              </button>
-            )}
+        <button
+          type="button"
+          onClick={() => setWorkspaceView('daily')}
+          className="animate-card-enter stagger-2 card-hover pressable text-start rounded-2xl border border-slate-200 bg-white dm-card p-4 flex flex-col justify-between gap-2 hover:border-sky-400 dark:hover:border-sky-600"
+        >
+          <div className="flex items-center justify-between gap-2 text-xs font-medium text-slate-500 dark:text-slate-400">
+            <span className="truncate">{t.workspace.pulse.water}</span>
+            <Droplets className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0" />
+          </div>
+          <p className="text-lg sm:text-xl font-bold font-mono tabular-nums text-slate-900 dark:text-slate-50 truncate">
+            {waterDisplay}
+          </p>
+        </button>
 
-            {onNavigateToHomeWorkouts && (
-              <button
-                type="button"
-                onClick={onNavigateToHomeWorkouts}
-                className="min-h-[84px] text-start rounded-2xl border border-slate-200 bg-white dm-card hover:border-teal-400 dark:hover:border-teal-600 p-4 flex items-center justify-between gap-3 transition-colors"
-              >
-                <div className="flex items-start gap-3 min-w-0">
-                  <div className="w-10 h-10 rounded-xl bg-teal-50 dark:bg-teal-950/60 text-teal-700 dark:text-teal-300 flex items-center justify-center shrink-0">
-                    <Home className="w-5 h-5" />
-                  </div>
-                  <div className="min-w-0">
-                    <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-                      {t.quickHomeTitle}
-                    </p>
-                    <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
-                      {t.quickHomeDesc}
-                    </p>
-                  </div>
-                </div>
-                <ChevronRight className="w-4 h-4 text-slate-400 shrink-0 rtl:rotate-180" />
-              </button>
-            )}
+        <button
+          type="button"
+          onClick={() => setWorkspaceView('progress')}
+          className="animate-card-enter stagger-3 card-hover pressable text-start rounded-2xl border border-slate-200 bg-white dm-card p-4 flex flex-col justify-between gap-2 hover:border-teal-400 dark:hover:border-teal-600"
+        >
+          <div className="flex items-center justify-between gap-2 text-xs font-medium text-slate-500 dark:text-slate-400">
+            <span className="truncate">{t.workspace.pulse.workouts}</span>
+            <Dumbbell className="w-4 h-4 text-teal-600 dark:text-teal-400 shrink-0" />
+          </div>
+          <p className="text-lg sm:text-xl font-bold font-mono tabular-nums text-slate-900 dark:text-slate-50 truncate">
+            {sessionsThisWeekCount} / {weeklyGoal}
+          </p>
+        </button>
 
-            {onNavigateToRecipes && (
-              <button
-                type="button"
-                onClick={onNavigateToRecipes}
-                className="min-h-[84px] text-start rounded-2xl border border-slate-200 bg-white dm-card hover:border-teal-400 dark:hover:border-teal-600 p-4 flex items-center justify-between gap-3 transition-colors"
-              >
-                <div className="flex items-start gap-3 min-w-0">
-                  <div className="w-10 h-10 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 flex items-center justify-center shrink-0">
-                    <ChefHat className="w-5 h-5" />
-                  </div>
-                  <div className="min-w-0">
-                    <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-                      {t.quickRecipesTitle}
-                    </p>
-                    <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
-                      {t.quickRecipesDesc}
-                    </p>
-                  </div>
-                </div>
-                <ChevronRight className="w-4 h-4 text-slate-400 shrink-0 rtl:rotate-180" />
-              </button>
-            )}
-
-            {onNavigateToRunTracker && (
-              <button
-                type="button"
-                onClick={onNavigateToRunTracker}
-                className="min-h-[84px] text-start rounded-2xl border border-slate-200 bg-white dm-card hover:border-teal-400 dark:hover:border-teal-600 p-4 flex items-center justify-between gap-3 transition-colors"
-              >
-                <div className="flex items-start gap-3 min-w-0">
-                  <div className="w-10 h-10 rounded-xl bg-sky-50 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300 flex items-center justify-center shrink-0">
-                    <Watch className="w-5 h-5" />
-                  </div>
-                  <div className="min-w-0">
-                    <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-                      {t.quickRunTitle}
-                    </p>
-                    <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
-                      {todayRunKm > 0
-                        ? `${todayRunKm.toFixed(2)} ${runStrings.kmUnit} · ${t.quickRunDesc}`
-                        : t.quickRunDesc}
-                    </p>
-                  </div>
-                </div>
-                <ChevronRight className="w-4 h-4 text-slate-400 shrink-0 rtl:rotate-180" />
-              </button>
-            )}
-
-            {onOpenAssistant && (
-              <button
-                type="button"
-                onClick={onOpenAssistant}
-                className="min-h-[84px] text-start rounded-2xl border border-slate-200 bg-white dm-card hover:border-teal-400 dark:hover:border-teal-600 p-4 flex items-center justify-between gap-3 transition-colors"
-              >
-                <div className="flex items-start gap-3 min-w-0">
-                  <div className="w-10 h-10 rounded-xl bg-slate-900 dark:bg-teal-900/70 text-teal-300 flex items-center justify-center shrink-0">
-                    <Sparkles className="w-5 h-5" />
-                  </div>
-                  <div className="min-w-0">
-                    <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-                      {t.quickAssistantTitle}
-                    </p>
-                    <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
-                      {t.quickAssistantDesc}
-                    </p>
-                  </div>
-                </div>
-                <ChevronRight className="w-4 h-4 text-slate-400 shrink-0 rtl:rotate-180" />
-              </button>
+        <button
+          type="button"
+          onClick={() => setWorkspaceView('tools')}
+          className="animate-card-enter stagger-4 card-hover pressable text-start rounded-2xl border border-slate-200 bg-white dm-card p-4 flex flex-col justify-between gap-2 hover:border-teal-400 dark:hover:border-teal-600"
+        >
+          <div className="flex items-center justify-between gap-2 text-xs font-medium text-slate-500 dark:text-slate-400">
+            <span className="truncate">
+              {anyReminderActive
+                ? t.workspace.pulse.remindersShortcut
+                : t.workspace.pulse.steps}
+            </span>
+            {anyReminderActive ? (
+              <Bell className="w-4 h-4 text-teal-600 dark:text-teal-400 shrink-0" />
+            ) : (
+              <Footprints className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
             )}
           </div>
-        </section>
-      )}
-
-      {/* Daily Fitness Tip */}
-      <DailyFitnessTipCard lang={lang} />
-
-      {/* Daily Recovery Score Widget */}
-      <DailyRecoveryCard
-        lang={lang}
-        todayEpochDay={todayEpochDay}
-        checkIns={recoveryCheckIns}
-        workoutHistory={workoutHistory}
-        onSaveCheckIn={onSaveRecoveryCheckIn}
-        onStartWorkout={onNavigateToWorkout}
-      />
-
-      {/* Android Activity, Steps & Health Connect / Google Fit Sync */}
-      <AndroidHealthCard
-        lang={lang}
-        todayEpochDay={todayEpochDay}
-        dailyActivity={dailyActivity}
-        dailyStepsGoal={dailyStepsGoal}
-        isNativeBridgeAvailable={isNativeBridgeAvailable}
-        onRequestNativeSync={onRequestNativeSync}
-        onUpdateStepsGoal={onUpdateStepsGoal}
-        onSaveTodayActivity={onSaveTodayActivity}
-        onImportHealthRecords={onImportHealthRecords}
-      />
-
-      {/* Weekly Workout Frequency Tracker */}
-      <WeeklyFrequencyCard
-        lang={lang}
-        todayEpochDay={todayEpochDay}
-        workoutHistory={workoutHistory}
-        weeklyGoal={weeklyGoal}
-        onUpdateWeeklyGoal={onUpdateWeeklyGoal}
-        onStartWorkout={onNavigateToWorkout}
-      />
-
-      {/* Monthly Training Consistency Calendar */}
-      <WorkoutCalendarCard
-        lang={lang}
-        weightUnit={weightUnit}
-        todayEpochDay={todayEpochDay}
-        workoutHistory={workoutHistory}
-        onStartWorkout={onNavigateToWorkout}
-      />
-
-      {/* Past Month Volume & Effort (RPE) Trends */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-stretch">
-        <WeeklyVolumeChart
-          lang={lang}
-          weightUnit={weightUnit}
-          todayEpochDay={todayEpochDay}
-          workoutHistory={workoutHistory}
-        />
-        <WeeklyRpeChart
-          lang={lang}
-          todayEpochDay={todayEpochDay}
-          workoutHistory={workoutHistory}
-          onStartWorkout={onNavigateToWorkout}
-        />
-      </div>
-
-      {/* Calorie & Macro Overview */}
-      <section className="rounded-2xl border border-slate-200 bg-white dm-card p-5 sm:p-6">
-        {profile ? (
-          <>
-            <div className="flex flex-wrap items-start justify-between gap-4">
-              <div>
-                <div className="flex items-center gap-2 text-sm font-medium text-slate-600 dark:text-slate-400">
-                  <Flame className="w-4 h-4 text-teal-600 dark:text-teal-400" />
-                  <span>{t.caloriesTitle}</span>
-                </div>
-                <p className="mt-1.5 text-2xl sm:text-3xl font-bold font-mono tabular-nums text-slate-900 dark:text-slate-50">
-                  {t.calorieProgress(consumedKcal, targetKcal)}
-                </p>
-              </div>
-              <span
-                className={`text-sm font-medium tabular-nums ${
-                  isOverTarget
-                    ? 'text-amber-700 dark:text-amber-400'
-                    : 'text-teal-700 dark:text-teal-400'
-                }`}
-              >
-                {t.remaining(targetKcal - consumedKcal)}
-              </span>
-            </div>
-
-            <div className="mt-4 h-2.5 w-full rounded-full bg-slate-100 dark:bg-[#1a2435] overflow-hidden">
-              <div
-                className={`h-full transition-[width] duration-200 ${
-                  isOverTarget
-                    ? 'bg-amber-500 dark:bg-amber-400'
-                    : 'bg-teal-600 dark:bg-teal-400'
-                }`}
-                style={{ width: `${Math.round(progress * 100)}%` }}
-              />
-            </div>
-
-            <div className="mt-6 grid grid-cols-1 sm:grid-cols-3 gap-4 pt-5 border-t border-slate-100 dm-divider">
-              <MacroItem
-                label={t.macros.protein}
-                consumed={consumedProtein}
-                target={profile.proteinG}
-                unit={t.macros.gramUnit}
-                barColor="bg-teal-600 dark:bg-teal-400"
-              />
-              <MacroItem
-                label={t.macros.carbs}
-                consumed={consumedCarbs}
-                target={profile.carbsG}
-                unit={t.macros.gramUnit}
-                barColor="bg-sky-600 dark:bg-sky-400"
-              />
-              <MacroItem
-                label={t.macros.fat}
-                consumed={consumedFat}
-                target={profile.fatG}
-                unit={t.macros.gramUnit}
-                barColor="bg-amber-500 dark:bg-amber-400"
-              />
-            </div>
-          </>
-        ) : (
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <p className="text-sm text-slate-600 dark:text-slate-300">
-              {t.setupProfilePrompt}
-            </p>
-            <button
-              type="button"
-              onClick={onNavigateToProfile}
-              className="min-h-[44px] px-5 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-sm font-semibold whitespace-nowrap shrink-0 transition-colors"
-            >
-              {t.goToProfile}
-            </button>
-          </div>
-        )}
+          <p className="text-lg sm:text-xl font-bold font-mono tabular-nums text-slate-900 dark:text-slate-50 truncate">
+            {todaySteps.toLocaleString('en-US')} / {dailyStepsGoal.toLocaleString('en-US')}
+          </p>
+        </button>
       </section>
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        {/* Log Meal & Today's Meals */}
-        <section className="lg:col-span-7 rounded-2xl border border-slate-200 bg-white dm-card p-5 sm:p-6 space-y-5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">
-              {t.addMealTitle}
-            </h3>
-            {onNavigateToRecipes && (
-              <button
-                type="button"
-                onClick={onNavigateToRecipes}
-                className="min-h-[36px] px-3 py-1.5 rounded-xl border border-slate-200 bg-slate-50 dm-btn-secondary hover:bg-slate-100 text-xs font-semibold text-teal-700 dark:text-teal-300 inline-flex items-center gap-1.5 transition-colors"
-              >
-                <ChefHat className="w-3.5 h-3.5 shrink-0" />
-                <span>{t.browseRecipesBtn}</span>
-              </button>
+      {/* Active Reminder Alert Banner (when user is on Daily or Progress views) */}
+      {workspaceView !== 'tools' && activeReminderAlert && (
+        <div
+          role="status"
+          className="animate-card-enter rounded-2xl border border-teal-200 dark:border-teal-800/70 bg-teal-50/90 dark:bg-[#10252b] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+        >
+          <div className="flex items-start gap-2.5 min-w-0">
+            {activeReminderAlert.type === 'water' ? (
+              <Droplets className="w-5 h-5 text-sky-600 dark:text-sky-400 shrink-0 mt-0.5" />
+            ) : (
+              <Dumbbell className="w-5 h-5 text-teal-600 dark:text-teal-400 shrink-0 mt-0.5" />
             )}
+            <div className="min-w-0">
+              <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                {activeReminderAlert.type === 'water'
+                  ? t.reminders.bannerWaterTitle
+                  : t.reminders.bannerWorkoutTitle}
+              </p>
+              <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-300">
+                {activeReminderAlert.type === 'water'
+                  ? t.reminders.bannerWaterBody
+                  : t.reminders.bannerWorkoutBody}
+              </p>
+            </div>
           </div>
 
-          <form onSubmit={handleMealSubmit} className="space-y-3">
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <input
-                type="text"
-                value={mealName}
-                onChange={(e) => setMealName(e.target.value)}
-                placeholder={t.mealNamePlaceholder}
-                className="sm:col-span-2 min-h-[44px] px-3.5 rounded-xl border border-slate-200 bg-slate-50 dm-input text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500"
-              />
-              <input
-                type="number"
-                min={1}
-                inputMode="numeric"
-                value={mealKcal}
-                onChange={(e) => setMealKcal(e.target.value)}
-                placeholder={t.mealKcalPlaceholder}
-                className="min-h-[44px] px-3.5 rounded-xl border border-slate-200 bg-slate-50 dm-input text-sm font-mono tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500"
-              />
-            </div>
-
-            <div className="grid grid-cols-3 gap-3">
-              <input
-                type="number"
-                min={0}
-                inputMode="numeric"
-                value={mealProtein}
-                onChange={(e) => setMealProtein(e.target.value)}
-                placeholder={t.mealProteinPlaceholder}
-                className="min-h-[44px] px-3 rounded-xl border border-slate-200 bg-slate-50 dm-input text-xs font-mono tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500"
-              />
-              <input
-                type="number"
-                min={0}
-                inputMode="numeric"
-                value={mealCarbs}
-                onChange={(e) => setMealCarbs(e.target.value)}
-                placeholder={t.mealCarbsPlaceholder}
-                className="min-h-[44px] px-3 rounded-xl border border-slate-200 bg-slate-50 dm-input text-xs font-mono tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500"
-              />
-              <input
-                type="number"
-                min={0}
-                inputMode="numeric"
-                value={mealFat}
-                onChange={(e) => setMealFat(e.target.value)}
-                placeholder={t.mealFatPlaceholder}
-                className="min-h-[44px] px-3 rounded-xl border border-slate-200 bg-slate-50 dm-input text-xs font-mono tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500"
-              />
-            </div>
-
-            {mealError && (
-              <p className="text-xs font-medium text-rose-600 dark:text-rose-400">
-                {mealError}
-              </p>
-            )}
-
+          <div className="flex items-center gap-2 shrink-0">
             <button
-              type="submit"
-              className="min-h-[44px] w-full sm:w-auto px-5 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors"
+              type="button"
+              onClick={() => {
+                if (activeReminderAlert.type === 'water') {
+                  onAddWater(250);
+                } else {
+                  onNavigateToWorkout();
+                }
+                onDismissReminderAlert();
+              }}
+              className="pressable min-h-[40px] px-3.5 py-1.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold whitespace-nowrap"
             >
-              <Plus className="w-4 h-4" />
-              <span>{t.addMealBtn}</span>
+              {activeReminderAlert.type === 'water'
+                ? t.reminders.bannerWaterAction
+                : t.reminders.bannerWorkoutAction}
             </button>
-          </form>
+            <button
+              type="button"
+              onClick={onDismissReminderAlert}
+              className="pressable min-h-[40px] px-3 py-1.5 rounded-xl border border-slate-200 dm-btn-secondary text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-white"
+            >
+              {t.reminders.dismissBtn}
+            </button>
+          </div>
+        </div>
+      )}
 
-          <div className="pt-4 border-t border-slate-100 dm-divider">
-            <h4 className="text-sm font-semibold text-slate-800 dark:text-slate-200 mb-3">
-              {t.mealsToday}
-            </h4>
-            {todayMeals.length === 0 ? (
-              <p className="text-sm text-slate-500 dark:text-slate-400 py-4">
-                {t.noMeals}
-              </p>
-            ) : (
-              <ul className="divide-y divide-slate-100 dm-divide-list">
-                {todayMeals.map((meal) => (
-                  <li
-                    key={meal.id}
-                    className="py-3 flex items-center justify-between gap-3"
-                  >
-                    <div className="min-w-0">
-                      <p className="text-sm font-medium text-slate-900 dark:text-slate-100 truncate">
-                        {meal.name}
-                      </p>
-                      <p className="text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums">
-                        {meal.kcal} kcal
-                        {meal.proteinG ? ` · P ${meal.proteinG}${t.macros.gramUnit}` : ''}
-                        {meal.carbsG ? ` · C ${meal.carbsG}${t.macros.gramUnit}` : ''}
-                        {meal.fatG ? ` · F ${meal.fatG}${t.macros.gramUnit}` : ''}
+      {/* Clean 3-Tab Today Workspace Switcher */}
+      <div className="grid grid-cols-3 gap-1.5 sm:gap-2 p-1.5 rounded-2xl border border-slate-200/80 bg-slate-100 dm-track">
+        {(
+          [
+            { key: 'daily', label: t.workspace.tabs.daily, icon: LayoutDashboard },
+            { key: 'progress', label: t.workspace.tabs.progress, icon: BarChart3 },
+            { key: 'tools', label: t.workspace.tabs.tools, icon: Bell },
+          ] as const
+        ).map((tab) => {
+          const Icon = tab.icon;
+          const active = workspaceView === tab.key;
+          return (
+            <button
+              key={tab.key}
+              type="button"
+              onClick={() => setWorkspaceView(tab.key)}
+              className={`pressable min-h-[44px] px-2 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 sm:gap-2 ${
+                active
+                  ? 'bg-white text-slate-900 shadow-sm dm-thumb dark:text-slate-50'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+              }`}
+            >
+              <Icon className="w-4 h-4 shrink-0 text-teal-600 dark:text-teal-400" />
+              <span className="truncate">{tab.label}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Active Workspace Content */}
+      <div key={workspaceView} className="animate-view-enter space-y-6">
+        {workspaceView === 'daily' && (
+          <>
+            {/* 1. Calories + Water Side-by-Side */}
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-stretch">
+              <section className="rounded-2xl border border-slate-200 bg-white dm-card p-5 sm:p-6 flex flex-col justify-between">
+                {profile ? (
+                  <>
+                    <div>
+                      <div className="flex flex-wrap items-start justify-between gap-4">
+                        <div>
+                          <div className="flex items-center gap-2 text-sm font-medium text-slate-600 dark:text-slate-400">
+                            <Flame className="w-4 h-4 text-teal-600 dark:text-teal-400" />
+                            <span>{t.caloriesTitle}</span>
+                          </div>
+                          <p className="mt-1.5 text-2xl sm:text-3xl font-bold font-mono tabular-nums text-slate-900 dark:text-slate-50">
+                            {t.calorieProgress(consumedKcal, targetKcal)}
+                          </p>
+                        </div>
+                        <span
+                          className={`text-sm font-medium tabular-nums ${
+                            isOverTarget
+                              ? 'text-amber-700 dark:text-amber-400'
+                              : 'text-teal-700 dark:text-teal-400'
+                          }`}
+                        >
+                          {t.remaining(targetKcal - consumedKcal)}
+                        </span>
+                      </div>
+
+                      <div className="mt-4 h-2.5 w-full rounded-full bg-slate-100 dark:bg-[#1a2435] overflow-hidden">
+                        <div
+                          className={`h-full transition-[width] duration-300 ease-out ${
+                            isOverTarget
+                              ? 'bg-amber-500 dark:bg-amber-400'
+                              : 'bg-teal-600 dark:bg-teal-400'
+                          }`}
+                          style={{ width: `${Math.round(progress * 100)}%` }}
+                        />
+                      </div>
+                    </div>
+
+                    <div className="mt-6 grid grid-cols-1 sm:grid-cols-3 gap-4 pt-5 border-t border-slate-100 dm-divider">
+                      <MacroItem
+                        label={t.macros.protein}
+                        consumed={consumedProtein}
+                        target={profile.proteinG}
+                        unit={t.macros.gramUnit}
+                        barColor="bg-teal-600 dark:bg-teal-400"
+                      />
+                      <MacroItem
+                        label={t.macros.carbs}
+                        consumed={consumedCarbs}
+                        target={profile.carbsG}
+                        unit={t.macros.gramUnit}
+                        barColor="bg-sky-600 dark:bg-sky-400"
+                      />
+                      <MacroItem
+                        label={t.macros.fat}
+                        consumed={consumedFat}
+                        target={profile.fatG}
+                        unit={t.macros.gramUnit}
+                        barColor="bg-amber-500 dark:bg-amber-400"
+                      />
+                    </div>
+                  </>
+                ) : (
+                  <div className="flex flex-col justify-between gap-4 h-full">
+                    <div className="space-y-2">
+                      <div className="flex items-center gap-2 text-sm font-medium text-slate-600 dark:text-slate-400">
+                        <Flame className="w-4 h-4 text-teal-600 dark:text-teal-400" />
+                        <span>{t.caloriesTitle}</span>
+                      </div>
+                      <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+                        {t.setupProfilePrompt}
                       </p>
                     </div>
                     <button
                       type="button"
-                      onClick={() => onDeleteMeal(meal.id)}
-                      aria-label={t.deleteMeal}
-                      className="min-h-[44px] min-w-[44px] rounded-xl text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-slate-50 dark:hover:bg-[#1e293c] flex items-center justify-center transition-colors shrink-0"
+                      onClick={onNavigateToProfile}
+                      className="pressable min-h-[44px] w-full sm:w-auto px-5 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-sm font-semibold whitespace-nowrap self-start"
                     >
-                      <Trash2 className="w-4 h-4" />
+                      {t.goToProfile}
                     </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-        </section>
+                  </div>
+                )}
+              </section>
 
-        {/* Weight Tracker */}
-        <section className="lg:col-span-5 rounded-2xl border border-slate-200 bg-white dm-card p-5 sm:p-6 space-y-5">
-          <div className="flex items-center gap-2">
-            <Scale className="w-4 h-4 text-teal-600 dark:text-teal-400" />
-            <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">
-              {t.weightTitle}
-            </h3>
-          </div>
-
-          <form onSubmit={handleWeightSubmit} className="space-y-3">
-            <div className="flex gap-2">
-              <input
-                type="number"
-                step="0.1"
-                inputMode="decimal"
-                value={weightInput}
-                onChange={(e) => setWeightInput(e.target.value)}
-                placeholder={t.weightPlaceholder(unitLabel)}
-                className="min-w-0 flex-1 min-h-[44px] px-3.5 rounded-xl border border-slate-200 bg-slate-50 dm-input text-sm font-mono tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500"
+              <WaterTrackerCard
+                lang={lang}
+                todayWaterMl={todayWaterMl}
+                dailyWaterGoalMl={dailyWaterGoalMl}
+                onAddWater={onAddWater}
+                onResetWater={onResetWater}
+                onUpdateWaterGoal={onUpdateWaterGoal}
+                onNavigateToGuide={onNavigateToNutritionGuide}
+                onOpenReminders={() => setWorkspaceView('tools')}
               />
-              <button
-                type="submit"
-                className="min-h-[44px] px-4 py-2 rounded-xl bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 text-sm font-semibold whitespace-nowrap shrink-0 transition-colors"
-              >
-                {t.logWeightBtn}
-              </button>
             </div>
-            {weightError && (
-              <p className="text-xs font-medium text-rose-600 dark:text-rose-400">
-                {weightError}
-              </p>
-            )}
-          </form>
 
-          <div className="pt-4 border-t border-slate-100 dm-divider">
-            <h4 className="text-sm font-semibold text-slate-800 dark:text-slate-200 mb-3">
-              {t.recentWeights}
-            </h4>
-            {recentWeights.length === 0 ? (
-              <p className="text-sm text-slate-500 dark:text-slate-400 py-2">
-                {t.noWeights}
-              </p>
-            ) : (
-              <ul className="divide-y divide-slate-100 dm-divide-list">
-                {recentWeights.map((w) => (
-                  <li
-                    key={w.dateEpochDay}
-                    className="py-2.5 flex items-center justify-between text-sm"
+            {/* 2. Meal Log & Weight Tracker */}
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+              <section className="lg:col-span-7 rounded-2xl border border-slate-200 bg-white dm-card p-5 sm:p-6 space-y-5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">
+                    {t.addMealTitle}
+                  </h3>
+                  {onNavigateToRecipes && (
+                    <button
+                      type="button"
+                      onClick={onNavigateToRecipes}
+                      className="pressable min-h-[38px] px-3 py-1.5 rounded-xl border border-slate-200 bg-slate-50 dm-btn-secondary hover:bg-slate-100 text-xs font-semibold text-teal-700 dark:text-teal-300 inline-flex items-center gap-1.5"
+                    >
+                      <ChefHat className="w-3.5 h-3.5 shrink-0" />
+                      <span>{t.browseRecipesBtn}</span>
+                    </button>
+                  )}
+                </div>
+
+                <form onSubmit={handleMealSubmit} className="space-y-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <input
+                      type="text"
+                      value={mealName}
+                      onChange={(e) => setMealName(e.target.value)}
+                      placeholder={t.mealNamePlaceholder}
+                      className="sm:col-span-2 min-h-[44px] px-3.5 rounded-xl border border-slate-200 bg-slate-50 dm-input text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500"
+                    />
+                    <input
+                      type="number"
+                      min={1}
+                      inputMode="numeric"
+                      value={mealKcal}
+                      onChange={(e) => setMealKcal(e.target.value)}
+                      placeholder={t.mealKcalPlaceholder}
+                      className="min-h-[44px] px-3.5 rounded-xl border border-slate-200 bg-slate-50 dm-input text-sm font-mono tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500"
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-3">
+                    <input
+                      type="number"
+                      min={0}
+                      inputMode="numeric"
+                      value={mealProtein}
+                      onChange={(e) => setMealProtein(e.target.value)}
+                      placeholder={t.mealProteinPlaceholder}
+                      className="min-h-[44px] px-3 rounded-xl border border-slate-200 bg-slate-50 dm-input text-xs font-mono tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500"
+                    />
+                    <input
+                      type="number"
+                      min={0}
+                      inputMode="numeric"
+                      value={mealCarbs}
+                      onChange={(e) => setMealCarbs(e.target.value)}
+                      placeholder={t.mealCarbsPlaceholder}
+                      className="min-h-[44px] px-3 rounded-xl border border-slate-200 bg-slate-50 dm-input text-xs font-mono tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500"
+                    />
+                    <input
+                      type="number"
+                      min={0}
+                      inputMode="numeric"
+                      value={mealFat}
+                      onChange={(e) => setMealFat(e.target.value)}
+                      placeholder={t.mealFatPlaceholder}
+                      className="min-h-[44px] px-3 rounded-xl border border-slate-200 bg-slate-50 dm-input text-xs font-mono tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500"
+                    />
+                  </div>
+
+                  {mealError && (
+                    <p className="text-xs font-medium text-rose-600 dark:text-rose-400">
+                      {mealError}
+                    </p>
+                  )}
+
+                  <button
+                    type="submit"
+                    className="pressable min-h-[44px] w-full sm:w-auto px-5 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-sm font-semibold inline-flex items-center justify-center gap-2"
                   >
-                    <span className="text-slate-600 dark:text-slate-400">
-                      {formatEpochDay(w.dateEpochDay, lang)}
-                    </span>
-                    <span className="font-mono font-semibold tabular-nums text-slate-900 dark:text-slate-100">
-                      {formatWeightNumber(w.weightKg, weightUnit, 1)} {unitLabel}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-        </section>
-      </div>
+                    <Plus className="w-4 h-4" />
+                    <span>{t.addMealBtn}</span>
+                  </button>
+                </form>
 
-      {/* Membership & Pro CSV Export */}
-      <MembershipSummaryCard
-        lang={lang}
-        planTier={planTier}
-        weightUnit={weightUnit}
-        workoutHistory={workoutHistory}
-        meals={meals}
-        onOpenProModal={onOpenProModal}
-      />
+                <div className="pt-4 border-t border-slate-100 dm-divider">
+                  <h4 className="text-sm font-semibold text-slate-800 dark:text-slate-200 mb-3">
+                    {t.mealsToday}
+                  </h4>
+                  {todayMeals.length === 0 ? (
+                    <p className="text-sm text-slate-500 dark:text-slate-400 py-3">
+                      {t.noMeals}
+                    </p>
+                  ) : (
+                    <ul className="divide-y divide-slate-100 dm-divide-list">
+                      {todayMeals.map((meal) => (
+                        <li
+                          key={meal.id}
+                          className="py-3 flex items-center justify-between gap-3"
+                        >
+                          <div className="min-w-0">
+                            <p className="text-sm font-medium text-slate-900 dark:text-slate-100 truncate">
+                              {meal.name}
+                            </p>
+                            <p className="text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums">
+                              {meal.kcal} kcal
+                              {meal.proteinG ? ` · P ${meal.proteinG}${t.macros.gramUnit}` : ''}
+                              {meal.carbsG ? ` · C ${meal.carbsG}${t.macros.gramUnit}` : ''}
+                              {meal.fatG ? ` · F ${meal.fatG}${t.macros.gramUnit}` : ''}
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => onDeleteMeal(meal.id)}
+                            aria-label={t.deleteMeal}
+                            className="pressable min-h-[44px] min-w-[44px] rounded-xl text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-slate-50 dark:hover:bg-[#1e293c] flex items-center justify-center shrink-0"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              </section>
 
-      {/* Dedicated App & Android APK Update Center Card */}
-      {onOpenUpdates && (
-        <section className="rounded-2xl border border-slate-200 bg-white dm-card p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="flex items-start gap-3 min-w-0">
-            <div className="w-10 h-10 rounded-xl bg-teal-50 dark:bg-teal-950/60 border border-teal-100 dark:border-teal-900/60 text-teal-700 dark:text-teal-300 flex items-center justify-center shrink-0">
-              <Smartphone className="w-5 h-5" />
+              <section className="lg:col-span-5 rounded-2xl border border-slate-200 bg-white dm-card p-5 sm:p-6 space-y-5">
+                <div className="flex items-center gap-2">
+                  <Scale className="w-4 h-4 text-teal-600 dark:text-teal-400" />
+                  <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">
+                    {t.weightTitle}
+                  </h3>
+                </div>
+
+                <form onSubmit={handleWeightSubmit} className="space-y-3">
+                  <div className="flex gap-2">
+                    <input
+                      type="number"
+                      step="0.1"
+                      inputMode="decimal"
+                      value={weightInput}
+                      onChange={(e) => setWeightInput(e.target.value)}
+                      placeholder={t.weightPlaceholder(unitLabel)}
+                      className="min-w-0 flex-1 min-h-[44px] px-3.5 rounded-xl border border-slate-200 bg-slate-50 dm-input text-sm font-mono tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500"
+                    />
+                    <button
+                      type="submit"
+                      className="pressable min-h-[44px] px-4 py-2 rounded-xl bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 text-sm font-semibold whitespace-nowrap shrink-0"
+                    >
+                      {t.logWeightBtn}
+                    </button>
+                  </div>
+                  {weightError && (
+                    <p className="text-xs font-medium text-rose-600 dark:text-rose-400">
+                      {weightError}
+                    </p>
+                  )}
+                </form>
+
+                <div className="pt-4 border-t border-slate-100 dm-divider">
+                  <h4 className="text-sm font-semibold text-slate-800 dark:text-slate-200 mb-3">
+                    {t.recentWeights}
+                  </h4>
+                  {recentWeights.length === 0 ? (
+                    <p className="text-sm text-slate-500 dark:text-slate-400 py-2">
+                      {t.noWeights}
+                    </p>
+                  ) : (
+                    <ul className="divide-y divide-slate-100 dm-divide-list">
+                      {recentWeights.map((w) => (
+                        <li
+                          key={w.dateEpochDay}
+                          className="py-2.5 flex items-center justify-between text-sm"
+                        >
+                          <span className="text-slate-600 dark:text-slate-400">
+                            {formatEpochDay(w.dateEpochDay, lang)}
+                          </span>
+                          <span className="font-mono font-semibold tabular-nums text-slate-900 dark:text-slate-100">
+                            {formatWeightNumber(w.weightKg, weightUnit, 1)} {unitLabel}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              </section>
             </div>
-            <div className="min-w-0 space-y-1">
-              <div className="flex flex-wrap items-center gap-2">
-                <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-slate-100">
-                  {uStrings.cardTitle}
+
+            {/* 3. Organized Quick Access Programs */}
+            {(onNavigateToHomeWorkouts ||
+              onNavigateToWeightLoss ||
+              onNavigateToRehab ||
+              onNavigateToRecipes ||
+              onNavigateToRunTracker ||
+              onOpenAssistant) && (
+              <section className="space-y-3">
+                <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-300">
+                  {t.quickShortcutsTitle}
                 </h3>
-                <span className="rounded-lg bg-slate-100 dark:bg-[#1a2435] px-2 py-0.5 text-[11px] font-mono font-semibold text-slate-700 dark:text-slate-300">
-                  v{APP_VERSION}
-                </span>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+                  {onNavigateToWeightLoss && (
+                    <button
+                      type="button"
+                      onClick={onNavigateToWeightLoss}
+                      className="card-hover pressable min-h-[82px] text-start rounded-2xl border border-slate-200 bg-white dm-card hover:border-teal-400 dark:hover:border-teal-600 p-4 flex items-center justify-between gap-3"
+                    >
+                      <div className="flex items-start gap-3 min-w-0">
+                        <div className="w-10 h-10 rounded-xl bg-teal-50 dark:bg-teal-950/60 text-teal-700 dark:text-teal-300 flex items-center justify-center shrink-0">
+                          <Flame className="w-5 h-5" />
+                        </div>
+                        <div className="min-w-0">
+                          <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                            {t.quickWeightLossTitle}
+                          </p>
+                          <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+                            {t.quickWeightLossDesc}
+                          </p>
+                        </div>
+                      </div>
+                      <ChevronRight className="w-4 h-4 text-slate-400 shrink-0 rtl:rotate-180" />
+                    </button>
+                  )}
+
+                  {onNavigateToRehab && (
+                    <button
+                      type="button"
+                      onClick={onNavigateToRehab}
+                      className="card-hover pressable min-h-[82px] text-start rounded-2xl border border-slate-200 bg-white dm-card hover:border-teal-400 dark:hover:border-teal-600 p-4 flex items-center justify-between gap-3"
+                    >
+                      <div className="flex items-start gap-3 min-w-0">
+                        <div className="w-10 h-10 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 flex items-center justify-center shrink-0">
+                          <Activity className="w-5 h-5" />
+                        </div>
+                        <div className="min-w-0">
+                          <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                            {t.quickRehabTitle}
+                          </p>
+                          <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+                            {t.quickRehabDesc}
+                          </p>
+                        </div>
+                      </div>
+                      <ChevronRight className="w-4 h-4 text-slate-400 shrink-0 rtl:rotate-180" />
+                    </button>
+                  )}
+
+                  {onNavigateToHomeWorkouts && (
+                    <button
+                      type="button"
+                      onClick={onNavigateToHomeWorkouts}
+                      className="card-hover pressable min-h-[82px] text-start rounded-2xl border border-slate-200 bg-white dm-card hover:border-teal-400 dark:hover:border-teal-600 p-4 flex items-center justify-between gap-3"
+                    >
+                      <div className="flex items-start gap-3 min-w-0">
+                        <div className="w-10 h-10 rounded-xl bg-teal-50 dark:bg-teal-950/60 text-teal-700 dark:text-teal-300 flex items-center justify-center shrink-0">
+                          <Home className="w-5 h-5" />
+                        </div>
+                        <div className="min-w-0">
+                          <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                            {t.quickHomeTitle}
+                          </p>
+                          <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+                            {t.quickHomeDesc}
+                          </p>
+                        </div>
+                      </div>
+                      <ChevronRight className="w-4 h-4 text-slate-400 shrink-0 rtl:rotate-180" />
+                    </button>
+                  )}
+
+                  {onNavigateToRecipes && (
+                    <button
+                      type="button"
+                      onClick={onNavigateToRecipes}
+                      className="card-hover pressable min-h-[82px] text-start rounded-2xl border border-slate-200 bg-white dm-card hover:border-teal-400 dark:hover:border-teal-600 p-4 flex items-center justify-between gap-3"
+                    >
+                      <div className="flex items-start gap-3 min-w-0">
+                        <div className="w-10 h-10 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 flex items-center justify-center shrink-0">
+                          <ChefHat className="w-5 h-5" />
+                        </div>
+                        <div className="min-w-0">
+                          <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                            {t.quickRecipesTitle}
+                          </p>
+                          <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+                            {t.quickRecipesDesc}
+                          </p>
+                        </div>
+                      </div>
+                      <ChevronRight className="w-4 h-4 text-slate-400 shrink-0 rtl:rotate-180" />
+                    </button>
+                  )}
+
+                  {onNavigateToRunTracker && (
+                    <button
+                      type="button"
+                      onClick={onNavigateToRunTracker}
+                      className="card-hover pressable min-h-[82px] text-start rounded-2xl border border-slate-200 bg-white dm-card hover:border-teal-400 dark:hover:border-teal-600 p-4 flex items-center justify-between gap-3"
+                    >
+                      <div className="flex items-start gap-3 min-w-0">
+                        <div className="w-10 h-10 rounded-xl bg-sky-50 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300 flex items-center justify-center shrink-0">
+                          <Watch className="w-5 h-5" />
+                        </div>
+                        <div className="min-w-0">
+                          <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                            {t.quickRunTitle}
+                          </p>
+                          <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+                            {todayRunKm > 0
+                              ? `${todayRunKm.toFixed(2)} ${runStrings.kmUnit} · ${t.quickRunDesc}`
+                              : t.quickRunDesc}
+                          </p>
+                        </div>
+                      </div>
+                      <ChevronRight className="w-4 h-4 text-slate-400 shrink-0 rtl:rotate-180" />
+                    </button>
+                  )}
+
+                  {onOpenAssistant && (
+                    <button
+                      type="button"
+                      onClick={onOpenAssistant}
+                      className="card-hover pressable min-h-[82px] text-start rounded-2xl border border-slate-200 bg-white dm-card hover:border-teal-400 dark:hover:border-teal-600 p-4 flex items-center justify-between gap-3"
+                    >
+                      <div className="flex items-start gap-3 min-w-0">
+                        <div className="w-10 h-10 rounded-xl bg-slate-900 dark:bg-teal-900/70 text-teal-300 flex items-center justify-center shrink-0">
+                          <Sparkles className="w-5 h-5" />
+                        </div>
+                        <div className="min-w-0">
+                          <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                            {t.quickAssistantTitle}
+                          </p>
+                          <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+                            {t.quickAssistantDesc}
+                          </p>
+                        </div>
+                      </div>
+                      <ChevronRight className="w-4 h-4 text-slate-400 shrink-0 rtl:rotate-180" />
+                    </button>
+                  )}
+                </div>
+              </section>
+            )}
+
+            {/* 4. Daily Fitness Tip */}
+            <DailyFitnessTipCard lang={lang} />
+          </>
+        )}
+
+        {workspaceView === 'progress' && (
+          <>
+            <DailyRecoveryCard
+              lang={lang}
+              todayEpochDay={todayEpochDay}
+              checkIns={recoveryCheckIns}
+              workoutHistory={workoutHistory}
+              onSaveCheckIn={onSaveRecoveryCheckIn}
+              onStartWorkout={onNavigateToWorkout}
+            />
+
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+              <div className="lg:col-span-5">
+                <WeeklyFrequencyCard
+                  lang={lang}
+                  todayEpochDay={todayEpochDay}
+                  workoutHistory={workoutHistory}
+                  weeklyGoal={weeklyGoal}
+                  onUpdateWeeklyGoal={onUpdateWeeklyGoal}
+                  onStartWorkout={onNavigateToWorkout}
+                />
               </div>
-              <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
-                {uStrings.cardDesc}
-              </p>
+              <div className="lg:col-span-7">
+                <WorkoutCalendarCard
+                  lang={lang}
+                  weightUnit={weightUnit}
+                  todayEpochDay={todayEpochDay}
+                  workoutHistory={workoutHistory}
+                  onStartWorkout={onNavigateToWorkout}
+                />
+              </div>
             </div>
-          </div>
-          <button
-            type="button"
-            onClick={onOpenUpdates}
-            className="min-h-[44px] w-full sm:w-auto px-4 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2 sm:whitespace-nowrap shrink-0 transition-colors"
-          >
-            <RefreshCw className="w-4 h-4 shrink-0" />
-            <span>{uStrings.checkBtn}</span>
-          </button>
-        </section>
-      )}
+
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-stretch">
+              <WeeklyVolumeChart
+                lang={lang}
+                weightUnit={weightUnit}
+                todayEpochDay={todayEpochDay}
+                workoutHistory={workoutHistory}
+              />
+              <WeeklyRpeChart
+                lang={lang}
+                todayEpochDay={todayEpochDay}
+                workoutHistory={workoutHistory}
+                onStartWorkout={onNavigateToWorkout}
+              />
+            </div>
+          </>
+        )}
+
+        {workspaceView === 'tools' && (
+          <>
+            <RemindersCard
+              lang={lang}
+              settings={reminderSettings}
+              hasCompletedWorkoutToday={hasCompletedWorkoutToday}
+              notificationPermission={notificationPermission}
+              activeAlert={activeReminderAlert}
+              onUpdateSettings={onUpdateReminderSettings}
+              onRequestNotifications={onRequestReminderNotifications}
+              onTestReminder={onTestReminder}
+              onDismissAlert={onDismissReminderAlert}
+              onQuickAddWater={onAddWater}
+              onStartWorkout={onNavigateToWorkout}
+            />
+
+            <AndroidHealthCard
+              lang={lang}
+              todayEpochDay={todayEpochDay}
+              dailyActivity={dailyActivity}
+              dailyStepsGoal={dailyStepsGoal}
+              isNativeBridgeAvailable={isNativeBridgeAvailable}
+              onRequestNativeSync={onRequestNativeSync}
+              onUpdateStepsGoal={onUpdateStepsGoal}
+              onSaveTodayActivity={onSaveTodayActivity}
+              onImportHealthRecords={onImportHealthRecords}
+            />
+
+            <MembershipSummaryCard
+              lang={lang}
+              planTier={planTier}
+              subscription={subscription}
+              weightUnit={weightUnit}
+              workoutHistory={workoutHistory}
+              meals={meals}
+              onOpenProModal={onOpenProModal}
+            />
+
+            {onOpenUpdates && (
+              <section className="rounded-2xl border border-slate-200 bg-white dm-card p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div className="flex items-start gap-3 min-w-0">
+                  <div className="w-10 h-10 rounded-xl bg-teal-50 dark:bg-teal-950/60 border border-teal-100 dark:border-teal-900/60 text-teal-700 dark:text-teal-300 flex items-center justify-center shrink-0">
+                    <Smartphone className="w-5 h-5" />
+                  </div>
+                  <div className="min-w-0 space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-slate-100">
+                        {uStrings.cardTitle}
+                      </h3>
+                      <span className="text-xs font-mono font-semibold text-slate-500 dark:text-slate-400">
+                        v{APP_VERSION}
+                      </span>
+                    </div>
+                    <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+                      {uStrings.cardDesc}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={onOpenUpdates}
+                  className="pressable min-h-[44px] w-full sm:w-auto px-4 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2 sm:whitespace-nowrap shrink-0"
+                >
+                  <RefreshCw className="w-4 h-4 shrink-0" />
+                  <span>{uStrings.checkBtn}</span>
+                </button>
+              </section>
+            )}
+          </>
+        )}
+      </div>
 
       {/* Responsive Google AdSense Banner (Free Tier Only) */}
       <GoogleAdSenseBanner
@@ -791,7 +1093,10 @@ function MacroItem({
         </span>
       </div>
       <div className="h-1.5 w-full rounded-full bg-slate-100 dark:bg-[#1a2435] overflow-hidden">
-        <div className={`h-full ${barColor}`} style={{ width: `${pct}%` }} />
+        <div
+          className={`h-full transition-[width] duration-300 ease-out ${barColor}`}
+          style={{ width: `${pct}%` }}
+        />
       </div>
     </div>
   );

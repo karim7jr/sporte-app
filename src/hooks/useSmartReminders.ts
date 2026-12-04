@@ -1,0 +1,234 @@
+import { useCallback, useEffect, useState } from 'react';
+import { getLocalEpochDay } from '../domain/nutrition';
+import { Language, ReminderSettings } from '../domain/types';
+
+export interface ActiveReminderAlert {
+  type: 'water' | 'workout';
+  triggeredAt: number;
+}
+
+interface UseSmartRemindersParams {
+  lang: Language;
+  settings: ReminderSettings;
+  todayWaterMl: number;
+  dailyWaterGoalMl: number;
+  hasCompletedWorkoutToday: boolean;
+  onUpdateSettings: (patch: Partial<ReminderSettings>) => void;
+}
+
+function playReminderChime() {
+  try {
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext: typeof AudioContext })
+        .webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    [0, 0.18].forEach((offset, idx) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(idx === 0 ? 660 : 880, ctx.currentTime + offset);
+      gain.gain.setValueAtTime(0.11, ctx.currentTime + offset);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + offset + 0.16);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(ctx.currentTime + offset);
+      osc.stop(ctx.currentTime + offset + 0.17);
+    });
+  } catch {
+    // Audio playback may be blocked until user interaction
+  }
+}
+
+function parseMinutesOfDay(hhmm: string): number {
+  const [hStr, mStr] = hhmm.split(':');
+  const h = parseInt(hStr ?? '18', 10);
+  const m = parseInt(mStr ?? '0', 10);
+  if (!Number.isFinite(h) || !Number.isFinite(m)) return 18 * 60;
+  return Math.min(23, Math.max(0, h)) * 60 + Math.min(59, Math.max(0, m));
+}
+
+export function useSmartReminders({
+  lang,
+  settings,
+  todayWaterMl,
+  dailyWaterGoalMl,
+  hasCompletedWorkoutToday,
+  onUpdateSettings,
+}: UseSmartRemindersParams) {
+  const [activeAlert, setActiveAlert] = useState<ActiveReminderAlert | null>(null);
+  const [notificationPermission, setNotificationPermission] =
+    useState<NotificationPermission | 'unsupported'>(() =>
+      typeof Notification !== 'undefined' ? Notification.permission : 'unsupported'
+    );
+
+  const dispatchNotification = useCallback(
+    (type: 'water' | 'workout') => {
+      const title =
+        type === 'water'
+          ? lang === 'ar'
+            ? 'تذكير شرب الماء'
+            : 'Hydration Reminder'
+          : lang === 'ar'
+          ? 'موعد التمرين اليومي'
+          : 'Workout Time';
+
+      const body =
+        type === 'water'
+          ? lang === 'ar'
+            ? `اشرب كوب ماء الآن (${todayWaterMl} / ${dailyWaterGoalMl} مل اليوم).`
+            : `Time for a glass of water (${todayWaterMl} / ${dailyWaterGoalMl} ml today).`
+          : lang === 'ar'
+          ? 'حان وقت بدء تمرينك المجدول — استعد لجلسة قوية!'
+          : 'Your scheduled workout time is here — let’s get moving!';
+
+      playReminderChime();
+      setActiveAlert({ type, triggeredAt: Date.now() });
+
+      const androidBridge =
+        typeof window !== 'undefined'
+          ? (
+              window as unknown as {
+                AzmFitAndroid?: {
+                  notifyTimerComplete?: (t: string, b: string) => void;
+                };
+              }
+            ).AzmFitAndroid
+          : undefined;
+
+      if (androidBridge && typeof androidBridge.notifyTimerComplete === 'function') {
+        try {
+          androidBridge.notifyTimerComplete(title, body);
+        } catch {
+          // Ignore Android bridge errors
+        }
+      }
+
+      if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
+        try {
+          navigator.vibrate([120, 70, 120]);
+        } catch {
+          // Ignore vibration errors
+        }
+      }
+
+      if (
+        typeof Notification !== 'undefined' &&
+        Notification.permission === 'granted'
+      ) {
+        try {
+          new Notification(title, {
+            body,
+            icon: '/pwa-192x192.png',
+            tag: `strength-fitness-reminder-${type}`,
+          });
+        } catch {
+          // Ignore if browser/iframe blocks direct Notification constructor
+        }
+      }
+    },
+    [dailyWaterGoalMl, lang, todayWaterMl]
+  );
+
+  const checkDueReminders = useCallback(() => {
+    const now = new Date();
+    const nowMs = now.getTime();
+    const currentHour = now.getHours();
+    const currentMinutes = currentHour * 60 + now.getMinutes();
+    const todayEpoch = getLocalEpochDay(now);
+
+    if (
+      settings.waterEnabled &&
+      todayWaterMl < dailyWaterGoalMl &&
+      currentHour >= settings.waterStartHour &&
+      currentHour < settings.waterEndHour
+    ) {
+      const intervalMs = settings.waterIntervalMinutes * 60_000;
+      const lastWater = settings.lastWaterNotifiedAt ?? 0;
+      if (nowMs - lastWater >= intervalMs) {
+        onUpdateSettings({ lastWaterNotifiedAt: nowMs });
+        dispatchNotification('water');
+        return;
+      }
+    }
+
+    if (
+      settings.workoutEnabled &&
+      !hasCompletedWorkoutToday &&
+      settings.workoutDays.includes(now.getDay()) &&
+      settings.lastWorkoutNotifiedDay !== todayEpoch
+    ) {
+      const scheduledMinutes = parseMinutesOfDay(settings.workoutTime);
+      if (currentMinutes >= scheduledMinutes) {
+        onUpdateSettings({ lastWorkoutNotifiedDay: todayEpoch });
+        dispatchNotification('workout');
+      }
+    }
+  }, [
+    dailyWaterGoalMl,
+    dispatchNotification,
+    hasCompletedWorkoutToday,
+    onUpdateSettings,
+    settings.lastWaterNotifiedAt,
+    settings.lastWorkoutNotifiedDay,
+    settings.waterEnabled,
+    settings.waterEndHour,
+    settings.waterIntervalMinutes,
+    settings.waterStartHour,
+    settings.workoutDays,
+    settings.workoutEnabled,
+    settings.workoutTime,
+    todayWaterMl,
+  ]);
+
+  useEffect(() => {
+    if (!settings.waterEnabled && !settings.workoutEnabled) return;
+    checkDueReminders();
+    const timer = window.setInterval(checkDueReminders, 30_000);
+    const onFocusOrVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        checkDueReminders();
+      }
+    };
+    window.addEventListener('focus', onFocusOrVisibility);
+    document.addEventListener('visibilitychange', onFocusOrVisibility);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('focus', onFocusOrVisibility);
+      document.removeEventListener('visibilitychange', onFocusOrVisibility);
+    };
+  }, [checkDueReminders, settings.waterEnabled, settings.workoutEnabled]);
+
+  const requestNotificationPermission = useCallback(async () => {
+    if (typeof Notification === 'undefined') {
+      setNotificationPermission('unsupported');
+      return;
+    }
+    try {
+      const res = await Notification.requestPermission();
+      setNotificationPermission(res);
+    } catch {
+      // Ignore permission prompt errors
+    }
+  }, []);
+
+  const testReminder = useCallback(
+    (type: 'water' | 'workout') => {
+      dispatchNotification(type);
+    },
+    [dispatchNotification]
+  );
+
+  const dismissAlert = useCallback(() => {
+    setActiveAlert(null);
+  }, []);
+
+  return {
+    activeAlert,
+    notificationPermission,
+    requestNotificationPermission,
+    testReminder,
+    dismissAlert,
+  };
+}

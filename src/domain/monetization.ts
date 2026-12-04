@@ -1,11 +1,28 @@
 import {
+  computeOrderSummary,
+  type OrderSummaryBreakdown,
+  type PaidPlanTier,
+  PLAN_CATALOG,
+  type PlanPricingSpec,
+} from './planCatalog';
+import {
   BilingualText,
   MealEntry,
+  PaymentMethodId,
   PlanTier,
   SavedWorkoutSession,
+  SubscriptionRecord,
   WeightUnit,
 } from './types';
 import { formatWeightNumber, getUnitLabel, toDisplayVolume } from './units';
+
+export {
+  computeOrderSummary,
+  PLAN_CATALOG,
+  type OrderSummaryBreakdown,
+  type PaidPlanTier,
+  type PlanPricingSpec,
+};
 
 export interface MonetizationConfig {
   stripeMonthlyUrl: string;
@@ -15,16 +32,128 @@ export interface MonetizationConfig {
 }
 
 export function getMonetizationConfig(): MonetizationConfig {
+  const env =
+    typeof import.meta !== 'undefined' && import.meta.env
+      ? import.meta.env
+      : ({} as Record<string, string | undefined>);
   return {
-    stripeMonthlyUrl: import.meta.env.VITE_STRIPE_MONTHLY_URL ?? '',
-    stripeAnnualUrl: import.meta.env.VITE_STRIPE_ANNUAL_URL ?? '',
-    adsenseClient: import.meta.env.VITE_ADSENSE_CLIENT ?? '',
-    adsenseSlot: import.meta.env.VITE_ADSENSE_SLOT ?? '',
+    stripeMonthlyUrl: env.VITE_STRIPE_MONTHLY_URL ?? '',
+    stripeAnnualUrl: env.VITE_STRIPE_ANNUAL_URL ?? '',
+    adsenseClient: env.VITE_ADSENSE_CLIENT ?? '',
+    adsenseSlot: env.VITE_ADSENSE_SLOT ?? '',
   };
+}
+
+export interface PaymentGatewayConfig {
+  stripeConfigured: boolean;
+  paymentLinkConfigured: boolean;
+  availableMethods: PaymentMethodId[];
+}
+
+export interface CheckoutSessionResponse {
+  mode: 'stripe' | 'direct';
+  checkoutUrl?: string;
+  sessionId?: string;
+  subscription?: SubscriptionRecord;
+  orderSummary: OrderSummaryBreakdown;
+}
+
+export interface PromoValidationResponse {
+  valid: boolean;
+  code: string;
+  discountPercent: number;
+  orderSummary: OrderSummaryBreakdown;
+}
+
+export function formatUsd(amountUsd: number): string {
+  return `$${amountUsd.toFixed(2)}`;
 }
 
 export function isProPlan(tier: PlanTier): boolean {
   return tier === 'pro_monthly' || tier === 'pro_annual';
+}
+
+export async function fetchPaymentGatewayConfig(): Promise<PaymentGatewayConfig> {
+  const localCfg = getMonetizationConfig();
+  const paymentLinkConfigured = Boolean(
+    localCfg.stripeMonthlyUrl || localCfg.stripeAnnualUrl
+  );
+  try {
+    const res = await fetch('/api/payments/config', { cache: 'no-store' });
+    if (!res.ok) throw new Error('Payment config fetch failed');
+    const data = (await res.json()) as Partial<PaymentGatewayConfig>;
+    return {
+      stripeConfigured: Boolean(data.stripeConfigured),
+      paymentLinkConfigured:
+        Boolean(data.paymentLinkConfigured) || paymentLinkConfigured,
+      availableMethods: Array.isArray(data.availableMethods)
+        ? data.availableMethods
+        : ['card', 'wallet', 'instant'],
+    };
+  } catch {
+    return {
+      stripeConfigured: false,
+      paymentLinkConfigured,
+      availableMethods: ['card', 'wallet', 'instant'],
+    };
+  }
+}
+
+export async function validatePromoOnServer(
+  tier: PaidPlanTier,
+  promoCode: string
+): Promise<PromoValidationResponse> {
+  const res = await fetch('/api/payments/validate-promo', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ planTier: tier, promoCode }),
+  });
+  if (!res.ok) {
+    throw new Error('Could not verify promo code.');
+  }
+  return (await res.json()) as PromoValidationResponse;
+}
+
+export async function createCheckoutSession(payload: {
+  planTier: PaidPlanTier;
+  paymentMethod: PaymentMethodId;
+  billingEmail?: string;
+  promoCode?: string;
+}): Promise<CheckoutSessionResponse> {
+  const res = await fetch('/api/payments/create-checkout-session', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  const data = (await res.json()) as CheckoutSessionResponse & {
+    error?: string;
+  };
+  if (!res.ok) {
+    throw new Error(data.error || 'Checkout request failed.');
+  }
+  return data;
+}
+
+export async function verifyStripeCheckoutSession(
+  sessionId: string
+): Promise<{ verified: boolean; subscription?: SubscriptionRecord }> {
+  const res = await fetch('/api/payments/verify-session', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ sessionId }),
+  });
+  const data = (await res.json()) as {
+    verified?: boolean;
+    subscription?: SubscriptionRecord;
+    error?: string;
+  };
+  if (!res.ok) {
+    throw new Error(data.error || 'Could not verify payment session.');
+  }
+  return {
+    verified: Boolean(data.verified),
+    subscription: data.subscription,
+  };
 }
 
 export interface SponsoredPlacement {

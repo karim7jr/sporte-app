@@ -3,6 +3,22 @@ export type ThemeMode = 'light' | 'dark';
 export type WeightUnit = 'kg' | 'lbs';
 export type PlanTier = 'free' | 'pro_monthly' | 'pro_annual';
 
+export type PaymentMethodId = 'card' | 'wallet' | 'instant';
+
+export interface SubscriptionRecord {
+  tier: PlanTier;
+  status: 'active' | 'cancelled';
+  billingCycle: 'monthly' | 'annual' | 'free';
+  activatedAt: number;
+  nextBillingAt: number | null;
+  amountPaidUsd: number;
+  currency: 'USD';
+  paymentMethodLabel: string;
+  receiptId: string;
+  billingEmail?: string;
+  promoCode?: string;
+}
+
 export type MuscleGroup = 'chest' | 'back' | 'legs' | 'shoulders' | 'arms' | 'core';
 export type EquipmentType = 'barbell' | 'dumbbell' | 'cable' | 'machine' | 'bodyweight';
 
@@ -200,3 +216,22 @@ export interface HealthyRecipe {
   };
 }
 
+export interface WaterIntakeEntry {
+  dateEpochDay: number;
+  ml: number;
+  updatedAt: number;
+}
+
+export type WaterReminderInterval = 60 | 90 | 120 | 180;
+
+export interface ReminderSettings {
+  waterEnabled: boolean;
+  waterIntervalMinutes: WaterReminderInterval;
+  waterStartHour: number;
+  waterEndHour: number;
+  lastWaterNotifiedAt?: number;
+  workoutEnabled: boolean;
+  workoutTime: string;
+  workoutDays: number[]; // JS getDay(): 0=Sun..6=Sat
+  lastWorkoutNotifiedDay?: number;
+}

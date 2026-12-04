@@ -1,5 +1,6 @@
 import 'dotenv/config';
 import express from 'express';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -10,6 +11,12 @@ import {
   APP_RELEASE_HIGHLIGHTS,
   APP_VERSION,
 } from './src/domain/appVersion.ts';
+import {
+  computeOrderSummary,
+  type PaidPlanTier,
+  PLAN_CATALOG,
+} from './src/domain/planCatalog.ts';
+import type { PaymentMethodId, SubscriptionRecord } from './src/domain/types.ts';
 
 interface ChatTurnInput {
   role: 'user' | 'model';
@@ -316,6 +323,328 @@ async function startServer() {
       apkSizeBytes,
       highlights: APP_RELEASE_HIGHLIGHTS,
     });
+  });
+
+  const SERVER_PROMO_CODES: Record<string, number> = {
+    AZM20: 20,
+    WELCOME20: 20,
+    PRO10: 10,
+  };
+
+  function getStripeSecretKey(): string {
+    const raw = (process.env.STRIPE_SECRET_KEY ?? '').trim();
+    return raw.startsWith('sk_') ? raw : '';
+  }
+
+  function parsePaidTier(raw: unknown): PaidPlanTier | null {
+    return raw === 'pro_monthly' || raw === 'pro_annual' ? raw : null;
+  }
+
+  function parsePaymentMethod(raw: unknown): PaymentMethodId {
+    if (raw === 'wallet' || raw === 'instant') return raw;
+    return 'card';
+  }
+
+  function normalizePromoCode(raw: unknown): {
+    code: string;
+    discountPercent: number;
+    valid: boolean;
+  } {
+    if (typeof raw !== 'string') {
+      return { code: '', discountPercent: 0, valid: false };
+    }
+    const clean = raw.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 24);
+    if (!clean) {
+      return { code: '', discountPercent: 0, valid: false };
+    }
+    const pct = SERVER_PROMO_CODES[clean] ?? 0;
+    return {
+      code: clean,
+      discountPercent: pct,
+      valid: pct > 0,
+    };
+  }
+
+  function resolveAppBaseUrl(req: express.Request): string {
+    const configured = (process.env.APP_URL ?? '').trim();
+    if (configured && /^https?:\/\/[a-z0-9.-]+(:\d+)?(\/.*)?$/i.test(configured)) {
+      return configured.replace(/\/+$/, '');
+    }
+    const host = (req.get('host') ?? '').trim();
+    const safeHost = /^[a-z0-9.-]+(:\d+)?$/i.test(host) ? host : `localhost:${PORT}`;
+    const protoHeader = req.headers['x-forwarded-proto'];
+    const proto =
+      typeof protoHeader === 'string' && protoHeader.split(',')[0].trim() === 'http'
+        ? 'http'
+        : safeHost.startsWith('localhost') || safeHost.startsWith('127.0.0.1')
+        ? 'http'
+        : 'https';
+    return `${proto}://${safeHost}`;
+  }
+
+  function buildReceiptId(prefix: string = 'SF'): string {
+    return `${prefix}-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
+  }
+
+  function formatPaymentMethodLabel(method: PaymentMethodId, viaStripe: boolean): string {
+    if (viaStripe) return 'Stripe Checkout';
+    if (method === 'wallet') return 'Apple Pay / Google Pay';
+    if (method === 'instant') return 'Express Instant Activation';
+    return 'Card';
+  }
+
+  app.get('/api/payments/config', (_req, res) => {
+    const stripeConfigured = Boolean(getStripeSecretKey());
+    const paymentLinkConfigured = Boolean(
+      (process.env.VITE_STRIPE_MONTHLY_URL ?? '').trim() ||
+        (process.env.VITE_STRIPE_ANNUAL_URL ?? '').trim()
+    );
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({
+      stripeConfigured,
+      paymentLinkConfigured,
+      availableMethods: stripeConfigured
+        ? ['card', 'wallet']
+        : ['card', 'wallet', 'instant'],
+    });
+  });
+
+  app.post('/api/payments/validate-promo', (req, res) => {
+    const body = (req.body ?? {}) as { planTier?: unknown; promoCode?: unknown };
+    const tier = parsePaidTier(body.planTier);
+    if (!tier) {
+      res.status(400).json({ error: 'Invalid plan tier.' });
+      return;
+    }
+    const promo = normalizePromoCode(body.promoCode);
+    const orderSummary = computeOrderSummary(
+      tier,
+      promo.discountPercent,
+      promo.valid ? promo.code : null
+    );
+    res.json({
+      valid: promo.valid,
+      code: promo.code,
+      discountPercent: promo.discountPercent,
+      orderSummary,
+    });
+  });
+
+  app.post('/api/payments/create-checkout-session', async (req, res) => {
+    const body = (req.body ?? {}) as {
+      planTier?: unknown;
+      paymentMethod?: unknown;
+      billingEmail?: unknown;
+      promoCode?: unknown;
+    };
+
+    const tier = parsePaidTier(body.planTier);
+    if (!tier) {
+      res.status(400).json({ error: 'Invalid subscription plan selected.' });
+      return;
+    }
+
+    const paymentMethod = parsePaymentMethod(body.paymentMethod);
+    let billingEmail: string | undefined;
+    if (typeof body.billingEmail === 'string' && body.billingEmail.trim().length > 0) {
+      const cleanedEmail = body.billingEmail.trim().slice(0, 160);
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanedEmail)) {
+        res.status(400).json({ error: 'Please enter a valid billing email address.' });
+        return;
+      }
+      billingEmail = cleanedEmail;
+    }
+
+    const promo = normalizePromoCode(body.promoCode);
+    const orderSummary = computeOrderSummary(
+      tier,
+      promo.discountPercent,
+      promo.valid ? promo.code : null
+    );
+    const spec = PLAN_CATALOG[tier];
+    const stripeSecret = getStripeSecretKey();
+
+    if (stripeSecret && paymentMethod !== 'instant') {
+      try {
+        const baseUrl = resolveAppBaseUrl(req);
+        const params = new URLSearchParams();
+        params.set('mode', 'subscription');
+        params.set(
+          'success_url',
+          `${baseUrl}/?payment=success&session_id={CHECKOUT_SESSION_ID}`
+        );
+        params.set('cancel_url', `${baseUrl}/?payment=cancelled`);
+        params.set('metadata[planTier]', tier);
+        if (orderSummary.promoCode) {
+          params.set('metadata[promoCode]', orderSummary.promoCode);
+        }
+        if (billingEmail) {
+          params.set('customer_email', billingEmail);
+        }
+
+        const priceId =
+          tier === 'pro_annual'
+            ? (process.env.STRIPE_PRICE_ANNUAL ?? '').trim()
+            : (process.env.STRIPE_PRICE_MONTHLY ?? '').trim();
+
+        if (priceId && !orderSummary.promoCode) {
+          params.set('line_items[0][price]', priceId);
+          params.set('line_items[0][quantity]', '1');
+        } else {
+          params.set('line_items[0][quantity]', '1');
+          params.set('line_items[0][price_data][currency]', 'usd');
+          params.set(
+            'line_items[0][price_data][unit_amount]',
+            String(orderSummary.totalCents)
+          );
+          params.set(
+            'line_items[0][price_data][recurring][interval]',
+            spec.billingCycle === 'annual' ? 'year' : 'month'
+          );
+          params.set(
+            'line_items[0][price_data][product_data][name]',
+            tier === 'pro_annual'
+              ? 'Strength and fitness Pro (Annual)'
+              : 'Strength and fitness Pro (Monthly)'
+          );
+        }
+
+        const stripeRes = await fetch('https://api.stripe.com/v1/checkout/sessions', {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${stripeSecret}`,
+            'Content-Type': 'application/x-www-form-urlencoded',
+          },
+          body: params.toString(),
+        });
+
+        const sessionData = (await stripeRes.json()) as {
+          id?: string;
+          url?: string;
+          error?: { message?: string };
+        };
+
+        if (!stripeRes.ok || !sessionData.url || !sessionData.id) {
+          res.status(502).json({
+            error:
+              sessionData.error?.message ||
+              'Unable to initialize secure payment checkout right now.',
+          });
+          return;
+        }
+
+        res.json({
+          mode: 'stripe',
+          checkoutUrl: sessionData.url,
+          sessionId: sessionData.id,
+          orderSummary,
+        });
+        return;
+      } catch {
+        res.status(502).json({
+          error: 'Payment service temporarily unreachable. Please try again.',
+        });
+        return;
+      }
+    }
+
+    const now = Date.now();
+    const subscription: SubscriptionRecord = {
+      tier,
+      status: 'active',
+      billingCycle: spec.billingCycle,
+      activatedAt: now,
+      nextBillingAt: now + spec.intervalDays * 86_400_000,
+      amountPaidUsd: orderSummary.totalUsd,
+      currency: 'USD',
+      paymentMethodLabel: formatPaymentMethodLabel(paymentMethod, false),
+      receiptId: buildReceiptId('SF'),
+      ...(billingEmail ? { billingEmail } : {}),
+      ...(orderSummary.promoCode ? { promoCode: orderSummary.promoCode } : {}),
+    };
+
+    res.json({
+      mode: 'direct',
+      subscription,
+      orderSummary,
+    });
+  });
+
+  app.post('/api/payments/verify-session', async (req, res) => {
+    const body = (req.body ?? {}) as { sessionId?: unknown };
+    const sessionId = typeof body.sessionId === 'string' ? body.sessionId.trim() : '';
+    if (!/^cs_(test|live)_[a-zA-Z0-9]+$/.test(sessionId)) {
+      res.status(400).json({ error: 'Invalid checkout session identifier.' });
+      return;
+    }
+
+    const stripeSecret = getStripeSecretKey();
+    if (!stripeSecret) {
+      res.status(503).json({ error: 'Stripe verification is not enabled on server.' });
+      return;
+    }
+
+    try {
+      const stripeRes = await fetch(
+        `https://api.stripe.com/v1/checkout/sessions/${encodeURIComponent(sessionId)}`,
+        {
+          headers: {
+            Authorization: `Bearer ${stripeSecret}`,
+          },
+        }
+      );
+
+      const session = (await stripeRes.json()) as {
+        id?: string;
+        status?: string;
+        payment_status?: string;
+        amount_total?: number;
+        customer_details?: { email?: string };
+        metadata?: { planTier?: string; promoCode?: string };
+      };
+
+      if (!stripeRes.ok || !session.id) {
+        res.status(502).json({ error: 'Unable to verify payment session.' });
+        return;
+      }
+
+      const paid =
+        session.payment_status === 'paid' || session.status === 'complete';
+      if (!paid) {
+        res.json({ verified: false });
+        return;
+      }
+
+      const tier = parsePaidTier(session.metadata?.planTier) ?? 'pro_monthly';
+      const spec = PLAN_CATALOG[tier];
+      const now = Date.now();
+      const amountPaidUsd =
+        typeof session.amount_total === 'number' && session.amount_total >= 0
+          ? Number((session.amount_total / 100).toFixed(2))
+          : spec.priceUsd;
+
+      const subscription: SubscriptionRecord = {
+        tier,
+        status: 'active',
+        billingCycle: spec.billingCycle,
+        activatedAt: now,
+        nextBillingAt: now + spec.intervalDays * 86_400_000,
+        amountPaidUsd,
+        currency: 'USD',
+        paymentMethodLabel: 'Stripe Checkout',
+        receiptId: `STR-${session.id.slice(-8).toUpperCase()}`,
+        ...(session.customer_details?.email
+          ? { billingEmail: session.customer_details.email }
+          : {}),
+        ...(session.metadata?.promoCode
+          ? { promoCode: session.metadata.promoCode }
+          : {}),
+      };
+
+      res.json({ verified: true, subscription });
+    } catch {
+      res.status(502).json({ error: 'Payment verification failed. Please retry.' });
+    }
   });
 
   app.post('/api/assistant/chat', async (req, res) => {

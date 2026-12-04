@@ -19,7 +19,7 @@ export function AppCoverShowcase({
   return (
     <section
       aria-label={t.appName}
-      className="relative overflow-hidden rounded-2xl border border-slate-800 dark:border-[#26354d] bg-slate-950 text-white shadow-sm dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.06),0_12px_30px_-10px_rgba(0,0,0,0.65)]"
+      className="animate-card-enter relative overflow-hidden rounded-2xl border border-slate-800 dark:border-[#26354d] bg-slate-950 text-white shadow-sm dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.06),0_12px_30px_-10px_rgba(0,0,0,0.65)]"
     >
       {!coverFailed ? (
         <img
@@ -42,16 +42,16 @@ export function AppCoverShowcase({
         className="absolute inset-0 bg-gradient-to-t from-slate-950/95 via-slate-950/65 to-slate-950/30"
       />
 
-      <div className="relative z-10 flex flex-col sm:flex-row sm:items-end justify-between gap-5 p-6 sm:p-8 min-h-[210px] sm:min-h-[230px]">
-        <div className="flex items-start sm:items-center gap-4 max-w-2xl">
+      <div className="relative z-10 flex flex-col sm:flex-row sm:items-end justify-between gap-4 p-5 sm:p-7 min-h-[168px] sm:min-h-[195px]">
+        <div className="flex items-start sm:items-center gap-3.5 sm:gap-4 max-w-2xl">
           <img
             src="/app-logo.png"
             alt={t.appName}
             referrerPolicy="no-referrer"
-            className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl border border-white/15 object-cover shrink-0 shadow-lg"
+            className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl border border-white/15 object-cover shrink-0 shadow-lg"
           />
-          <div className="min-w-0 space-y-1.5">
-            <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-white">
+          <div className="min-w-0 space-y-1">
+            <h1 className="text-lg sm:text-2xl font-bold tracking-tight text-white [text-wrap:balance]">
               {cover.title}
             </h1>
             <p className="text-xs sm:text-sm text-slate-200 leading-relaxed">
@@ -63,7 +63,7 @@ export function AppCoverShowcase({
         <button
           type="button"
           onClick={onStartWorkout}
-          className="min-h-[44px] px-5 py-2.5 rounded-xl bg-teal-500 hover:bg-teal-400 text-slate-950 text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 transition-colors"
+          className="pressable min-h-[44px] px-5 py-2.5 rounded-xl bg-teal-500 hover:bg-teal-400 text-slate-950 text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0"
         >
           <Dumbbell className="w-4 h-4 shrink-0" />
           <span>{cover.startBtn}</span>
