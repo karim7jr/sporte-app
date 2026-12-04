@@ -38,7 +38,7 @@ import { WorkoutTab, WorkoutWorkspaceMode } from './components/WorkoutTab';
 import { EXERCISE_CATALOG, WorkoutTemplate } from './domain/exerciseCatalog';
 import { ParsedHealthRecord } from './domain/healthImport';
 import { getStrings } from './domain/i18n';
-import { verifyStripeCheckoutSession } from './domain/monetization';
+import { PaidPlanTier, verifyStripeCheckoutSession } from './domain/monetization';
 import { getLocalEpochDay } from './domain/nutrition';
 import { ProgressionEngine } from './domain/progressionEngine';
 import {
@@ -154,6 +154,17 @@ export default function App() {
   const [cloudError, setCloudError] = useState<string | null>(null);
   const [videoExercise, setVideoExercise] = useState<Exercise | null>(null);
   const [showProModal, setShowProModal] = useState(false);
+  const [proModalConfig, setProModalConfig] = useState<{
+    initialPlan?: PaidPlanTier;
+    initialStep?: 'plans' | 'checkout';
+  }>({});
+  const openProModal = useCallback(
+    (initialPlan?: PaidPlanTier, initialStep: 'plans' | 'checkout' = 'plans') => {
+      setProModalConfig({ initialPlan, initialStep });
+      setShowProModal(true);
+    },
+    []
+  );
   const [paymentStatusBanner, setPaymentStatusBanner] = useState<
     'verifying' | 'verified' | 'cancelled' | 'verify_failed' | null
   >(null);
@@ -1406,7 +1417,7 @@ export default function App() {
             onDismissReminderAlert={smartReminders.dismissAlert}
             onOpenAssistant={() => setShowAssistant(true)}
             onOpenUpdates={() => setShowUpdateModal(true)}
-            onOpenProModal={() => setShowProModal(true)}
+            onOpenProModal={() => openProModal()}
           />
         )}
 
@@ -1461,7 +1472,7 @@ export default function App() {
             onAddExercise={handleAddExerciseToSession}
             onStartHomeTemplate={handleStartHomeTemplateFromCatalog}
             onWatchVideo={setVideoExercise}
-            onOpenProModal={() => setShowProModal(true)}
+            onOpenProModal={() => openProModal()}
           />
         )}
 
@@ -1482,6 +1493,7 @@ export default function App() {
           <CoachTab
             lang={lang}
             weightUnit={weightUnit}
+            planTier={planTier}
             firebaseUser={firebaseUser}
             authLoading={authLoading}
             accountLoading={accountLoading}
@@ -1508,6 +1520,7 @@ export default function App() {
               setAccount(acc);
               setAccountLoading(false);
             }}
+            onOpenCoachCheckout={() => openProModal('coach_monthly', 'checkout')}
             onError={handleAsyncError}
           />
         )}
@@ -1583,6 +1596,8 @@ export default function App() {
         lang={lang}
         planTier={planTier}
         subscription={data.subscription}
+        initialPlan={proModalConfig.initialPlan}
+        initialStep={proModalConfig.initialStep}
         defaultEmail={firebaseUser?.email ?? undefined}
         weightUnit={weightUnit}
         workoutHistory={data.workoutHistory}

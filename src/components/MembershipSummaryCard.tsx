@@ -85,7 +85,9 @@ export function MembershipSummaryCard({
                   : 'text-slate-600 dark:text-slate-300'
               }
             >
-              {planTier === 'pro_annual'
+              {planTier === 'coach_monthly'
+                ? t.tierCoachMonthly
+                : planTier === 'pro_annual'
                 ? t.tierAnnual
                 : planTier === 'pro_monthly'
                 ? t.tierMonthly

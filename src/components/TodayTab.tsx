@@ -322,7 +322,9 @@ export function TodayTab({
           >
             <Crown className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400 shrink-0" />
             <span>
-              {isProPlan(planTier)
+              {planTier === 'coach_monthly'
+                ? allStrings.monetization.quickCoachBadge
+                : isProPlan(planTier)
                 ? allStrings.monetization.quickProBadge
                 : allStrings.monetization.quickFreeBadge}
             </span>

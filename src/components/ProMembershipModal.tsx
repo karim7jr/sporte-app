@@ -12,6 +12,7 @@ import {
   Smartphone,
   Sparkles,
   Tag,
+  Users,
   X,
 } from 'lucide-react';
 import { getStrings } from '../domain/i18n';
@@ -39,13 +40,15 @@ import {
   WeightUnit,
 } from '../domain/types';
 
-type CheckoutStep = 'plans' | 'checkout' | 'receipt';
+export type CheckoutStep = 'plans' | 'checkout' | 'receipt';
 
 interface ProMembershipModalProps {
   isOpen: boolean;
   lang: Language;
   planTier: PlanTier;
   subscription: SubscriptionRecord | null;
+  initialPlan?: PaidPlanTier;
+  initialStep?: 'plans' | 'checkout';
   defaultEmail?: string;
   weightUnit: WeightUnit;
   workoutHistory: SavedWorkoutSession[];
@@ -72,6 +75,8 @@ export function ProMembershipModal({
   lang,
   planTier,
   subscription,
+  initialPlan,
+  initialStep = 'plans',
   defaultEmail,
   weightUnit,
   workoutHistory,
@@ -83,9 +88,17 @@ export function ProMembershipModal({
   const t = getStrings(lang).monetization;
   const localConfig = getMonetizationConfig();
 
-  const [step, setStep] = useState<CheckoutStep>('plans');
-  const [selectedCycle, setSelectedCycle] = useState<PaidPlanTier>(
+  const [step, setStep] = useState<CheckoutStep>(initialStep);
+  const [athleteCycle, setAthleteCycle] = useState<'pro_monthly' | 'pro_annual'>(
     planTier === 'pro_monthly' ? 'pro_monthly' : 'pro_annual'
+  );
+  const [selectedCycle, setSelectedCycle] = useState<PaidPlanTier>(
+    initialPlan ??
+      (planTier === 'coach_monthly'
+        ? 'coach_monthly'
+        : planTier === 'pro_monthly'
+        ? 'pro_monthly'
+        : 'pro_annual')
   );
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethodId>('card');
   const [gatewayConfig, setGatewayConfig] = useState<PaymentGatewayConfig>({
@@ -119,8 +132,14 @@ export function ProMembershipModal({
 
   useEffect(() => {
     if (!isOpen) return;
-    setStep('plans');
-    setSelectedCycle(planTier === 'pro_monthly' ? 'pro_monthly' : 'pro_annual');
+    const defaultAthlete =
+      planTier === 'pro_monthly' ? 'pro_monthly' : 'pro_annual';
+    setAthleteCycle(defaultAthlete);
+    const resolvedPlan: PaidPlanTier =
+      initialPlan ??
+      (planTier === 'coach_monthly' ? 'coach_monthly' : defaultAthlete);
+    setSelectedCycle(resolvedPlan);
+    setStep(initialStep);
     setCheckoutError(null);
     setStripeHostedUrl(null);
     setPromoFeedback(null);
@@ -147,11 +166,20 @@ export function ProMembershipModal({
       active = false;
       window.removeEventListener('keydown', onKeyDown);
     };
-  }, [isOpen, planTier, defaultEmail, subscription?.billingEmail, onClose]);
+  }, [
+    isOpen,
+    planTier,
+    initialPlan,
+    initialStep,
+    defaultEmail,
+    subscription?.billingEmail,
+    onClose,
+  ]);
 
   if (!isOpen) return null;
 
   const isPro = isProPlan(planTier);
+  const isCoachSelected = selectedCycle === 'coach_monthly';
   const orderSummary: OrderSummaryBreakdown = computeOrderSummary(
     selectedCycle,
     appliedPromo?.discountPercent ?? 0,
@@ -161,7 +189,16 @@ export function ProMembershipModal({
   const externalPaymentLink =
     selectedCycle === 'pro_annual'
       ? localConfig.stripeAnnualUrl
-      : localConfig.stripeMonthlyUrl;
+      : selectedCycle === 'pro_monthly'
+      ? localConfig.stripeMonthlyUrl
+      : '';
+
+  const startCheckoutForPlan = (targetPlan: PaidPlanTier) => {
+    setSelectedCycle(targetPlan);
+    setCheckoutError(null);
+    setStripeHostedUrl(null);
+    setStep('checkout');
+  };
 
   const handleApplyPromo = async () => {
     const code = promoInput.trim();
@@ -286,13 +323,22 @@ export function ProMembershipModal({
     {
       id: 'instant',
       title: t.methodInstantTitle,
-      desc: t.methodInstantDesc,
+      desc: isCoachSelected ? t.methodInstantCoachDesc : t.methodInstantDesc,
       icon: Sparkles,
     },
   ];
   const methodOptions = methodCandidates.filter((opt) =>
     gatewayConfig.availableMethods.includes(opt.id)
   );
+
+  const planDisplayName = (tier: PlanTier) => {
+    if (tier === 'coach_monthly') return t.tierCoachMonthly;
+    if (tier === 'pro_annual') return t.tierAnnual;
+    if (tier === 'pro_monthly') return t.tierMonthly;
+    return t.tierFree;
+  };
+
+  const effectiveTrialMode = paymentMethod === 'instant';
 
   return (
     <div
@@ -303,7 +349,7 @@ export function ProMembershipModal({
       onClick={onClose}
     >
       <div
-        className="animate-modal-pop w-full sm:max-w-2xl bg-white border border-slate-200 dm-modal rounded-t-3xl sm:rounded-2xl shadow-2xl overflow-hidden max-h-[92vh] flex flex-col"
+        className="animate-modal-pop w-full sm:max-w-4xl bg-white border border-slate-200 dm-modal rounded-t-3xl sm:rounded-2xl shadow-2xl overflow-hidden max-h-[92vh] flex flex-col"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="sm:hidden w-10 h-1.5 bg-slate-300 dark:bg-slate-600 rounded-full mx-auto mt-3 shrink-0" />
@@ -365,7 +411,7 @@ export function ProMembershipModal({
           <div key={step} className="animate-view-enter space-y-5">
             {step === 'plans' && (
               <>
-                {/* Active Subscription Summary (when already Pro) */}
+                {/* Active Subscription Summary (when already Pro or Coach Pro) */}
                 {isPro && subscription && (
                   <section className="rounded-2xl border border-teal-200 dark:border-teal-800/70 bg-teal-50/60 dark:bg-[#10252b] p-4 space-y-3">
                     <div className="flex flex-wrap items-center justify-between gap-2">
@@ -421,7 +467,7 @@ export function ProMembershipModal({
                   </section>
                 )}
 
-                {/* Billing Cycle Selector */}
+                {/* Athlete Billing Cycle Toggle */}
                 <div className="flex items-center justify-between gap-3 flex-wrap">
                   <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">
                     {t.billingCycleLabel}
@@ -429,9 +475,9 @@ export function ProMembershipModal({
                   <div className="inline-flex items-center gap-1 p-1 rounded-xl border border-slate-200/80 bg-slate-100 dm-track">
                     <button
                       type="button"
-                      onClick={() => setSelectedCycle('pro_monthly')}
+                      onClick={() => setAthleteCycle('pro_monthly')}
                       className={`pressable min-h-[40px] px-3.5 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors ${
-                        selectedCycle === 'pro_monthly'
+                        athleteCycle === 'pro_monthly'
                           ? 'bg-white text-slate-900 shadow-sm dm-thumb dark:text-slate-50'
                           : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
                       }`}
@@ -440,9 +486,9 @@ export function ProMembershipModal({
                     </button>
                     <button
                       type="button"
-                      onClick={() => setSelectedCycle('pro_annual')}
+                      onClick={() => setAthleteCycle('pro_annual')}
                       className={`pressable min-h-[40px] px-3.5 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors ${
-                        selectedCycle === 'pro_annual'
+                        athleteCycle === 'pro_annual'
                           ? 'bg-white text-slate-900 shadow-sm dm-thumb dark:text-slate-50'
                           : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
                       }`}
@@ -452,9 +498,9 @@ export function ProMembershipModal({
                   </div>
                 </div>
 
-                {/* 2-Column Plan Comparison */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-stretch">
-                  {/* Free Plan */}
+                {/* 3-Column Plan Comparison: Free vs Athlete Pro vs Coach Pro */}
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-stretch">
+                  {/* 1. Free Plan */}
                   <div
                     className={`rounded-2xl border p-5 flex flex-col justify-between gap-4 ${
                       !isPro
@@ -501,10 +547,10 @@ export function ProMembershipModal({
                     </button>
                   </div>
 
-                  {/* Pro Plan */}
+                  {/* 2. Athlete Pro Plan */}
                   <div
                     className={`rounded-2xl border p-5 flex flex-col justify-between gap-4 ${
-                      isPro
+                      planTier === 'pro_monthly' || planTier === 'pro_annual'
                         ? 'border-teal-600 dark:border-teal-400/80 bg-teal-50/40 dark:bg-[#11272e]'
                         : 'border-teal-300 dark:border-teal-600/60 bg-white dm-block'
                     }`}
@@ -515,11 +561,11 @@ export function ProMembershipModal({
                           {t.proTitle}
                         </h4>
                         <span className="font-mono text-lg font-bold tabular-nums text-teal-700 dark:text-teal-300">
-                          {selectedCycle === 'pro_annual' ? '$24.99/yr' : '$2.99/mo'}
+                          {athleteCycle === 'pro_annual' ? '$24.99/yr' : '$2.99/mo'}
                         </span>
                       </div>
                       <p className="mt-1 text-xs text-teal-700 dark:text-teal-400">
-                        {selectedCycle === 'pro_annual'
+                        {athleteCycle === 'pro_annual'
                           ? t.annualSavingsHint
                           : t.proSubtitle}
                       </p>
@@ -535,22 +581,66 @@ export function ProMembershipModal({
 
                     <button
                       type="button"
-                      onClick={() => {
-                        setCheckoutError(null);
-                        setStep('checkout');
-                      }}
-                      disabled={planTier === selectedCycle}
+                      onClick={() => startCheckoutForPlan(athleteCycle)}
+                      disabled={planTier === athleteCycle}
                       className={`pressable min-h-[44px] w-full px-4 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition-colors ${
-                        planTier === selectedCycle
+                        planTier === athleteCycle
                           ? 'bg-teal-100 dark:bg-teal-900/50 text-teal-800 dark:text-teal-200 cursor-default'
                           : 'bg-teal-600 hover:bg-teal-700 text-white shadow-sm'
                       }`}
                     >
-                      {planTier === selectedCycle
+                      {planTier === athleteCycle
                         ? t.currentPlan
                         : isPro
                         ? t.switchBillingCycleBtn
                         : t.continueToCheckoutBtn}
+                    </button>
+                  </div>
+
+                  {/* 3. Coach Pro Plan ($4.49/mo) */}
+                  <div
+                    className={`rounded-2xl border p-5 flex flex-col justify-between gap-4 ${
+                      planTier === 'coach_monthly'
+                        ? 'border-amber-500 dark:border-amber-400/80 bg-amber-50/50 dark:bg-[#231d12]'
+                        : 'border-amber-300 dark:border-amber-600/60 bg-amber-50/20 dark:bg-[#191b24]'
+                    }`}
+                  >
+                    <div>
+                      <div className="flex items-baseline justify-between gap-2">
+                        <h4 className="text-base font-bold text-slate-900 dark:text-slate-50 inline-flex items-center gap-1.5">
+                          <Users className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+                          <span>{t.coachProTitle}</span>
+                        </h4>
+                        <span className="font-mono text-lg font-bold tabular-nums text-amber-700 dark:text-amber-300 shrink-0">
+                          $4.49/mo
+                        </span>
+                      </div>
+                      <p className="mt-1 text-xs text-amber-800 dark:text-amber-300">
+                        {t.coachProSubtitle}
+                      </p>
+                      <ul className="mt-4 space-y-2.5 text-xs text-slate-700 dark:text-slate-200">
+                        {t.coachProFeatures.map((feat) => (
+                          <li key={feat} className="flex items-start gap-2">
+                            <Check className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+                            <span>{feat}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => startCheckoutForPlan('coach_monthly')}
+                      disabled={planTier === 'coach_monthly'}
+                      className={`pressable min-h-[44px] w-full px-4 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition-colors ${
+                        planTier === 'coach_monthly'
+                          ? 'bg-amber-100 dark:bg-amber-900/50 text-amber-900 dark:text-amber-200 cursor-default'
+                          : 'bg-slate-900 dark:bg-amber-500 hover:bg-slate-800 dark:hover:bg-amber-400 text-white dark:text-slate-950 shadow-sm'
+                      }`}
+                    >
+                      {planTier === 'coach_monthly'
+                        ? t.currentPlan
+                        : t.continueCoachCheckoutBtn}
                     </button>
                   </div>
                 </div>
@@ -578,6 +668,12 @@ export function ProMembershipModal({
                   </div>
                 </div>
 
+                {isCoachSelected && (
+                  <div className="rounded-xl border border-amber-200 dark:border-amber-800/70 bg-amber-50/70 dark:bg-[#231d12] px-4 py-3 text-xs font-medium text-amber-900 dark:text-amber-200">
+                    {t.coachRequiredNote}
+                  </div>
+                )}
+
                 {/* Order Summary Box */}
                 <section className="rounded-2xl border border-slate-200 bg-slate-50/70 dm-card-muted p-4 space-y-2.5">
                   <h4 className="text-xs font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">
@@ -588,33 +684,48 @@ export function ProMembershipModal({
                       {t.planLineLabel}
                     </span>
                     <span className="font-semibold text-slate-900 dark:text-slate-100">
-                      {selectedCycle === 'pro_annual' ? t.tierAnnual : t.tierMonthly}
+                      {effectiveTrialMode
+                        ? isCoachSelected
+                          ? t.tierCoachMonthly
+                          : t.tierMonthly
+                        : planDisplayName(selectedCycle)}
                     </span>
                   </div>
-                  <div className="flex items-center justify-between text-xs sm:text-sm">
-                    <span className="text-slate-600 dark:text-slate-300">
-                      {t.regularPriceLabel}
-                    </span>
-                    <span className="font-mono tabular-nums text-slate-900 dark:text-slate-100">
-                      {formatUsd(orderSummary.baseUsd)}
-                    </span>
-                  </div>
-                  {orderSummary.discountCents > 0 && (
-                    <div className="flex items-center justify-between text-xs sm:text-sm text-emerald-700 dark:text-emerald-400">
-                      <span>
-                        {t.discountLineLabel} ({orderSummary.promoCode})
-                      </span>
-                      <span className="font-mono font-semibold tabular-nums">
-                        -{formatUsd(orderSummary.discountUsd)}
-                      </span>
+                  {effectiveTrialMode ? (
+                    <div className="flex items-center justify-between text-xs sm:text-sm text-teal-700 dark:text-teal-300">
+                      <span>{t.trialPlanLineLabel}</span>
+                      <span className="font-semibold">{t.trialDurationValue}</span>
                     </div>
+                  ) : (
+                    <>
+                      <div className="flex items-center justify-between text-xs sm:text-sm">
+                        <span className="text-slate-600 dark:text-slate-300">
+                          {t.regularPriceLabel}
+                        </span>
+                        <span className="font-mono tabular-nums text-slate-900 dark:text-slate-100">
+                          {formatUsd(orderSummary.baseUsd)}
+                        </span>
+                      </div>
+                      {orderSummary.discountCents > 0 && (
+                        <div className="flex items-center justify-between text-xs sm:text-sm text-emerald-700 dark:text-emerald-400">
+                          <span>
+                            {t.discountLineLabel} ({orderSummary.promoCode})
+                          </span>
+                          <span className="font-mono font-semibold tabular-nums">
+                            -{formatUsd(orderSummary.discountUsd)}
+                          </span>
+                        </div>
+                      )}
+                    </>
                   )}
                   <div className="pt-2.5 border-t border-slate-200 dm-divider flex items-center justify-between">
                     <span className="text-sm font-bold text-slate-900 dark:text-slate-50">
                       {t.totalDueLabel}
                     </span>
                     <span className="text-lg font-bold font-mono tabular-nums text-teal-700 dark:text-teal-300">
-                      {formatUsd(orderSummary.totalUsd)}
+                      {effectiveTrialMode
+                        ? formatUsd(0)
+                        : formatUsd(orderSummary.totalUsd)}
                     </span>
                   </div>
                 </section>
@@ -714,7 +825,7 @@ export function ProMembershipModal({
                               <p className="text-xs sm:text-sm font-semibold text-slate-900 dark:text-slate-100">
                                 {method.title}
                               </p>
-                              <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                              <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
                                 {method.desc}
                               </p>
                             </div>
@@ -765,9 +876,11 @@ export function ProMembershipModal({
                     <Lock className="w-4 h-4 shrink-0" />
                     <span>
                       {isSubmitting
-                        ? gatewayConfig.stripeConfigured && paymentMethod !== 'instant'
+                        ? gatewayConfig.stripeConfigured && !effectiveTrialMode
                           ? t.redirectingStripeBtn
                           : t.processingPayBtn
+                        : effectiveTrialMode
+                        ? t.activateTrialBtn
                         : t.payNowBtn(formatUsd(orderSummary.totalUsd))}
                     </span>
                   </button>
@@ -824,9 +937,7 @@ export function ProMembershipModal({
                         {t.planLineLabel}
                       </span>
                       <span className="font-semibold text-teal-700 dark:text-teal-300">
-                        {activeRecord.tier === 'pro_annual'
-                          ? t.tierAnnual
-                          : t.tierMonthly}
+                        {planDisplayName(activeRecord.tier)}
                       </span>
                     </div>
                     <div className="flex items-center justify-between gap-2">

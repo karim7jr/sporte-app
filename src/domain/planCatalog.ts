@@ -1,4 +1,4 @@
-export type PaidPlanTier = 'pro_monthly' | 'pro_annual';
+export type PaidPlanTier = 'pro_monthly' | 'pro_annual' | 'coach_monthly';
 
 export interface PlanPricingSpec {
   tier: PaidPlanTier;
@@ -25,6 +25,14 @@ export const PLAN_CATALOG: Record<PaidPlanTier, PlanPricingSpec> = {
     baseMonthlyEquivalentCents: 208,
     priceUsd: 24.99,
     intervalDays: 365,
+  },
+  coach_monthly: {
+    tier: 'coach_monthly',
+    billingCycle: 'monthly',
+    priceCents: 449,
+    baseMonthlyEquivalentCents: 449,
+    priceUsd: 4.49,
+    intervalDays: 30,
   },
 };
 

@@ -137,7 +137,12 @@ function sanitizeSubscription(
       nextBillingAt:
         Date.now() +
         (fallbackTier === 'pro_annual' ? 365 : 30) * 86_400_000,
-      amountPaidUsd: fallbackTier === 'pro_annual' ? 24.99 : 2.99,
+      amountPaidUsd:
+        fallbackTier === 'pro_annual'
+          ? 24.99
+          : fallbackTier === 'coach_monthly'
+          ? 4.49
+          : 2.99,
       currency: 'USD',
       paymentMethodLabel: 'Card',
       receiptId: 'SF-ACTIVE',
@@ -145,7 +150,9 @@ function sanitizeSubscription(
   }
   const obj = raw as Partial<SubscriptionRecord>;
   const tier: PlanTier =
-    obj.tier === 'pro_monthly' || obj.tier === 'pro_annual'
+    obj.tier === 'pro_monthly' ||
+    obj.tier === 'pro_annual' ||
+    obj.tier === 'coach_monthly'
       ? obj.tier
       : fallbackTier;
   const activatedAt =
@@ -163,6 +170,8 @@ function sanitizeSubscription(
       ? Number(obj.amountPaidUsd.toFixed(2))
       : tier === 'pro_annual'
       ? 24.99
+      : tier === 'coach_monthly'
+      ? 4.49
       : 2.99;
 
   return {
@@ -213,7 +222,9 @@ export function loadAppData(): AppPersistedData {
         ? Math.min(5000, Math.max(1500, Math.round(rawWaterGoal / 250) * 250))
         : 3000;
     const planTier: PlanTier =
-      parsed.planTier === 'pro_monthly' || parsed.planTier === 'pro_annual'
+      parsed.planTier === 'pro_monthly' ||
+      parsed.planTier === 'pro_annual' ||
+      parsed.planTier === 'coach_monthly'
         ? parsed.planTier
         : 'free';
     return {

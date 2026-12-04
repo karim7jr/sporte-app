@@ -337,7 +337,11 @@ async function startServer() {
   }
 
   function parsePaidTier(raw: unknown): PaidPlanTier | null {
-    return raw === 'pro_monthly' || raw === 'pro_annual' ? raw : null;
+    return raw === 'pro_monthly' ||
+      raw === 'pro_annual' ||
+      raw === 'coach_monthly'
+      ? raw
+      : null;
   }
 
   function parsePaymentMethod(raw: unknown): PaymentMethodId {
@@ -389,7 +393,7 @@ async function startServer() {
   function formatPaymentMethodLabel(method: PaymentMethodId, viaStripe: boolean): string {
     if (viaStripe) return 'Stripe Checkout';
     if (method === 'wallet') return 'Apple Pay / Google Pay';
-    if (method === 'instant') return 'Express Instant Activation';
+    if (method === 'instant') return 'Trial (1 Month)';
     return 'Card';
   }
 
@@ -403,9 +407,7 @@ async function startServer() {
     res.json({
       stripeConfigured,
       paymentLinkConfigured,
-      availableMethods: stripeConfigured
-        ? ['card', 'wallet']
-        : ['card', 'wallet', 'instant'],
+      availableMethods: ['card', 'wallet', 'instant'],
     });
   });
 
@@ -485,6 +487,8 @@ async function startServer() {
         const priceId =
           tier === 'pro_annual'
             ? (process.env.STRIPE_PRICE_ANNUAL ?? '').trim()
+            : tier === 'coach_monthly'
+            ? (process.env.STRIPE_PRICE_COACH_MONTHLY ?? '').trim()
             : (process.env.STRIPE_PRICE_MONTHLY ?? '').trim();
 
         if (priceId && !orderSummary.promoCode) {
@@ -505,6 +509,8 @@ async function startServer() {
             'line_items[0][price_data][product_data][name]',
             tier === 'pro_annual'
               ? 'Strength and fitness Pro (Annual)'
+              : tier === 'coach_monthly'
+              ? 'Strength and fitness Coach Pro (Monthly)'
               : 'Strength and fitness Pro (Monthly)'
           );
         }
@@ -549,24 +555,56 @@ async function startServer() {
     }
 
     const now = Date.now();
+    const isTrial = paymentMethod === 'instant';
+    const effectiveTier: PaidPlanTier = isTrial
+      ? tier === 'coach_monthly'
+        ? 'coach_monthly'
+        : 'pro_monthly'
+      : tier;
+    const effectiveSpec = PLAN_CATALOG[effectiveTier];
+    const effectiveSummary = isTrial
+      ? {
+          ...orderSummary,
+          tier: effectiveTier,
+          baseCents: 0,
+          discountCents: 0,
+          totalCents: 0,
+          baseUsd: 0,
+          discountUsd: 0,
+          totalUsd: 0,
+          promoCode: null,
+          discountPercent: 0,
+        }
+      : orderSummary;
+
     const subscription: SubscriptionRecord = {
-      tier,
+      tier: effectiveTier,
       status: 'active',
-      billingCycle: spec.billingCycle,
+      billingCycle: effectiveSpec.billingCycle,
       activatedAt: now,
-      nextBillingAt: now + spec.intervalDays * 86_400_000,
-      amountPaidUsd: orderSummary.totalUsd,
+      nextBillingAt: now + effectiveSpec.intervalDays * 86_400_000,
+      amountPaidUsd: effectiveSummary.totalUsd,
       currency: 'USD',
       paymentMethodLabel: formatPaymentMethodLabel(paymentMethod, false),
-      receiptId: buildReceiptId('SF'),
+      receiptId: buildReceiptId(
+        isTrial
+          ? effectiveTier === 'coach_monthly'
+            ? 'COACHTRIAL'
+            : 'TRIAL'
+          : effectiveTier === 'coach_monthly'
+          ? 'COACH'
+          : 'SF'
+      ),
       ...(billingEmail ? { billingEmail } : {}),
-      ...(orderSummary.promoCode ? { promoCode: orderSummary.promoCode } : {}),
+      ...(!isTrial && effectiveSummary.promoCode
+        ? { promoCode: effectiveSummary.promoCode }
+        : {}),
     };
 
     res.json({
       mode: 'direct',
       subscription,
-      orderSummary,
+      orderSummary: effectiveSummary,
     });
   });
 

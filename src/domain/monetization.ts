@@ -70,7 +70,15 @@ export function formatUsd(amountUsd: number): string {
 }
 
 export function isProPlan(tier: PlanTier): boolean {
-  return tier === 'pro_monthly' || tier === 'pro_annual';
+  return (
+    tier === 'pro_monthly' ||
+    tier === 'pro_annual' ||
+    tier === 'coach_monthly'
+  );
+}
+
+export function isCoachPlan(tier: PlanTier): boolean {
+  return tier === 'coach_monthly';
 }
 
 export async function fetchPaymentGatewayConfig(): Promise<PaymentGatewayConfig> {
