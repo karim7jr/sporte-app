@@ -169,7 +169,12 @@ export interface SavedRunSession {
   routePoints: RunTrackPoint[];
 }
 
-export type RecipeCategory = 'breakfast' | 'main' | 'snack';
+export type RecipeCategory =
+  | 'breakfast'
+  | 'main'
+  | 'snack'
+  | 'healthy_sweets'
+  | 'oat_sweets';
 export type RecipeGoalTag = 'high_protein' | 'weight_loss' | 'muscle_gain';
 
 export interface HealthyRecipe {
@@ -178,6 +183,7 @@ export interface HealthyRecipe {
   tags: RecipeGoalTag[];
   prepMinutes: number;
   servings: number;
+  yieldLabel?: BilingualText;
   kcal: number;
   proteinG: number;
   carbsG: number;

@@ -34,6 +34,8 @@ const CATEGORIES: Array<'all' | RecipeCategory> = [
   'breakfast',
   'main',
   'snack',
+  'healthy_sweets',
+  'oat_sweets',
 ];
 
 const GOALS: Array<'all' | RecipeGoalTag> = [
@@ -206,7 +208,11 @@ export function RecipesSection({
                           {t.prepTime(recipe.prepMinutes)}
                         </span>
                         <span>·</span>
-                        <span>{t.servingsLabel(recipe.servings)}</span>
+                        <span>
+                          {recipe.yieldLabel
+                            ? recipe.yieldLabel[lang]
+                            : t.servingsLabel(recipe.servings)}
+                        </span>
                       </p>
                     </div>
                   </div>

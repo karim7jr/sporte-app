@@ -493,6 +493,7 @@ export const STRINGS = {
     profile: {
       title: 'حاسبة التغذية والملف الشخصي',
       tabCalculator: 'حاسبة التغذية والماكروز',
+      tabGuide: 'دليل التوازن والحصص',
       tabRecipes: 'وصفات الأكلات الصحية',
       gender: 'الجنس',
       genders: {
@@ -557,6 +558,8 @@ export const STRINGS = {
         breakfast: 'الفطور',
         main: 'وجبات رئيسية',
         snack: 'سناك وسموذي',
+        healthy_sweets: 'حلويات صحية',
+        oat_sweets: 'حلويات بالشوفان',
       },
       goals: {
         all: 'كل الأهداف',
@@ -573,6 +576,29 @@ export const STRINGS = {
       logMealBtn: 'أضف لوجبات اليوم',
       loggedNotice: 'تمت الإضافة إلى وجبات اليوم!',
       emptyState: 'لا توجد وصفات مطابقة لبحثك الحالي.',
+    },
+    nutritionGuide: {
+      title: 'دليل التوازن الغذائي والحصص اليومية',
+      subtitle: 'نظام متوازن يومي يوضح أساسيات الماء والنشاط، توزيع الحصص المثالي، والكميات المسموحة لكل فئة غذائية.',
+      waterTargetLabel: (liters: number) => `الهدف اليومي للماء: ${liters} لتر`,
+      idealDayTitle: 'توزيع اليوم المثالي',
+      sampleDayTitle: 'نموذج يوم متوازن',
+      meals: {
+        breakfast: 'الفطور',
+        lunch: 'الغداء',
+        dinner: 'العشاء',
+        snacks: 'الوجبات الخفيفة (السناك)',
+      },
+      categoriesTitle: 'الفئات الغذائية والحصص المسموحة',
+      categoriesSubtitle: 'اختر فئة لعرض القاعدة اليومية والكميات المسموحة بدقة.',
+      categoryFilters: {
+        all: 'كل الفئات',
+        protein: 'البروتين',
+        carbs: 'النشويات',
+        healthy_fats: 'الدهون الصحية',
+        fruits: 'الفاكهة الطازجة والمجففة',
+      },
+      generalNoteLabel: 'ملاحظة مهمة للشوفان',
     },
     running: {
       watchTitle: 'ربط الساعة الذكية (Bluetooth)',
@@ -800,8 +826,8 @@ export const STRINGS = {
         {
           id: 'recipes',
           tag: 'جديد',
-          title: 'قسم وصفات الأكلات الصحية',
-          desc: '9 وصفات رياضية محسوبة السعرات والماكروز مع المكونات والخطوات وإضافة فورية لوجبات اليوم.',
+          title: 'قسم وصفات الأكلات الصحية ودليل الحصص',
+          desc: '41 وصفة صحية وحلويات بالشوفان مع دليل التوازن اليومي والحصص المسموحة وإضافة فورية لوجبات اليوم.',
         },
         {
           id: 'running',
@@ -1396,6 +1422,7 @@ export const STRINGS = {
     profile: {
       title: 'Nutrition Calculator & Profile',
       tabCalculator: 'Nutrition & Macros',
+      tabGuide: 'Daily Portions Guide',
       tabRecipes: 'Healthy Recipes',
       gender: 'Gender',
       genders: {
@@ -1460,6 +1487,8 @@ export const STRINGS = {
         breakfast: 'Breakfast',
         main: 'Main Meals',
         snack: 'Snacks & Shakes',
+        healthy_sweets: 'Healthy Sweets',
+        oat_sweets: 'Oat Sweets',
       },
       goals: {
         all: 'All Goals',
@@ -1476,6 +1505,29 @@ export const STRINGS = {
       logMealBtn: "Add to Today's Meals",
       loggedNotice: "Added to today's meals!",
       emptyState: 'No recipes match your current filter.',
+    },
+    nutritionGuide: {
+      title: 'Balanced Nutrition & Daily Portions Guide',
+      subtitle: 'Practical daily hydration, activity, ideal meal balance, and exact allowed portions across every food group.',
+      waterTargetLabel: (liters: number) => `Daily Water Target: ${liters}L`,
+      idealDayTitle: 'Ideal Day Distribution',
+      sampleDayTitle: 'Sample Balanced Day',
+      meals: {
+        breakfast: 'Breakfast',
+        lunch: 'Lunch',
+        dinner: 'Dinner',
+        snacks: 'Snacks',
+      },
+      categoriesTitle: 'Food Groups & Allowed Portions',
+      categoriesSubtitle: 'Filter by food group to review daily limits and serving sizes.',
+      categoryFilters: {
+        all: 'All Groups',
+        protein: 'Protein',
+        carbs: 'Carbs',
+        healthy_fats: 'Healthy Fats',
+        fruits: 'Fresh & Dried Fruits',
+      },
+      generalNoteLabel: 'Oats Usage Note',
     },
     running: {
       watchTitle: 'Smartwatch Connection (Bluetooth)',
@@ -1703,8 +1755,8 @@ export const STRINGS = {
         {
           id: 'recipes',
           tag: 'NEW',
-          title: 'Healthy Food Recipes',
-          desc: '9 macro-balanced recipes with ingredients, steps, filters, and 1-tap logging into today’s meals.',
+          title: 'Healthy Recipes & Portions Guide',
+          desc: '41 macro-balanced meals, healthy sweets, and oat recipes plus a full daily portions guide with 1-tap meal logging.',
         },
         {
           id: 'running',
