@@ -16,6 +16,11 @@ service cloud.firestore {
       return request.auth.token.email_verified == true;
     }
 
+    function isAdmin() {
+      return isSignedIn() && isEmailVerified()
+        && request.auth.token.email == 'abdulkarimkhatib042@gmail.com';
+    }
+
     function isValidId(id) {
       return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
@@ -191,6 +196,77 @@ service cloud.firestore {
         && data.createdAt is timestamp;
     }
 
+    function isValidGiftCode(data, code) {
+      return data.keys().hasAll(['code', 'scope', 'maxUses', 'usedCount', 'active', 'note', 'createdByUid', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['code', 'scope', 'maxUses', 'usedCount', 'active', 'note', 'createdByUid', 'createdAt', 'updatedAt'])
+        && data.code == code
+        && code.matches('^[A-Z0-9_-]{4,24}$')
+        && data.scope in ['all', 'athlete', 'coach']
+        && data.maxUses is int
+        && data.maxUses >= 1
+        && data.maxUses <= 10000
+        && data.usedCount is int
+        && data.usedCount >= 0
+        && data.usedCount <= data.maxUses
+        && data.active is bool
+        && data.note is string
+        && data.note.size() <= 120
+        && data.createdByUid is string
+        && isValidId(data.createdByUid)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidGiftRedemption(data, redemptionId) {
+      return data.keys().hasAll(['redemptionId', 'code', 'uid', 'planTier', 'createdAt'])
+        && data.keys().hasOnly(['redemptionId', 'code', 'uid', 'planTier', 'createdAt'])
+        && data.redemptionId == redemptionId
+        && redemptionId.matches('^[a-zA-Z0-9_\\-]{6,160}$')
+        && data.code is string
+        && data.code.matches('^[A-Z0-9_-]{4,24}$')
+        && data.uid is string
+        && isValidId(data.uid)
+        && data.planTier in ['pro_monthly', 'pro_annual', 'coach_monthly']
+        && data.createdAt is timestamp;
+    }
+
+    function isValidSupportTicket(data, ticketId) {
+      return data.keys().hasAll([
+          'ticketId', 'uid', 'senderName', 'contactEmail', 'category',
+          'subject', 'message', 'appVersion', 'status', 'adminReply',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ticketId', 'uid', 'senderName', 'contactEmail', 'category',
+          'subject', 'message', 'appVersion', 'status', 'adminReply',
+          'createdAt', 'updatedAt'
+        ])
+        && data.ticketId == ticketId
+        && isValidId(data.ticketId)
+        && data.uid is string
+        && isValidId(data.uid)
+        && data.senderName is string
+        && data.senderName.size() >= 1
+        && data.senderName.size() <= 80
+        && data.contactEmail is string
+        && data.contactEmail.size() >= 3
+        && data.contactEmail.size() <= 254
+        && data.category in ['bug', 'billing', 'code', 'other']
+        && data.subject is string
+        && data.subject.size() >= 2
+        && data.subject.size() <= 120
+        && data.message is string
+        && data.message.size() >= 5
+        && data.message.size() <= 1500
+        && data.appVersion is string
+        && data.appVersion.size() <= 24
+        && data.status in ['open', 'resolved']
+        && data.adminReply is string
+        && data.adminReply.size() <= 600
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
     function isTraineeOrLinkedCoach(traineeId) {
       let prog = get(/databases/$(database)/documents/trainee_progress/$(traineeId)).data;
       return request.auth.uid == traineeId || prog.coachId == request.auth.uid;
@@ -346,6 +422,92 @@ service cloud.firestore {
         allow delete: if isSignedIn() && isEmailVerified() && isValidId(traineeId) && isValidId(noteId)
           && (existing().coachId == request.auth.uid || existing().traineeId == request.auth.uid);
       }
+    }
+
+    match /gift_codes/{code} {
+      allow get: if isSignedIn() && isEmailVerified() && code.matches('^[A-Z0-9_-]{4,24}$');
+      allow list: if isAdmin();
+      allow create: if isAdmin()
+        && code.matches('^[A-Z0-9_-]{4,24}$')
+        && isValidGiftCode(incoming(), code)
+        && incoming().usedCount == 0
+        && incoming().createdByUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if code.matches('^[A-Z0-9_-]{4,24}$')
+        && isValidGiftCode(incoming(), code)
+        && incoming().code == existing().code
+        && incoming().createdByUid == existing().createdByUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (
+            isAdmin()
+            && incoming().diff(existing()).affectedKeys().hasOnly(['active', 'maxUses', 'scope', 'note', 'updatedAt'])
+          )
+          || (
+            isSignedIn() && isEmailVerified()
+            && existing().active == true
+            && existing().usedCount < existing().maxUses
+            && incoming().diff(existing()).affectedKeys().hasOnly(['usedCount', 'updatedAt'])
+            && incoming().usedCount == existing().usedCount + 1
+            && !exists(/databases/$(database)/documents/gift_redemptions/$(code + '_' + request.auth.uid))
+            && existsAfter(/databases/$(database)/documents/gift_redemptions/$(code + '_' + request.auth.uid))
+          )
+        );
+      allow delete: if isAdmin() && code.matches('^[A-Z0-9_-]{4,24}$');
+    }
+
+    match /gift_redemptions/{redemptionId} {
+      allow get: if isAdmin()
+        || (
+          isSignedIn() && isEmailVerified()
+          && (
+            (resource == null && redemptionId.matches('^[A-Z0-9_-]{4,24}_' + request.auth.uid + '$'))
+            || (resource != null && existing().uid == request.auth.uid)
+          )
+        );
+      allow list: if isSignedIn() && isEmailVerified()
+        && (existing().uid == request.auth.uid || isAdmin());
+      allow create: if isSignedIn() && isEmailVerified()
+        && isValidGiftRedemption(incoming(), redemptionId)
+        && incoming().uid == request.auth.uid
+        && redemptionId == (incoming().code + '_' + request.auth.uid)
+        && incoming().createdAt == request.time
+        && get(/databases/$(database)/documents/gift_codes/$(incoming().code)).data.active == true
+        && get(/databases/$(database)/documents/gift_codes/$(incoming().code)).data.usedCount < get(/databases/$(database)/documents/gift_codes/$(incoming().code)).data.maxUses
+        && (
+          get(/databases/$(database)/documents/gift_codes/$(incoming().code)).data.scope == 'all'
+          || (get(/databases/$(database)/documents/gift_codes/$(incoming().code)).data.scope == 'coach' && incoming().planTier == 'coach_monthly')
+          || (get(/databases/$(database)/documents/gift_codes/$(incoming().code)).data.scope == 'athlete' && incoming().planTier in ['pro_monthly', 'pro_annual'])
+        )
+        && getAfter(/databases/$(database)/documents/gift_codes/$(incoming().code)).data.usedCount == get(/databases/$(database)/documents/gift_codes/$(incoming().code)).data.usedCount + 1;
+      allow update: if false;
+      allow delete: if isSignedIn() && isEmailVerified()
+        && (existing().uid == request.auth.uid || isAdmin());
+    }
+
+    match /support_tickets/{ticketId} {
+      allow get: if isSignedIn() && isEmailVerified() && isValidId(ticketId)
+        && (existing().uid == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && isEmailVerified()
+        && (existing().uid == request.auth.uid || isAdmin());
+      allow create: if isSignedIn() && isEmailVerified() && isValidId(ticketId)
+        && isValidSupportTicket(incoming(), ticketId)
+        && incoming().uid == request.auth.uid
+        && incoming().status == 'open'
+        && incoming().adminReply == ''
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isAdmin() && isValidId(ticketId)
+        && isValidSupportTicket(incoming(), ticketId)
+        && incoming().ticketId == existing().ticketId
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'adminReply', 'updatedAt']);
+      allow delete: if isSignedIn() && isEmailVerified() && isValidId(ticketId)
+        && (existing().uid == request.auth.uid || isAdmin());
     }
   }
 }

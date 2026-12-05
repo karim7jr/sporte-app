@@ -1,19 +1,21 @@
-export const APP_VERSION = '2.0.1';
-export const APP_BUILD_CODE = 201;
-export const APP_RELEASE_DATE = '2026-12-03';
+export const APP_VERSION = '2.1.0';
+export const APP_BUILD_CODE = 210;
+export const APP_RELEASE_DATE = '2026-12-05';
 
 export const APP_RELEASE_HIGHLIGHTS = {
   ar: [
-    'قسم برامج التنحيف بمسارين منفصلين: مسار للمصابين بأمراض مزمنة ومسار للأصحاء بدون أمراض نهائياً',
-    'قسم تدريب الحالات الجسدية والإصابات (الديسك القطني والرقبي، خشونة الركبة، وآلام الكتف)',
-    'زر مخصص للبحث عن التحديثات والتحديث الفوري لآخر إصدار داخل التطبيق ونسخة APK',
-    'المساعد الذكي الشامل، التمارين المنزلية بدون معدات، الوصفات الصحية، والساعة الذكية والركض GPS',
+    'أكواد اشتراك مجاني 100% ($0.00) يُنشئها المطور لتفعيل باقات Pro والمدرب مجاناً للمشتركين',
+    'مركز الدعم الفني والتواصل المباشر (إيميل، اتصال/واتساب، وتذاكر أعطال ومشاكل العملات والدفع)',
+    'باقات Pro مع تجربة مجانية شهر كامل للمدربين ($4.49/شهرياً بدون إعلانات) والرياضيين ($2.99/شهرياً أو $24.99/سنوياً)',
+    'برامج التنحيف (للأصحاء والأمراض المزمنة) + تدريب الديسك والإصابات الجسدية + 41 وصفة صحية',
+    'مركز التحديثات الفوري للتطبيق و APK، المساعد الذكي الشامل، التمارين المنزلية، والساعة الذكية والركض GPS',
   ],
   en: [
-    'Dedicated Weight-Loss Programs split into Chronic Conditions and Completely Healthy tracks',
-    'Physical Conditions & Rehab training for Lumbar/Cervical Disc, Knee Pain, and Shoulder Care',
-    'Dedicated in-app Check for Updates & instant update center for both app and Android APK',
-    'Smart AI Assistant, no-equipment home workouts, healthy recipes, and smartwatch & GPS run tracking',
+    'Developer-issued 100% Free Access Codes ($0.00) to unlock Athlete Pro or Coach Pro for subscribers',
+    'Support & Help Center with direct email, phone/WhatsApp links, and bug/currency/billing ticket tracking',
+    '1-month free trials for Coach Pro ($4.49/mo, ad-free) and Athlete Pro ($2.99/mo or $24.99/yr)',
+    'Weight-Loss tracks (Healthy & Chronic Care), Disc & Physical Rehab, and 41 macro-balanced healthy recipes',
+    'Instant App & Android APK Update Center, Smart AI Assistant, home workouts, and smartwatch & GPS runs',
   ],
 } as const;
 

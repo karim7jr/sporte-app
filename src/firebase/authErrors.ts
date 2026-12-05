@@ -67,6 +67,11 @@ export function getFriendlyAuthError(
   ) {
     base = tErrors.invalidCredential;
   } else if (
+    code === 'auth/requires-recent-login' ||
+    msg.includes('requires-recent-login')
+  ) {
+    base = tErrors.requiresRecentLogin;
+  } else if (
     code === 'auth/internal-error' ||
     msg.includes('internal-error')
   ) {

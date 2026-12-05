@@ -1,6 +1,6 @@
 {
   "name": "QowaFit — Smart Fitness & Nutrition",
-  "description": "Bilingual fitness & nutrition companion with progressive overload & deload engine, exercise catalog, background rest timer, and macro calculator.",
+  "description": "Bilingual fitness & nutrition app (v2.1.0) with progressive overload & deload engine, coach/trainee sync, 1-month Pro trials, free subscription access codes, direct support center, home workouts, 41 recipes, smartwatch & GPS tracking, and Smart AI Assistant.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

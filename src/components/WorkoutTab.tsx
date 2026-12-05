@@ -96,7 +96,10 @@ export function WorkoutTab({
   const catStrings = getStrings(lang).catalog;
   const unitLabel = getUnitLabel(weightUnit, lang);
   const [dismissedDeload, setDismissedDeload] = useState(false);
-  const [feedback, setFeedback] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<{
+    message: string;
+    variant: 'success' | 'warning';
+  } | null>(null);
   const feedbackTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -134,15 +137,16 @@ export function WorkoutTab({
 
   const handleFinish = () => {
     const ok = onFinishSession(deloadSuggested);
-    if (!ok) {
-      setFeedback(t.needDoneSet);
-      return;
-    }
-    setFeedback(t.sessionSaved);
-    setDismissedDeload(false);
     if (feedbackTimerRef.current !== null) {
       window.clearTimeout(feedbackTimerRef.current);
     }
+    if (!ok) {
+      setFeedback({ message: t.needDoneSet, variant: 'warning' });
+      feedbackTimerRef.current = window.setTimeout(() => setFeedback(null), 3500);
+      return;
+    }
+    setFeedback({ message: t.sessionSaved, variant: 'success' });
+    setDismissedDeload(false);
     feedbackTimerRef.current = window.setTimeout(() => setFeedback(null), 3500);
   };
 
@@ -250,8 +254,15 @@ export function WorkoutTab({
           {restTimerNode}
 
           {feedback && (
-            <div className="rounded-xl border border-teal-200 dark:border-teal-800 bg-teal-50 dark:bg-teal-950/50 px-4 py-3 text-sm font-medium text-teal-800 dark:text-teal-200">
-              {feedback}
+            <div
+              role="status"
+              className={`rounded-xl border px-4 py-3 text-sm font-medium ${
+                feedback.variant === 'warning'
+                  ? 'border-amber-200 dark:border-amber-800/70 bg-amber-50 dark:bg-amber-950/40 text-amber-900 dark:text-amber-200'
+                  : 'border-teal-200 dark:border-teal-800 bg-teal-50 dark:bg-teal-950/50 text-teal-800 dark:text-teal-200'
+              }`}
+            >
+              {feedback.message}
             </div>
           )}
 

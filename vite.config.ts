@@ -13,7 +13,7 @@ const pwaManifest = {
   name: 'Strength and fitness',
   short_name: 'Strength and fitness',
   description:
-    'Bilingual fitness & nutrition app with progressive overload, home no-equipment workouts, healthy recipes, smartwatch & GPS run tracking, and Smart AI Assistant.',
+    'Bilingual fitness & nutrition app with progressive overload, 1-month Pro trials, free access codes, direct support center, home workouts, healthy recipes, smartwatch & GPS run tracking, and Smart AI Assistant.',
   theme_color: '#090d14',
   background_color: '#090d14',
   display: 'standalone' as const,

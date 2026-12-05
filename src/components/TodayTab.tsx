@@ -10,6 +10,7 @@ import {
   Dumbbell,
   Flame,
   Footprints,
+  Headphones,
   Home,
   LayoutDashboard,
   Plus,
@@ -129,6 +130,7 @@ interface TodayTabProps {
   onDismissReminderAlert: () => void;
   onOpenAssistant?: () => void;
   onOpenUpdates?: () => void;
+  onOpenSupport?: () => void;
   onOpenProModal: () => void;
 }
 
@@ -186,11 +188,13 @@ export function TodayTab({
   onDismissReminderAlert,
   onOpenAssistant,
   onOpenUpdates,
+  onOpenSupport,
   onOpenProModal,
 }: TodayTabProps) {
   const allStrings = getStrings(lang);
   const t = allStrings.today;
   const uStrings = allStrings.updates;
+  const sStrings = allStrings.support;
   const runStrings = allStrings.running;
   const unitLabel = getUnitLabel(weightUnit, lang);
 
@@ -1054,6 +1058,32 @@ export function TodayTab({
                 >
                   <RefreshCw className="w-4 h-4 shrink-0" />
                   <span>{uStrings.checkBtn}</span>
+                </button>
+              </section>
+            )}
+
+            {onOpenSupport && (
+              <section className="rounded-2xl border border-slate-200 bg-white dm-card p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div className="flex items-start gap-3 min-w-0">
+                  <div className="w-10 h-10 rounded-xl bg-sky-50 dark:bg-sky-950/60 border border-sky-100 dark:border-sky-900/60 text-sky-700 dark:text-sky-300 flex items-center justify-center shrink-0">
+                    <Headphones className="w-5 h-5" />
+                  </div>
+                  <div className="min-w-0 space-y-1">
+                    <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-slate-100">
+                      {sStrings.cardTitle}
+                    </h3>
+                    <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+                      {sStrings.cardDesc}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={onOpenSupport}
+                  className="pressable min-h-[44px] w-full sm:w-auto px-4 py-2.5 rounded-xl border border-slate-200 dm-btn-secondary text-slate-800 dark:text-slate-100 text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2 sm:whitespace-nowrap shrink-0"
+                >
+                  <Headphones className="w-4 h-4 shrink-0 text-teal-600 dark:text-teal-400" />
+                  <span>{sStrings.openBtn}</span>
                 </button>
               </section>
             )}

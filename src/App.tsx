@@ -15,6 +15,7 @@ import {
   Dumbbell,
   ExternalLink,
   Globe,
+  Headphones,
   Moon,
   RefreshCw,
   Sun,
@@ -34,12 +35,17 @@ import { ProMembershipModal } from './components/ProMembershipModal';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { RestTimerBar } from './components/RestTimerBar';
 import { SmartAssistantDrawer } from './components/SmartAssistantDrawer';
+import { SupportModal } from './components/SupportModal';
 import { TodayTab } from './components/TodayTab';
 import { WorkoutTab, WorkoutWorkspaceMode } from './components/WorkoutTab';
 import { EXERCISE_CATALOG, WorkoutTemplate } from './domain/exerciseCatalog';
 import { ParsedHealthRecord } from './domain/healthImport';
 import { getStrings } from './domain/i18n';
-import { PaidPlanTier, verifyStripeCheckoutSession } from './domain/monetization';
+import {
+  PaidPlanTier,
+  SupportTicketCategory,
+  verifyStripeCheckoutSession,
+} from './domain/monetization';
 import { getLocalEpochDay } from './domain/nutrition';
 import { ProgressionEngine } from './domain/progressionEngine';
 import {
@@ -167,11 +173,25 @@ export default function App() {
   const [redirectAuthError, setRedirectAuthError] = useState<unknown>(null);
   const [cloudError, setCloudError] = useState<string | null>(null);
   const [videoExercise, setVideoExercise] = useState<Exercise | null>(null);
-  const [showProModal, setShowProModal] = useState(false);
+  const [showProModal, setShowProModal] = useState(() => {
+    if (typeof window === 'undefined') return false;
+    const openParam = new URLSearchParams(window.location.search).get('open');
+    return openParam === 'pro' || openParam === 'coach_pro';
+  });
   const [proModalConfig, setProModalConfig] = useState<{
     initialPlan?: PaidPlanTier;
     initialStep?: 'plans' | 'checkout';
-  }>({});
+  }>(() => {
+    if (typeof window === 'undefined') return {};
+    const openParam = new URLSearchParams(window.location.search).get('open');
+    if (openParam === 'coach_pro') {
+      return { initialPlan: 'coach_monthly', initialStep: 'checkout' };
+    }
+    if (openParam === 'pro') {
+      return { initialPlan: 'pro_annual', initialStep: 'plans' };
+    }
+    return {};
+  });
   const openProModal = useCallback(
     (initialPlan?: PaidPlanTier, initialStep: 'plans' | 'checkout' = 'plans') => {
       setProModalConfig({ initialPlan, initialStep });
@@ -187,12 +207,26 @@ export default function App() {
     if (typeof window === 'undefined') return false;
     return new URLSearchParams(window.location.search).get('open') === 'updates';
   });
+  const [showSupportModal, setShowSupportModal] = useState(() => {
+    if (typeof window === 'undefined') return false;
+    return new URLSearchParams(window.location.search).get('open') === 'support';
+  });
+  const [supportCategory, setSupportCategory] =
+    useState<SupportTicketCategory>('billing');
+  const openSupportModal = useCallback(
+    (category: SupportTicketCategory = 'billing') => {
+      setSupportCategory(category);
+      setShowSupportModal(true);
+    },
+    []
+  );
   const lastSyncedSnapshotRef = useRef<string>('');
   const progressPayloadRef = useRef<Omit<
     TraineeProgressDoc,
     'traineeId' | 'coachId' | 'displayName'
   > | null>(null);
   const accountRef = useRef<UserAccount | null>(null);
+  const deletingAccountRef = useRef<boolean>(false);
   const isApkAuthMode =
     typeof window !== 'undefined' &&
     new URLSearchParams(window.location.search).get('apk_auth') === '1';
@@ -242,6 +276,9 @@ export default function App() {
   });
 
   const handleAsyncError = useCallback((err: unknown) => {
+    if (deletingAccountRef.current) {
+      return;
+    }
     if (isOfflineOrNetworkError(err)) {
       return;
     }
@@ -673,19 +710,24 @@ export default function App() {
       if (!currentUser) {
         throw new Error('No authenticated account found.');
       }
-      await deleteOwnAccountAndCloudData(currentUser, accountRef.current ?? account);
-      lastSyncedSnapshotRef.current = '';
-      setAccount(null);
-      setFirebaseUser(null);
-      setAccountLoadError(null);
-      setCloudError(null);
-      if (wipeLocalData) {
-        const fresh = clearAllLocalAppData();
-        setData({
-          ...fresh,
-          language: lang,
-          theme,
-        });
+      deletingAccountRef.current = true;
+      try {
+        await deleteOwnAccountAndCloudData(currentUser, accountRef.current ?? account);
+        lastSyncedSnapshotRef.current = '';
+        setAccount(null);
+        setFirebaseUser(null);
+        setAccountLoadError(null);
+        setCloudError(null);
+        if (wipeLocalData) {
+          const fresh = clearAllLocalAppData();
+          setData({
+            ...fresh,
+            language: lang,
+            theme,
+          });
+        }
+      } finally {
+        deletingAccountRef.current = false;
       }
     },
     [firebaseUser, account, lang, theme]
@@ -1233,47 +1275,85 @@ export default function App() {
 
   if (appRoute === 'privacy') {
     return (
-      <PrivacyPolicyPage
-        lang={lang}
-        theme={theme}
-        onToggleLanguage={toggleLanguage}
-        onToggleTheme={toggleTheme}
-        onBackToApp={openWebAppView}
-        onNavigatePrivacy={openPrivacyPolicyView}
-        onNavigateDeleteAccount={openDeleteAccountView}
-      />
+      <>
+        <PrivacyPolicyPage
+          lang={lang}
+          theme={theme}
+          onToggleLanguage={toggleLanguage}
+          onToggleTheme={toggleTheme}
+          onBackToApp={openWebAppView}
+          onNavigatePrivacy={openPrivacyPolicyView}
+          onNavigateDeleteAccount={openDeleteAccountView}
+          onOpenSupport={() => openSupportModal('other')}
+        />
+        <SupportModal
+          isOpen={showSupportModal}
+          lang={lang}
+          firebaseUser={firebaseUser}
+          defaultCategory={supportCategory}
+          onClose={() => setShowSupportModal(false)}
+        />
+      </>
     );
   }
 
   if (appRoute === 'delete-account') {
     return (
-      <DeleteAccountPage
-        lang={lang}
-        theme={theme}
-        firebaseUser={firebaseUser}
-        account={account}
-        onToggleLanguage={toggleLanguage}
-        onToggleTheme={toggleTheme}
-        onBackToApp={openWebAppView}
-        onNavigatePrivacy={openPrivacyPolicyView}
-        onNavigateDeleteAccount={openDeleteAccountView}
-        onSignIn={handleSignIn}
-        onDeleteAccount={handleDeleteCloudAccount}
-      />
+      <>
+        <DeleteAccountPage
+          lang={lang}
+          theme={theme}
+          firebaseUser={firebaseUser}
+          account={account}
+          onToggleLanguage={toggleLanguage}
+          onToggleTheme={toggleTheme}
+          onBackToApp={openWebAppView}
+          onNavigatePrivacy={openPrivacyPolicyView}
+          onNavigateDeleteAccount={openDeleteAccountView}
+          onSignIn={handleSignIn}
+          onDeleteAccount={handleDeleteCloudAccount}
+          onOpenSupport={() => openSupportModal('other')}
+        />
+        <SupportModal
+          isOpen={showSupportModal}
+          lang={lang}
+          firebaseUser={firebaseUser}
+          defaultCategory={supportCategory}
+          onClose={() => setShowSupportModal(false)}
+        />
+      </>
     );
   }
 
   if (appRoute === 'website' && !isNativeApk) {
     return (
-      <DownloadWebsitePage
-        lang={lang}
-        theme={theme}
-        onToggleLanguage={toggleLanguage}
-        onToggleTheme={toggleTheme}
-        onOpenWebApp={openWebAppView}
-        onOpenPrivacyPolicy={openPrivacyPolicyView}
-        onOpenDeleteAccount={openDeleteAccountView}
-      />
+      <>
+        <DownloadWebsitePage
+          lang={lang}
+          theme={theme}
+          onToggleLanguage={toggleLanguage}
+          onToggleTheme={toggleTheme}
+          onOpenWebApp={openWebAppView}
+          onOpenUpdates={() => {
+            openWebAppView();
+            setShowUpdateModal(true);
+          }}
+          onOpenProPlan={(plan) => {
+            openWebAppView();
+            openProModal(plan, plan === 'coach_monthly' ? 'checkout' : 'plans');
+          }}
+          onOpenPrivacyPolicy={openPrivacyPolicyView}
+          onOpenDeleteAccount={openDeleteAccountView}
+          onOpenSupport={() => openSupportModal('billing')}
+        />
+        <SupportModal
+          isOpen={showSupportModal}
+          lang={lang}
+          firebaseUser={firebaseUser}
+          defaultCategory={supportCategory}
+          onClose={() => setShowSupportModal(false)}
+        />
+      </>
     );
   }
 
@@ -1510,6 +1590,7 @@ export default function App() {
             onDismissReminderAlert={smartReminders.dismissAlert}
             onOpenAssistant={() => setShowAssistant(true)}
             onOpenUpdates={() => setShowUpdateModal(true)}
+            onOpenSupport={() => openSupportModal('billing')}
             onOpenProModal={() => openProModal()}
           />
         )}
@@ -1644,6 +1725,14 @@ export default function App() {
             </a>
             <button
               type="button"
+              onClick={() => openSupportModal('billing')}
+              className="inline-flex items-center gap-1.5 font-semibold text-teal-700 dark:text-teal-300 hover:underline"
+            >
+              <Headphones className="w-3.5 h-3.5 shrink-0" />
+              <span>{t.support.footerBtn}</span>
+            </button>
+            <button
+              type="button"
               onClick={() => setShowUpdateModal(true)}
               className="inline-flex items-center gap-1.5 font-semibold text-teal-700 dark:text-teal-300 hover:underline"
             >
@@ -1713,6 +1802,9 @@ export default function App() {
         initialPlan={proModalConfig.initialPlan}
         initialStep={proModalConfig.initialStep}
         defaultEmail={firebaseUser?.email ?? undefined}
+        firebaseUser={firebaseUser}
+        onSignIn={handleSignIn}
+        onOpenSupport={(cat) => openSupportModal(cat ?? 'billing')}
         weightUnit={weightUnit}
         workoutHistory={data.workoutHistory}
         meals={data.meals}
@@ -1733,6 +1825,14 @@ export default function App() {
         lang={lang}
         isNativeApk={isNativeApk}
         onClose={() => setShowUpdateModal(false)}
+      />
+
+      <SupportModal
+        isOpen={showSupportModal}
+        lang={lang}
+        firebaseUser={firebaseUser}
+        defaultCategory={supportCategory}
+        onClose={() => setShowSupportModal(false)}
       />
     </div>
   );

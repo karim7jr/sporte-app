@@ -123,6 +123,7 @@ interface PrivacyPolicyPageProps {
   onBackToApp: () => void;
   onNavigatePrivacy: () => void;
   onNavigateDeleteAccount: () => void;
+  onOpenSupport?: () => void;
 }
 
 export function PrivacyPolicyPage({
@@ -133,6 +134,7 @@ export function PrivacyPolicyPage({
   onBackToApp,
   onNavigatePrivacy,
   onNavigateDeleteAccount,
+  onOpenSupport,
 }: PrivacyPolicyPageProps) {
   const isAr = lang === 'ar';
 
@@ -292,17 +294,29 @@ export function PrivacyPolicyPage({
               </a>
             </p>
           </div>
-          <a
-            href="/delete-account"
-            onClick={(e) => {
-              e.preventDefault();
-              onNavigateDeleteAccount();
-            }}
-            className="min-h-[44px] px-5 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2 shrink-0"
-          >
-            <Trash2 className="w-4 h-4 shrink-0" />
-            <span>{isAr ? 'صفحة حذف الحساب والبيانات' : 'Account & Data Deletion Page'}</span>
-          </a>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {onOpenSupport && (
+              <button
+                type="button"
+                onClick={onOpenSupport}
+                className="min-h-[44px] px-4 py-2.5 rounded-xl border border-teal-200 dark:border-teal-800 bg-white dark:bg-[#162132] text-teal-800 dark:text-teal-200 text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2"
+              >
+                <Mail className="w-4 h-4 shrink-0" />
+                <span>{isAr ? 'فتح مركز الدعم' : 'Open Support'}</span>
+              </button>
+            )}
+            <a
+              href="/delete-account"
+              onClick={(e) => {
+                e.preventDefault();
+                onNavigateDeleteAccount();
+              }}
+              className="min-h-[44px] px-5 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2 shrink-0"
+            >
+              <Trash2 className="w-4 h-4 shrink-0" />
+              <span>{isAr ? 'صفحة حذف الحساب والبيانات' : 'Account & Data Deletion Page'}</span>
+            </a>
+          </div>
         </section>
       </main>
     </div>
@@ -321,6 +335,7 @@ interface DeleteAccountPageProps {
   onNavigateDeleteAccount: () => void;
   onSignIn: () => Promise<void>;
   onDeleteAccount: (wipeLocalData: boolean) => Promise<void>;
+  onOpenSupport?: () => void;
 }
 
 export function DeleteAccountPage({
@@ -335,6 +350,7 @@ export function DeleteAccountPage({
   onNavigateDeleteAccount,
   onSignIn,
   onDeleteAccount,
+  onOpenSupport,
 }: DeleteAccountPageProps) {
   const isAr = lang === 'ar';
   const tErrors = getStrings(lang).coach.errors;
@@ -561,14 +577,25 @@ export function DeleteAccountPage({
                 ? 'هل تحتاج إلى المساعدة أو طلب حذف يدوي عبر البريد؟'
                 : 'Need manual assistance deleting your data?'}
             </p>
-            <p>
-              {isAr ? 'تواصل معنا عبر البريد الإلكتروني: ' : 'Contact us at '}
-              <a
-                href={`mailto:${DEVELOPER_EMAIL}?subject=Delete%20Strength%20and%20fitness%20Account`}
-                className="font-semibold text-teal-700 dark:text-teal-300 hover:underline"
-              >
-                {DEVELOPER_EMAIL}
-              </a>
+            <p className="flex flex-wrap items-center gap-3">
+              <span>
+                {isAr ? 'تواصل معنا عبر البريد الإلكتروني: ' : 'Contact us at '}
+                <a
+                  href={`mailto:${DEVELOPER_EMAIL}?subject=Delete%20Strength%20and%20fitness%20Account`}
+                  className="font-semibold text-teal-700 dark:text-teal-300 hover:underline"
+                >
+                  {DEVELOPER_EMAIL}
+                </a>
+              </span>
+              {onOpenSupport && (
+                <button
+                  type="button"
+                  onClick={onOpenSupport}
+                  className="font-semibold text-teal-700 dark:text-teal-300 hover:underline"
+                >
+                  {isAr ? 'أو افتح مركز الدعم الفني' : 'Or open Support Center'}
+                </button>
+              )}
             </p>
           </div>
         </section>

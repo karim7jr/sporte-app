@@ -17,6 +17,8 @@ import {
   WeightEntry,
   WeightUnit,
 } from '../domain/types';
+import { clearOfflineCacheStorage } from '../offline/offlineCacheService';
+import { invalidateCachePrefix } from './smartCache';
 
 const STORAGE_KEY = 'strength_fitness_app_data_v1';
 const LEGACY_STORAGE_KEY = 'qowafit_app_data_v1';
@@ -267,6 +269,8 @@ export function clearAllLocalAppData(): AppPersistedData {
   } catch {
     // Ignore storage cleanup errors
   }
+  invalidateCachePrefix('');
+  clearOfflineCacheStorage();
   return { ...DEFAULT_DATA };
 }
 

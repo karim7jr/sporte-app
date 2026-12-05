@@ -292,6 +292,149 @@
         }
       },
       "required": ["noteId", "traineeId", "coachId", "coachName", "message", "createdAt"]
+    },
+    "GiftAccessCode": {
+      "title": "GiftAccessCode",
+      "description": "Developer-issued free subscription access code unlocking paid tiers at $0.",
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 24,
+          "pattern": "^[A-Z0-9_-]{4,24}$"
+        },
+        "scope": {
+          "type": "string",
+          "enum": ["all", "athlete", "coach"]
+        },
+        "maxUses": {
+          "type": "integer"
+        },
+        "usedCount": {
+          "type": "integer"
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "createdByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["code", "scope", "maxUses", "usedCount", "active", "note", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "GiftCodeRedemption": {
+      "title": "GiftCodeRedemption",
+      "description": "Immutable per-user redemption record preventing duplicate free-code reuse.",
+      "type": "object",
+      "properties": {
+        "redemptionId": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 160,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "code": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 24,
+          "pattern": "^[A-Z0-9_-]{4,24}$"
+        },
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "planTier": {
+          "type": "string",
+          "enum": ["pro_monthly", "pro_annual", "coach_monthly"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["redemptionId", "code", "uid", "planTier", "createdAt"]
+    },
+    "SupportTicket": {
+      "title": "SupportTicket",
+      "description": "User bug, billing, or access-code support ticket visible only to the sender and developer admin.",
+      "type": "object",
+      "properties": {
+        "ticketId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "senderName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "contactEmail": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 254
+        },
+        "category": {
+          "type": "string",
+          "enum": ["bug", "billing", "code", "other"]
+        },
+        "subject": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "message": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 1500
+        },
+        "appVersion": {
+          "type": "string",
+          "maxLength": 24
+        },
+        "status": {
+          "type": "string",
+          "enum": ["open", "resolved"]
+        },
+        "adminReply": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ticketId", "uid", "senderName", "contactEmail", "category", "subject", "message", "appVersion", "status", "adminReply", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -318,6 +461,18 @@
     "/trainee_progress/{traineeId}/coach_notes/{noteId}": {
       "schema": { "$ref": "#/entities/CoachNote" },
       "description": "Coaching feedback notes written by the linked coach."
+    },
+    "/gift_codes/{code}": {
+      "schema": { "$ref": "#/entities/GiftAccessCode" },
+      "description": "Free subscription access codes issued by the app developer."
+    },
+    "/gift_redemptions/{redemptionId}": {
+      "schema": { "$ref": "#/entities/GiftCodeRedemption" },
+      "description": "Per-user atomic redemption log for free subscription access codes."
+    },
+    "/support_tickets/{ticketId}": {
+      "schema": { "$ref": "#/entities/SupportTicket" },
+      "description": "User bug, billing, and general support requests isolated to sender and developer admin."
     }
   }
 }

@@ -1,17 +1,25 @@
-import { FormEvent, useEffect, useState } from 'react';
+import { FormEvent, useCallback, useEffect, useState } from 'react';
+import { User } from 'firebase/auth';
+import { DocumentData, QueryDocumentSnapshot } from 'firebase/firestore';
 import {
   ArrowLeft,
   Check,
   CheckCircle2,
+  ChevronDown,
+  Copy,
   CreditCard,
   Crown,
   Download,
   ExternalLink,
+  Gift,
+  Headphones,
   Lock,
+  LogIn,
   Receipt,
   Smartphone,
   Sparkles,
   Tag,
+  Trash2,
   Users,
   X,
 } from 'lucide-react';
@@ -39,6 +47,21 @@ import {
   SubscriptionRecord,
   WeightUnit,
 } from '../domain/types';
+import {
+  createAdminGiftCode,
+  deleteAdminGiftCode,
+  GiftAccessCodeDoc,
+  GiftCodeError,
+  GiftCodeScope,
+  hasUserRedeemedGiftCode,
+  isDeveloperAdmin,
+  isGiftCodeMatchingPlan,
+  listAdminGiftCodes,
+  lookupGiftAccessCode,
+  normalizeGiftCodeInput,
+  redeemGiftAccessCode,
+  toggleAdminGiftCodeActive,
+} from '../firebase/supportAndGiftsService';
 
 export type CheckoutStep = 'plans' | 'checkout' | 'receipt';
 
@@ -50,6 +73,9 @@ interface ProMembershipModalProps {
   initialPlan?: PaidPlanTier;
   initialStep?: 'plans' | 'checkout';
   defaultEmail?: string;
+  firebaseUser?: User | null;
+  onSignIn?: () => Promise<void>;
+  onOpenSupport?: (category?: 'billing' | 'code') => void;
   weightUnit: WeightUnit;
   workoutHistory: SavedWorkoutSession[];
   meals: MealEntry[];
@@ -78,6 +104,9 @@ export function ProMembershipModal({
   initialPlan,
   initialStep = 'plans',
   defaultEmail,
+  firebaseUser = null,
+  onSignIn,
+  onOpenSupport,
   weightUnit,
   workoutHistory,
   meals,
@@ -87,6 +116,7 @@ export function ProMembershipModal({
 }: ProMembershipModalProps) {
   const t = getStrings(lang).monetization;
   const localConfig = getMonetizationConfig();
+  const isAdmin = isDeveloperAdmin(firebaseUser);
 
   const [step, setStep] = useState<CheckoutStep>(initialStep);
   const [athleteCycle, setAthleteCycle] = useState<'pro_monthly' | 'pro_annual'>(
@@ -113,10 +143,12 @@ export function ProMembershipModal({
   const [appliedPromo, setAppliedPromo] = useState<{
     code: string;
     discountPercent: number;
+    source: 'server' | 'firestore';
   } | null>(null);
   const [promoFeedback, setPromoFeedback] = useState<{
     ok: boolean;
     message: string;
+    needsSignIn?: boolean;
   } | null>(null);
   const [checkingPromo, setCheckingPromo] = useState(false);
 
@@ -130,6 +162,39 @@ export function ProMembershipModal({
     null
   );
 
+  // Developer Admin Gift Code Manager state
+  const [showAdminGiftPanel, setShowAdminGiftPanel] = useState(false);
+  const [adminGiftCodes, setAdminGiftCodes] = useState<GiftAccessCodeDoc[]>([]);
+  const [adminGiftCursor, setAdminGiftCursor] =
+    useState<QueryDocumentSnapshot<DocumentData> | null>(null);
+  const [adminGiftHasMore, setAdminGiftHasMore] = useState(false);
+  const [loadingAdminGifts, setLoadingAdminGifts] = useState(false);
+  const [newGiftCode, setNewGiftCode] = useState('');
+  const [newGiftScope, setNewGiftScope] = useState<GiftCodeScope>('all');
+  const [newGiftMaxUses, setNewGiftMaxUses] = useState('5');
+  const [newGiftNote, setNewGiftNote] = useState('');
+  const [creatingGift, setCreatingGift] = useState(false);
+  const [adminGiftError, setAdminGiftError] = useState<string | null>(null);
+  const [copiedGiftCode, setCopiedGiftCode] = useState<string | null>(null);
+
+  const loadAdminGifts = useCallback(async () => {
+    if (!isAdmin) return;
+    setLoadingAdminGifts(true);
+    setAdminGiftError(null);
+    try {
+      const page = await listAdminGiftCodes(null);
+      setAdminGiftCodes(page.items);
+      setAdminGiftCursor(page.lastDoc);
+      setAdminGiftHasMore(page.hasMore);
+    } catch (err) {
+      setAdminGiftError(
+        err instanceof Error ? err.message : 'Unable to load access codes.'
+      );
+    } finally {
+      setLoadingAdminGifts(false);
+    }
+  }, [isAdmin]);
+
   useEffect(() => {
     if (!isOpen) return;
     const defaultAthlete =
@@ -142,11 +207,14 @@ export function ProMembershipModal({
     setStep(initialStep);
     setCheckoutError(null);
     setStripeHostedUrl(null);
+    setLatestReceipt(null);
     setPromoFeedback(null);
     setAppliedPromo(null);
     setPromoInput('');
-    if (defaultEmail || subscription?.billingEmail) {
-      setBillingEmail(defaultEmail ?? subscription?.billingEmail ?? '');
+    if (defaultEmail || subscription?.billingEmail || firebaseUser?.email) {
+      setBillingEmail(
+        defaultEmail ?? subscription?.billingEmail ?? firebaseUser?.email ?? ''
+      );
     }
 
     let active = true;
@@ -172,9 +240,16 @@ export function ProMembershipModal({
     initialPlan,
     initialStep,
     defaultEmail,
+    firebaseUser?.email,
     subscription?.billingEmail,
     onClose,
   ]);
+
+  useEffect(() => {
+    if (isOpen && isAdmin && showAdminGiftPanel) {
+      void loadAdminGifts();
+    }
+  }, [isOpen, isAdmin, showAdminGiftPanel, loadAdminGifts]);
 
   if (!isOpen) return null;
 
@@ -185,6 +260,9 @@ export function ProMembershipModal({
     appliedPromo?.discountPercent ?? 0,
     appliedPromo?.code ?? null
   );
+  const isFreeCodeApplied =
+    Boolean(appliedPromo) && orderSummary.totalCents === 0;
+  const effectiveTrialMode = paymentMethod === 'instant' && !isFreeCodeApplied;
 
   const externalPaymentLink =
     selectedCycle === 'pro_annual'
@@ -197,37 +275,103 @@ export function ProMembershipModal({
     setSelectedCycle(targetPlan);
     setCheckoutError(null);
     setStripeHostedUrl(null);
+    if (appliedPromo && appliedPromo.source === 'firestore') {
+      setAppliedPromo(null);
+      setPromoFeedback(null);
+    }
     setStep('checkout');
   };
 
   const handleApplyPromo = async () => {
-    const code = promoInput.trim();
-    if (!code) {
+    const cleanCode = normalizeGiftCodeInput(promoInput);
+    if (!cleanCode) {
       setAppliedPromo(null);
       setPromoFeedback(null);
       return;
     }
+    setPromoInput(cleanCode);
     setCheckingPromo(true);
     setPromoFeedback(null);
     try {
-      const res = await validatePromoOnServer(selectedCycle, code);
+      // 1. Check Firestore developer-issued gift codes when signed in
+      if (firebaseUser) {
+        try {
+          const giftDoc = await lookupGiftAccessCode(cleanCode);
+          if (giftDoc) {
+            if (!giftDoc.active) {
+              setAppliedPromo(null);
+              setPromoFeedback({ ok: false, message: t.giftCodeInactive });
+              return;
+            }
+            if (giftDoc.usedCount >= giftDoc.maxUses) {
+              setAppliedPromo(null);
+              setPromoFeedback({ ok: false, message: t.giftCodeExhausted });
+              return;
+            }
+            if (!isGiftCodeMatchingPlan(giftDoc.scope, selectedCycle)) {
+              setAppliedPromo(null);
+              setPromoFeedback({ ok: false, message: t.giftCodeWrongPlan });
+              return;
+            }
+            const used = await hasUserRedeemedGiftCode(
+              firebaseUser.uid,
+              cleanCode
+            );
+            if (used) {
+              setAppliedPromo(null);
+              setPromoFeedback({ ok: false, message: t.giftCodeAlreadyUsed });
+              return;
+            }
+            setAppliedPromo({
+              code: giftDoc.code,
+              discountPercent: 100,
+              source: 'firestore',
+            });
+            if (paymentMethod === 'instant') {
+              setPaymentMethod('card');
+            }
+            setPromoFeedback({
+              ok: true,
+              message: t.promoFreeAppliedMsg(giftDoc.code),
+            });
+            return;
+          }
+        } catch {
+          // Fall through to server-side promo validation
+        }
+      }
+
+      // 2. Check server-side promo & FREE_SUBSCRIPTION_CODES
+      const res = await validatePromoOnServer(selectedCycle, cleanCode);
       if (res.valid) {
         setAppliedPromo({
           code: res.code,
           discountPercent: res.discountPercent,
+          source: 'server',
         });
+        if (res.discountPercent >= 100 && paymentMethod === 'instant') {
+          setPaymentMethod('card');
+        }
         setPromoFeedback({
           ok: true,
-          message: t.promoAppliedMsg(res.code, res.discountPercent),
+          message:
+            res.discountPercent >= 100
+              ? t.promoFreeAppliedMsg(res.code)
+              : t.promoAppliedMsg(res.code, res.discountPercent),
         });
       } else {
         setAppliedPromo(null);
         setPromoFeedback({
           ok: false,
-          message: t.promoInvalidMsg,
+          message:
+            !firebaseUser && onSignIn
+              ? t.giftCodeSignInPrompt
+              : t.promoInvalidMsg,
+          needsSignIn: !firebaseUser && Boolean(onSignIn),
         });
       }
     } catch {
+      setAppliedPromo(null);
       setPromoFeedback({
         ok: false,
         message: t.promoInvalidMsg,
@@ -250,9 +394,28 @@ export function ProMembershipModal({
     setIsSubmitting(true);
     setStripeHostedUrl(null);
     try {
+      if (appliedPromo?.source === 'firestore') {
+        if (!firebaseUser) {
+          setCheckoutError(t.giftCodeSignInPrompt);
+          return;
+        }
+        const record = await redeemGiftAccessCode(
+          firebaseUser,
+          appliedPromo.code,
+          selectedCycle
+        );
+        if (trimmedEmail && !record.billingEmail) {
+          record.billingEmail = trimmedEmail;
+        }
+        onActivateSubscription(record);
+        setLatestReceipt(record);
+        setStep('receipt');
+        return;
+      }
+
       const res = await createCheckoutSession({
         planTier: selectedCycle,
-        paymentMethod,
+        paymentMethod: isFreeCodeApplied ? 'card' : paymentMethod,
         ...(trimmedEmail ? { billingEmail: trimmedEmail } : {}),
         ...(appliedPromo?.code ? { promoCode: appliedPromo.code } : {}),
       });
@@ -278,13 +441,93 @@ export function ProMembershipModal({
         setStep('receipt');
       }
     } catch (err) {
-      setCheckoutError(
-        err instanceof Error && err.message
-          ? err.message
-          : t.verifyFailedBanner
-      );
+      if (err instanceof GiftCodeError) {
+        if (err.reason === 'INACTIVE') setCheckoutError(t.giftCodeInactive);
+        else if (err.reason === 'EXHAUSTED') setCheckoutError(t.giftCodeExhausted);
+        else if (err.reason === 'WRONG_PLAN_SCOPE')
+          setCheckoutError(t.giftCodeWrongPlan);
+        else if (err.reason === 'ALREADY_REDEEMED')
+          setCheckoutError(t.giftCodeAlreadyUsed);
+        else setCheckoutError(t.promoInvalidMsg);
+      } else {
+        setCheckoutError(
+          err instanceof Error && err.message
+            ? err.message
+            : t.verifyFailedBanner
+        );
+      }
     } finally {
       setIsSubmitting(false);
+    }
+  };
+
+  const handleCreateGiftCode = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!firebaseUser || !isAdmin) return;
+    setAdminGiftError(null);
+    setCreatingGift(true);
+    try {
+      const created = await createAdminGiftCode(firebaseUser, {
+        code: newGiftCode,
+        scope: newGiftScope,
+        maxUses: Number(newGiftMaxUses) || 1,
+        note: newGiftNote,
+      });
+      setAdminGiftCodes((prev) => [created, ...prev]);
+      setNewGiftCode('');
+      setNewGiftNote('');
+    } catch (err) {
+      setAdminGiftError(
+        err instanceof Error ? err.message : 'Unable to create gift code.'
+      );
+    } finally {
+      setCreatingGift(false);
+    }
+  };
+
+  const handleToggleGiftActive = async (item: GiftAccessCodeDoc) => {
+    const nextActive = !item.active;
+    setAdminGiftCodes((prev) =>
+      prev.map((c) => (c.code === item.code ? { ...c, active: nextActive } : c))
+    );
+    try {
+      await toggleAdminGiftCodeActive(item.code, nextActive);
+    } catch {
+      void loadAdminGifts();
+    }
+  };
+
+  const handleDeleteGift = async (code: string) => {
+    setAdminGiftCodes((prev) => prev.filter((c) => c.code !== code));
+    try {
+      await deleteAdminGiftCode(code);
+    } catch {
+      void loadAdminGifts();
+    }
+  };
+
+  const handleCopyGift = async (code: string) => {
+    try {
+      await navigator.clipboard.writeText(code);
+      setCopiedGiftCode(code);
+      window.setTimeout(() => setCopiedGiftCode(null), 2000);
+    } catch {
+      // Ignore clipboard failure
+    }
+  };
+
+  const handleLoadMoreGifts = async () => {
+    if (!adminGiftCursor || loadingAdminGifts) return;
+    setLoadingAdminGifts(true);
+    try {
+      const next = await listAdminGiftCodes(adminGiftCursor);
+      setAdminGiftCodes((prev) => [...prev, ...next.items]);
+      setAdminGiftCursor(next.lastDoc);
+      setAdminGiftHasMore(next.hasMore);
+    } catch {
+      // Ignore
+    } finally {
+      setLoadingAdminGifts(false);
     }
   };
 
@@ -337,8 +580,6 @@ export function ProMembershipModal({
     if (tier === 'pro_monthly') return t.tierMonthly;
     return t.tierFree;
   };
-
-  const effectiveTrialMode = paymentMethod === 'instant';
 
   return (
     <div
@@ -644,6 +885,227 @@ export function ProMembershipModal({
                     </button>
                   </div>
                 </div>
+
+                {/* Developer Admin Free Access Code Manager */}
+                {isAdmin && (
+                  <section className="rounded-2xl border border-amber-200 dark:border-amber-800/70 bg-amber-50/40 dark:bg-[#1d1a12] overflow-hidden">
+                    <button
+                      type="button"
+                      onClick={() => setShowAdminGiftPanel((prev) => !prev)}
+                      className="w-full px-4 py-3.5 flex items-center justify-between gap-3 text-start hover:bg-amber-50/70 dark:hover:bg-amber-950/30 transition-colors"
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <Gift className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+                        <span className="text-xs sm:text-sm font-bold text-slate-900 dark:text-slate-100 truncate">
+                          {t.adminGiftPanelTitle}
+                        </span>
+                      </div>
+                      <ChevronDown
+                        className={`w-4 h-4 text-slate-500 transition-transform ${
+                          showAdminGiftPanel ? 'rotate-180' : ''
+                        }`}
+                      />
+                    </button>
+
+                    {showAdminGiftPanel && (
+                      <div className="px-4 pb-4 pt-1 border-t border-amber-200/70 dark:border-amber-900/60 space-y-4">
+                        <p className="text-xs text-slate-600 dark:text-slate-300">
+                          {t.adminGiftPanelDesc}
+                        </p>
+
+                        <form
+                          onSubmit={handleCreateGiftCode}
+                          className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end"
+                        >
+                          <div className="sm:col-span-3">
+                            <input
+                              type="text"
+                              value={newGiftCode}
+                              onChange={(e) =>
+                                setNewGiftCode(
+                                  e.target.value.toUpperCase().replace(/[^A-Z0-9_-]/g, '')
+                                )
+                              }
+                              placeholder={t.adminGiftCodePlaceholder}
+                              maxLength={24}
+                              className="w-full min-h-[40px] px-3 rounded-xl border border-slate-200 bg-white dm-input text-xs font-mono uppercase text-slate-900 dark:text-slate-100"
+                            />
+                          </div>
+                          <div className="sm:col-span-3">
+                            <select
+                              value={newGiftScope}
+                              onChange={(e) =>
+                                setNewGiftScope(e.target.value as GiftCodeScope)
+                              }
+                              className="w-full min-h-[40px] px-2.5 rounded-xl border border-slate-200 bg-white dm-input text-xs text-slate-900 dark:text-slate-100"
+                            >
+                              <option value="all">{t.adminGiftScopeAll}</option>
+                              <option value="athlete">
+                                {t.adminGiftScopeAthlete}
+                              </option>
+                              <option value="coach">{t.adminGiftScopeCoach}</option>
+                            </select>
+                          </div>
+                          <div className="sm:col-span-2">
+                            <input
+                              type="number"
+                              min={1}
+                              max={10000}
+                              value={newGiftMaxUses}
+                              onChange={(e) => setNewGiftMaxUses(e.target.value)}
+                              aria-label={t.adminGiftMaxUsesLabel}
+                              title={t.adminGiftMaxUsesLabel}
+                              className="w-full min-h-[40px] px-2.5 rounded-xl border border-slate-200 bg-white dm-input text-xs font-mono text-slate-900 dark:text-slate-100"
+                            />
+                          </div>
+                          <div className="sm:col-span-2">
+                            <input
+                              type="text"
+                              value={newGiftNote}
+                              onChange={(e) => setNewGiftNote(e.target.value)}
+                              placeholder={t.adminGiftNotePlaceholder}
+                              maxLength={120}
+                              className="w-full min-h-[40px] px-2.5 rounded-xl border border-slate-200 bg-white dm-input text-xs text-slate-900 dark:text-slate-100"
+                            />
+                          </div>
+                          <div className="sm:col-span-2">
+                            <button
+                              type="submit"
+                              disabled={creatingGift}
+                              className="pressable w-full min-h-[40px] px-3 rounded-xl bg-amber-600 hover:bg-amber-700 disabled:opacity-60 text-white text-xs font-semibold whitespace-nowrap"
+                            >
+                              {creatingGift
+                                ? t.adminGiftCreatingBtn
+                                : t.adminGiftCreateBtn}
+                            </button>
+                          </div>
+                        </form>
+
+                        {adminGiftError && (
+                          <p className="text-xs font-medium text-rose-600 dark:text-rose-400">
+                            {adminGiftError}
+                          </p>
+                        )}
+
+                        {loadingAdminGifts && adminGiftCodes.length === 0 ? (
+                          <div className="space-y-2">
+                            <div className="h-12 rounded-xl bg-white/70 dark:bg-[#162132] animate-pulse" />
+                            <div className="h-12 rounded-xl bg-white/70 dark:bg-[#162132] animate-pulse" />
+                          </div>
+                        ) : adminGiftCodes.length === 0 ? (
+                          <p className="text-xs text-slate-500 dark:text-slate-400">
+                            {t.adminGiftEmpty}
+                          </p>
+                        ) : (
+                          <div className="space-y-2">
+                            {adminGiftCodes.map((item) => (
+                              <div
+                                key={item.code}
+                                className="rounded-xl border border-slate-200 bg-white dm-card p-3 flex flex-wrap items-center justify-between gap-2 text-xs"
+                              >
+                                <div className="min-w-0 space-y-0.5">
+                                  <div className="flex flex-wrap items-center gap-2">
+                                    <span className="font-mono font-bold text-slate-900 dark:text-slate-100">
+                                      {item.code}
+                                    </span>
+                                    <span
+                                      className={`px-2 py-0.5 rounded-md text-[10px] font-semibold ${
+                                        item.active
+                                          ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300'
+                                          : 'bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-400'
+                                      }`}
+                                    >
+                                      {item.active
+                                        ? t.adminGiftActiveBadge
+                                        : t.adminGiftPausedBadge}
+                                    </span>
+                                    <span className="text-[11px] text-slate-500 dark:text-slate-400 font-mono">
+                                      {t.adminGiftUsageLabel(
+                                        item.usedCount,
+                                        item.maxUses
+                                      )}
+                                    </span>
+                                    <span className="text-[11px] text-teal-700 dark:text-teal-300">
+                                      {item.scope === 'coach'
+                                        ? t.adminGiftScopeCoach
+                                        : item.scope === 'athlete'
+                                        ? t.adminGiftScopeAthlete
+                                        : t.adminGiftScopeAll}
+                                    </span>
+                                  </div>
+                                  {item.note && (
+                                    <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                                      {item.note}
+                                    </p>
+                                  )}
+                                </div>
+
+                                <div className="flex items-center gap-1.5 shrink-0">
+                                  <button
+                                    type="button"
+                                    onClick={() => void handleCopyGift(item.code)}
+                                    className="min-h-[34px] px-2.5 rounded-lg border border-slate-200 dm-btn-secondary text-[11px] font-semibold inline-flex items-center gap-1"
+                                  >
+                                    <Copy className="w-3 h-3" />
+                                    <span>
+                                      {copiedGiftCode === item.code
+                                        ? t.adminGiftCopiedBtn
+                                        : t.adminGiftCopyBtn}
+                                    </span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => void handleToggleGiftActive(item)}
+                                    className="min-h-[34px] px-2.5 rounded-lg border border-slate-200 dm-btn-secondary text-[11px] font-semibold"
+                                  >
+                                    {item.active
+                                      ? t.adminGiftTogglePauseBtn
+                                      : t.adminGiftToggleResumeBtn}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => void handleDeleteGift(item.code)}
+                                    aria-label={t.adminGiftDeleteBtn}
+                                    className="min-h-[34px] min-w-[34px] rounded-lg border border-rose-200 dark:border-rose-900/60 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 flex items-center justify-center"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </button>
+                                </div>
+                              </div>
+                            ))}
+
+                            {adminGiftHasMore && (
+                              <button
+                                type="button"
+                                disabled={loadingAdminGifts}
+                                onClick={() => void handleLoadMoreGifts()}
+                                className="min-h-[36px] px-3.5 rounded-lg border border-slate-200 dm-btn-secondary text-xs font-semibold"
+                              >
+                                {t.adminGiftLoadMoreBtn}
+                              </button>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </section>
+                )}
+
+                {onOpenSupport && (
+                  <div className="pt-1 flex justify-end">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onClose();
+                        onOpenSupport('billing');
+                      }}
+                      className="text-xs font-semibold text-teal-700 dark:text-teal-300 hover:underline inline-flex items-center gap-1.5"
+                    >
+                      <Headphones className="w-3.5 h-3.5 shrink-0" />
+                      <span>{t.billingHelpLink}</span>
+                    </button>
+                  </div>
+                )}
               </>
             )}
 
@@ -730,7 +1192,7 @@ export function ProMembershipModal({
                   </div>
                 </section>
 
-                {/* Promo Code & Billing Email */}
+                {/* Free Access Code / Promo Code & Billing Email */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div className="space-y-1.5">
                     <label
@@ -760,15 +1222,27 @@ export function ProMembershipModal({
                       </button>
                     </div>
                     {promoFeedback && (
-                      <p
-                        className={`text-xs font-medium ${
-                          promoFeedback.ok
-                            ? 'text-emerald-700 dark:text-emerald-400'
-                            : 'text-rose-600 dark:text-rose-400'
-                        }`}
-                      >
-                        {promoFeedback.message}
-                      </p>
+                      <div className="space-y-1.5">
+                        <p
+                          className={`text-xs font-medium ${
+                            promoFeedback.ok
+                              ? 'text-emerald-700 dark:text-emerald-400'
+                              : 'text-rose-600 dark:text-rose-400'
+                          }`}
+                        >
+                          {promoFeedback.message}
+                        </p>
+                        {promoFeedback.needsSignIn && onSignIn && (
+                          <button
+                            type="button"
+                            onClick={() => void onSignIn()}
+                            className="pressable min-h-[36px] px-3 py-1 rounded-lg bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 text-xs font-semibold inline-flex items-center gap-1.5"
+                          >
+                            <LogIn className="w-3.5 h-3.5 shrink-0" />
+                            <span>{t.giftCodeSignInBtn}</span>
+                          </button>
+                        )}
+                      </div>
                     )}
                   </div>
 
@@ -791,62 +1265,64 @@ export function ProMembershipModal({
                   </div>
                 </div>
 
-                {/* Payment Method Selector */}
-                <div className="space-y-2.5">
-                  <span className="text-xs font-semibold text-slate-700 dark:text-slate-300 block">
-                    {t.paymentMethodTitle}
-                  </span>
-                  <div className="grid grid-cols-1 gap-2.5">
-                    {methodOptions.map((method) => {
-                      const Icon = method.icon;
-                      const selected = paymentMethod === method.id;
-                      return (
-                        <button
-                          key={method.id}
-                          type="button"
-                          onClick={() => setPaymentMethod(method.id)}
-                          className={`pressable min-h-[56px] w-full text-start rounded-xl border p-3.5 flex items-center justify-between gap-3 transition-colors ${
-                            selected
-                              ? 'border-teal-600 dark:border-teal-400 bg-teal-50/50 dark:bg-[#10252b]'
-                              : 'border-slate-200 bg-white dm-card hover:border-slate-300'
-                          }`}
-                        >
-                          <div className="flex items-center gap-3 min-w-0">
-                            <div
-                              className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${
-                                selected
-                                  ? 'bg-teal-600 text-white'
-                                  : 'bg-slate-100 dark:bg-[#1a2435] text-slate-600 dark:text-slate-300'
-                              }`}
-                            >
-                              <Icon className="w-4 h-4" />
-                            </div>
-                            <div className="min-w-0">
-                              <p className="text-xs sm:text-sm font-semibold text-slate-900 dark:text-slate-100">
-                                {method.title}
-                              </p>
-                              <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
-                                {method.desc}
-                              </p>
-                            </div>
-                          </div>
-                          <span
-                            aria-hidden="true"
-                            className={`w-4 h-4 rounded-full border-2 shrink-0 flex items-center justify-center ${
+                {/* Payment Method Selector (hidden when 100% free access code is active) */}
+                {!isFreeCodeApplied && (
+                  <div className="space-y-2.5">
+                    <span className="text-xs font-semibold text-slate-700 dark:text-slate-300 block">
+                      {t.paymentMethodTitle}
+                    </span>
+                    <div className="grid grid-cols-1 gap-2.5">
+                      {methodOptions.map((method) => {
+                        const Icon = method.icon;
+                        const selected = paymentMethod === method.id;
+                        return (
+                          <button
+                            key={method.id}
+                            type="button"
+                            onClick={() => setPaymentMethod(method.id)}
+                            className={`pressable min-h-[56px] w-full text-start rounded-xl border p-3.5 flex items-center justify-between gap-3 transition-colors ${
                               selected
-                                ? 'border-teal-600 dark:border-teal-400'
-                                : 'border-slate-300 dark:border-slate-600'
+                                ? 'border-teal-600 dark:border-teal-400 bg-teal-50/50 dark:bg-[#10252b]'
+                                : 'border-slate-200 bg-white dm-card hover:border-slate-300'
                             }`}
                           >
-                            {selected && (
-                              <span className="w-2 h-2 rounded-full bg-teal-600 dark:bg-teal-400" />
-                            )}
-                          </span>
-                        </button>
-                      );
-                    })}
+                            <div className="flex items-center gap-3 min-w-0">
+                              <div
+                                className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${
+                                  selected
+                                    ? 'bg-teal-600 text-white'
+                                    : 'bg-slate-100 dark:bg-[#1a2435] text-slate-600 dark:text-slate-300'
+                                }`}
+                              >
+                                <Icon className="w-4 h-4" />
+                              </div>
+                              <div className="min-w-0">
+                                <p className="text-xs sm:text-sm font-semibold text-slate-900 dark:text-slate-100">
+                                  {method.title}
+                                </p>
+                                <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+                                  {method.desc}
+                                </p>
+                              </div>
+                            </div>
+                            <span
+                              aria-hidden="true"
+                              className={`w-4 h-4 rounded-full border-2 shrink-0 flex items-center justify-center ${
+                                selected
+                                  ? 'border-teal-600 dark:border-teal-400'
+                                  : 'border-slate-300 dark:border-slate-600'
+                              }`}
+                            >
+                              {selected && (
+                                <span className="w-2 h-2 rounded-full bg-teal-600 dark:bg-teal-400" />
+                              )}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
-                </div>
+                )}
 
                 {checkoutError && (
                   <p
@@ -873,12 +1349,20 @@ export function ProMembershipModal({
                     disabled={isSubmitting}
                     className="pressable min-h-[48px] w-full px-5 py-3 rounded-xl bg-teal-600 hover:bg-teal-700 disabled:opacity-60 text-white text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors"
                   >
-                    <Lock className="w-4 h-4 shrink-0" />
+                    {isFreeCodeApplied ? (
+                      <Gift className="w-4 h-4 shrink-0" />
+                    ) : (
+                      <Lock className="w-4 h-4 shrink-0" />
+                    )}
                     <span>
                       {isSubmitting
-                        ? gatewayConfig.stripeConfigured && !effectiveTrialMode
+                        ? gatewayConfig.stripeConfigured &&
+                          !effectiveTrialMode &&
+                          !isFreeCodeApplied
                           ? t.redirectingStripeBtn
                           : t.processingPayBtn
+                        : isFreeCodeApplied
+                        ? t.giftCodeCheckoutBtn
                         : effectiveTrialMode
                         ? t.activateTrialBtn
                         : t.payNowBtn(formatUsd(orderSummary.totalUsd))}
@@ -886,7 +1370,7 @@ export function ProMembershipModal({
                   </button>
                 )}
 
-                {externalPaymentLink && !stripeHostedUrl && (
+                {externalPaymentLink && !stripeHostedUrl && !isFreeCodeApplied && (
                   <div className="pt-2 border-t border-slate-100 dm-divider flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
                     <span>{t.hostedLinkNote}</span>
                     <a
@@ -901,9 +1385,24 @@ export function ProMembershipModal({
                   </div>
                 )}
 
-                <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
-                  {t.securityNote}
-                </p>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+                    {t.securityNote}
+                  </p>
+                  {onOpenSupport && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onClose();
+                        onOpenSupport('billing');
+                      }}
+                      className="text-xs font-semibold text-teal-700 dark:text-teal-300 hover:underline inline-flex items-center gap-1"
+                    >
+                      <Headphones className="w-3.5 h-3.5 shrink-0" />
+                      <span>{t.billingHelpLink}</span>
+                    </button>
+                  )}
+                </div>
               </form>
             )}
 

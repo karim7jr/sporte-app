@@ -838,10 +838,47 @@ async function deleteTraineeSubcollectionPaginated(
   }
 }
 
+async function deleteUserOwnedRootCollectionPaginated(
+  uid: string,
+  collectionName: 'gift_redemptions' | 'support_tickets'
+): Promise<void> {
+  const colRef = collection(db, collectionName);
+  while (true) {
+    const snap = await getDocs(
+      query(colRef, where('uid', '==', uid), limit(FIRESTORE_PAGE_LIMIT))
+    );
+    if (snap.empty) {
+      break;
+    }
+    const batch = writeBatch(db);
+    snap.docs.forEach((docSnap) => {
+      batch.delete(docSnap.ref);
+    });
+    await batch.commit();
+    if (snap.docs.length < FIRESTORE_PAGE_LIMIT) {
+      break;
+    }
+  }
+}
+
 export async function deleteOwnAccountAndCloudData(
   user: User,
   knownAccount: UserAccount | null = null
 ): Promise<void> {
+  // Ensure fresh authentication BEFORE removing Firestore documents so that if
+  // reauthentication is blocked or cancelled, cloud data remains intact.
+  const lastSignInMs = user.metadata.lastSignInTime
+    ? Date.parse(user.metadata.lastSignInTime)
+    : 0;
+  const isFreshLogin =
+    Number.isFinite(lastSignInMs) &&
+    lastSignInMs > 0 &&
+    Date.now() - lastSignInMs < 4 * 60 * 1000;
+
+  if (!isFreshLogin) {
+    await reauthenticateWithPopup(user, googleProvider);
+  }
+
   let resolvedAccount = knownAccount;
   if (!resolvedAccount) {
     try {
@@ -856,6 +893,8 @@ export async function deleteOwnAccountAndCloudData(
       await deleteTraineeSubcollectionPaginated(user.uid, 'sessions');
       await deleteTraineeSubcollectionPaginated(user.uid, 'coach_notes');
     }
+    await deleteUserOwnedRootCollectionPaginated(user.uid, 'gift_redemptions');
+    await deleteUserOwnedRootCollectionPaginated(user.uid, 'support_tickets');
 
     const batch = writeBatch(db);
     batch.delete(doc(db, 'users', user.uid, 'private', 'info'));

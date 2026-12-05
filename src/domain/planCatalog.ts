@@ -54,9 +54,14 @@ export function computeOrderSummary(
   promoCode: string | null = null
 ): OrderSummaryBreakdown {
   const spec = PLAN_CATALOG[tier];
-  const clampedPct = Math.min(80, Math.max(0, Math.round(discountPercent)));
-  const discountCents = Math.round((spec.priceCents * clampedPct) / 100);
-  const totalCents = Math.max(50, spec.priceCents - discountCents);
+  const clampedPct = Math.min(100, Math.max(0, Math.round(discountPercent)));
+  const isFullFree = clampedPct >= 100;
+  const discountCents = isFullFree
+    ? spec.priceCents
+    : Math.round((spec.priceCents * clampedPct) / 100);
+  const totalCents = isFullFree
+    ? 0
+    : Math.max(50, spec.priceCents - discountCents);
   return {
     tier,
     baseCents: spec.priceCents,

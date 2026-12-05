@@ -8,12 +8,16 @@ import {
   Check,
   ChefHat,
   Copy,
+  Crown,
   Download,
   Dumbbell,
   Flame,
+  Gift,
   Globe,
+  Headphones,
   Home,
   Moon,
+  RefreshCw,
   Share,
   Share2,
   Smartphone,
@@ -26,6 +30,7 @@ import {
   X,
 } from 'lucide-react';
 import { getStrings } from '../domain/i18n';
+import { PaidPlanTier } from '../domain/monetization';
 import { Language, ThemeMode } from '../domain/types';
 import { usePWAInstall } from '../hooks/usePWAInstall';
 import { getCached, setCached } from '../storage/smartCache';
@@ -39,8 +44,11 @@ interface DownloadWebsitePageProps {
   onToggleLanguage: () => void;
   onToggleTheme: () => void;
   onOpenWebApp: () => void;
+  onOpenUpdates?: () => void;
+  onOpenProPlan?: (plan: PaidPlanTier) => void;
   onOpenPrivacyPolicy?: () => void;
   onOpenDeleteAccount?: () => void;
+  onOpenSupport?: () => void;
 }
 
 export function DownloadWebsitePage({
@@ -49,8 +57,11 @@ export function DownloadWebsitePage({
   onToggleLanguage,
   onToggleTheme,
   onOpenWebApp,
+  onOpenUpdates,
+  onOpenProPlan,
   onOpenPrivacyPolicy,
   onOpenDeleteAccount,
+  onOpenSupport,
 }: DownloadWebsitePageProps) {
   const t = getStrings(lang);
   const w = t.website;
@@ -96,12 +107,16 @@ export function DownloadWebsitePage({
   }, [configuredApkUrl]);
 
   const featureIcons: Record<string, typeof Dumbbell> = {
+    gift_codes: Gift,
+    support: Headphones,
     weight_loss: Flame,
     rehab: Activity,
     home: Home,
     recipes: ChefHat,
     running: Watch,
     assistant: Sparkles,
+    plans: Crown,
+    updates: RefreshCw,
     engine: Dumbbell,
     catalog: BookOpen,
     timer: Timer,
@@ -184,6 +199,12 @@ export function DownloadWebsitePage({
               className="hover:text-teal-600 dark:hover:text-teal-400 transition-colors whitespace-nowrap"
             >
               {w.navWhatsNew}
+            </a>
+            <a
+              href="#plans"
+              className="hover:text-teal-600 dark:hover:text-teal-400 transition-colors whitespace-nowrap"
+            >
+              {w.navPlans}
             </a>
             <a
               href="#features"
@@ -322,6 +343,28 @@ export function DownloadWebsitePage({
                     <span>{w.openWebAppCta}</span>
                   </button>
 
+                  {onOpenUpdates && (
+                    <button
+                      type="button"
+                      onClick={onOpenUpdates}
+                      className="w-full sm:w-auto min-h-[48px] px-4 py-3 rounded-xl bg-slate-900/75 hover:bg-slate-800 border border-white/15 text-teal-300 text-sm font-semibold inline-flex items-center justify-center gap-2 sm:whitespace-nowrap text-center transition-colors"
+                    >
+                      <RefreshCw className="w-4 h-4 shrink-0" />
+                      <span>{w.checkUpdatesCta}</span>
+                    </button>
+                  )}
+
+                  {onOpenSupport && (
+                    <button
+                      type="button"
+                      onClick={onOpenSupport}
+                      className="w-full sm:w-auto min-h-[48px] px-4 py-3 rounded-xl bg-slate-900/75 hover:bg-slate-800 border border-white/15 text-sky-300 text-sm font-semibold inline-flex items-center justify-center gap-2 sm:whitespace-nowrap text-center transition-colors"
+                    >
+                      <Headphones className="w-4 h-4 shrink-0" />
+                      <span>{w.supportLink}</span>
+                    </button>
+                  )}
+
                   <button
                     type="button"
                     onClick={() => void handleCopyOrShare()}
@@ -350,7 +393,7 @@ export function DownloadWebsitePage({
           </div>
         </section>
 
-        {/* What's New in v2.0.1 Release Section */}
+        {/* What's New in v2.1.0 Release Section */}
         <section
           id="whats-new"
           className="rounded-3xl border border-teal-200 dark:border-teal-900/70 bg-teal-50/50 dark:bg-teal-950/20 p-6 sm:p-8 space-y-6"
@@ -399,6 +442,106 @@ export function DownloadWebsitePage({
                   <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
                     {item.desc}
                   </p>
+                </article>
+              );
+            })}
+          </div>
+        </section>
+
+        {/* Plans & 1-Month Free Trial Section */}
+        <section id="plans" className="space-y-6">
+          <div className="space-y-2 max-w-2xl">
+            <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-slate-50">
+              {w.plansTitle}
+            </h2>
+            <p className="text-sm sm:text-base text-slate-600 dark:text-slate-400 leading-relaxed">
+              {w.plansSubtitle}
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+            {w.plansCards.map((plan) => {
+              const isHighlighted = plan.id === 'coach' || plan.id === 'athlete';
+              return (
+                <article
+                  key={plan.id}
+                  className={`rounded-2xl border p-6 flex flex-col justify-between gap-5 ${
+                    plan.id === 'coach'
+                      ? 'border-teal-400 dark:border-teal-600/80 bg-teal-50/45 dark:bg-[#0f2228]'
+                      : isHighlighted
+                      ? 'border-teal-200 dark:border-teal-800/70 bg-white dm-card'
+                      : 'border-slate-200 bg-white dm-card'
+                  }`}
+                >
+                  <div className="space-y-4">
+                    <div className="flex items-center justify-between gap-2">
+                      <span
+                        className={`text-xs font-bold uppercase tracking-wider ${
+                          isHighlighted
+                            ? 'text-teal-700 dark:text-teal-300'
+                            : 'text-slate-500 dark:text-slate-400'
+                        }`}
+                      >
+                        {plan.badge}
+                      </span>
+                      {plan.id !== 'free' && (
+                        <Crown className="w-4 h-4 text-teal-600 dark:text-teal-400 shrink-0" />
+                      )}
+                    </div>
+
+                    <div className="space-y-1">
+                      <h3 className="text-lg font-bold text-slate-900 dark:text-slate-50">
+                        {plan.title}
+                      </h3>
+                      <div className="flex items-baseline gap-2">
+                        <span className="text-3xl font-bold font-mono tabular-nums text-slate-900 dark:text-slate-50">
+                          {plan.price}
+                        </span>
+                        <span className="text-xs text-slate-600 dark:text-slate-400">
+                          {plan.cadence}
+                        </span>
+                      </div>
+                      {plan.trial && (
+                        <p className="text-xs font-semibold text-emerald-700 dark:text-emerald-400">
+                          {plan.trial}
+                        </p>
+                      )}
+                    </div>
+
+                    <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+                      {plan.desc}
+                    </p>
+
+                    <ul className="space-y-2 text-xs sm:text-sm text-slate-700 dark:text-slate-300">
+                      {plan.bullets.map((bullet) => (
+                        <li key={bullet} className="flex items-start gap-2">
+                          <Check className="w-4 h-4 text-teal-600 dark:text-teal-400 shrink-0 mt-0.5" />
+                          <span className="leading-relaxed">{bullet}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (plan.id === 'free' || !onOpenProPlan) {
+                        onOpenWebApp();
+                      } else if (plan.id === 'coach') {
+                        onOpenProPlan('coach_monthly');
+                      } else {
+                        onOpenProPlan('pro_annual');
+                      }
+                    }}
+                    className={`w-full min-h-[44px] px-4 py-2.5 rounded-xl text-sm font-bold inline-flex items-center justify-center gap-2 transition-colors ${
+                      isHighlighted
+                        ? 'bg-teal-600 hover:bg-teal-700 text-white'
+                        : 'border border-slate-200 dm-btn-secondary text-slate-800 dark:text-slate-100 hover:bg-slate-50'
+                    }`}
+                  >
+                    <span>{plan.cta}</span>
+                    <ArrowUpRight className="w-4 h-4 shrink-0" />
+                  </button>
                 </article>
               );
             })}
@@ -525,6 +668,15 @@ export function DownloadWebsitePage({
             >
               {w.deleteAccountLink}
             </a>
+            {onOpenSupport && (
+              <button
+                type="button"
+                onClick={onOpenSupport}
+                className="font-semibold text-teal-700 dark:text-teal-300 hover:underline"
+              >
+                {w.supportLink}
+              </button>
+            )}
           </div>
           <button
             type="button"

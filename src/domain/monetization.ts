@@ -48,6 +48,24 @@ export function getMonetizationConfig(): MonetizationConfig {
   };
 }
 
+export interface SupportContactConfig {
+  email: string;
+  phone: string;
+  whatsapp: string;
+}
+
+export function getSupportContactConfig(): SupportContactConfig {
+  const env =
+    typeof import.meta !== 'undefined' && import.meta.env
+      ? import.meta.env
+      : ({} as Record<string, string | undefined>);
+  return {
+    email: 'abdulkarimkhatib042@gmail.com',
+    phone: (env.VITE_SUPPORT_PHONE ?? '').trim(),
+    whatsapp: (env.VITE_SUPPORT_WHATSAPP ?? '').trim().replace(/[^0-9+]/g, ''),
+  };
+}
+
 export interface PaymentGatewayConfig {
   stripeConfigured: boolean;
   paymentLinkConfigured: boolean;
@@ -211,6 +229,38 @@ export async function verifyStripeCheckoutSession(
     verified: Boolean(data.verified),
     subscription: data.subscription,
   };
+}
+
+export type SupportTicketCategory = 'bug' | 'billing' | 'code' | 'other';
+
+export interface GuestSupportTicketResponse {
+  ticketId: string;
+  receivedAt: number;
+  appVersion: string;
+  developerEmail: string;
+}
+
+export async function submitGuestSupportTicket(payload: {
+  senderName: string;
+  contactEmail: string;
+  category: SupportTicketCategory;
+  subject: string;
+  message: string;
+  appVersion: string;
+}): Promise<GuestSupportTicketResponse> {
+  const res = await fetch('/api/support/ticket', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  const data = await parseApiJson<GuestSupportTicketResponse & { error?: string }>(
+    res,
+    'Could not submit support request.'
+  );
+  if (!res.ok) {
+    throw new Error(data.error || 'Could not submit support request.');
+  }
+  return data;
 }
 
 export interface SponsoredPlacement {

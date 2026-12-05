@@ -273,3 +273,16 @@ export async function flushPendingSyncQueue(
   savePendingSyncQueue(remaining);
   return { syncedCount, remainingCount: remaining.length };
 }
+
+export function clearOfflineCacheStorage(): void {
+  try {
+    localStorage.removeItem(PENDING_QUEUE_STORAGE_KEY);
+  } catch {
+    // Ignore storage cleanup errors
+  }
+  if (hasCacheStorage()) {
+    void caches.delete(HISTORY_CACHE_NAME).catch(() => {
+      // Ignore cache delete errors
+    });
+  }
+}

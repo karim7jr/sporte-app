@@ -424,6 +424,19 @@ async function startServer() {
     return 'card';
   }
 
+  function getFreeSubscriptionCodeSet(): Set<string> {
+    const raw = (process.env.FREE_SUBSCRIPTION_CODES ?? '').trim();
+    const set = new Set<string>();
+    if (!raw) return set;
+    for (const token of raw.split(/[\s,;]+/)) {
+      const clean = token.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 24);
+      if (clean.length >= 4) {
+        set.add(clean);
+      }
+    }
+    return set;
+  }
+
   function normalizePromoCode(raw: unknown): {
     code: string;
     discountPercent: number;
@@ -435,6 +448,13 @@ async function startServer() {
     const clean = raw.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 24);
     if (!clean) {
       return { code: '', discountPercent: 0, valid: false };
+    }
+    if (getFreeSubscriptionCodeSet().has(clean)) {
+      return {
+        code: clean,
+        discountPercent: 100,
+        valid: true,
+      };
     }
     const pct = SERVER_PROMO_CODES[clean] ?? 0;
     return {
@@ -465,7 +485,12 @@ async function startServer() {
     return `${prefix}-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
   }
 
-  function formatPaymentMethodLabel(method: PaymentMethodId, viaStripe: boolean): string {
+  function formatPaymentMethodLabel(
+    method: PaymentMethodId,
+    viaStripe: boolean,
+    isFreeCode: boolean
+  ): string {
+    if (isFreeCode) return 'Access Code (100% Free)';
     if (viaStripe) return 'Stripe Checkout';
     if (method === 'wallet') return 'Apple Pay / Google Pay';
     if (method === 'instant') return 'Trial (1 Month)';
@@ -540,8 +565,9 @@ async function startServer() {
     );
     const spec = PLAN_CATALOG[tier];
     const stripeSecret = getStripeSecretKey();
+    const isFreeAccessCode = orderSummary.totalCents === 0 && Boolean(orderSummary.promoCode);
 
-    if (stripeSecret && paymentMethod !== 'instant') {
+    if (stripeSecret && paymentMethod !== 'instant' && orderSummary.totalCents > 0) {
       try {
         const baseUrl = resolveAppBaseUrl(req);
         const params = new URLSearchParams();
@@ -638,7 +664,7 @@ async function startServer() {
     }
 
     const now = Date.now();
-    const isTrial = paymentMethod === 'instant';
+    const isTrial = paymentMethod === 'instant' && !isFreeAccessCode;
     const effectiveTier: PaidPlanTier = isTrial
       ? tier === 'coach_monthly'
         ? 'coach_monthly'
@@ -668,9 +694,15 @@ async function startServer() {
       nextBillingAt: now + effectiveSpec.intervalDays * 86_400_000,
       amountPaidUsd: effectiveSummary.totalUsd,
       currency: 'USD',
-      paymentMethodLabel: formatPaymentMethodLabel(paymentMethod, false),
+      paymentMethodLabel: formatPaymentMethodLabel(
+        paymentMethod,
+        false,
+        isFreeAccessCode
+      ),
       receiptId: buildReceiptId(
-        isTrial
+        isFreeAccessCode
+          ? 'FREE'
+          : isTrial
           ? effectiveTier === 'coach_monthly'
             ? 'COACHTRIAL'
             : 'TRIAL'
@@ -688,6 +720,66 @@ async function startServer() {
       mode: 'direct',
       subscription,
       orderSummary: effectiveSummary,
+    });
+  });
+
+  app.post('/api/support/ticket', (req, res) => {
+    const body = (req.body ?? {}) as {
+      senderName?: unknown;
+      contactEmail?: unknown;
+      category?: unknown;
+      subject?: unknown;
+      message?: unknown;
+      appVersion?: unknown;
+    };
+
+    const senderName =
+      typeof body.senderName === 'string' ? body.senderName.trim().slice(0, 80) : '';
+    const contactEmail =
+      typeof body.contactEmail === 'string' ? body.contactEmail.trim().slice(0, 254) : '';
+    const category =
+      body.category === 'bug' ||
+      body.category === 'billing' ||
+      body.category === 'code' ||
+      body.category === 'other'
+        ? body.category
+        : null;
+    const subject =
+      typeof body.subject === 'string' ? body.subject.trim().slice(0, 120) : '';
+    const message =
+      typeof body.message === 'string' ? body.message.trim().slice(0, 1500) : '';
+    const appVersion =
+      typeof body.appVersion === 'string' && body.appVersion.trim()
+        ? body.appVersion.trim().slice(0, 24)
+        : APP_VERSION;
+
+    if (!senderName) {
+      res.status(400).json({ error: 'Please enter your name.' });
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contactEmail)) {
+      res.status(400).json({ error: 'Please enter a valid contact email address.' });
+      return;
+    }
+    if (!category) {
+      res.status(400).json({ error: 'Invalid support category.' });
+      return;
+    }
+    if (subject.length < 2) {
+      res.status(400).json({ error: 'Please enter a brief subject.' });
+      return;
+    }
+    if (message.length < 5) {
+      res.status(400).json({ error: 'Please describe the issue or request (at least 5 characters).' });
+      return;
+    }
+
+    const ticketId = `SUP-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
+    res.json({
+      ticketId,
+      receivedAt: Date.now(),
+      appVersion,
+      developerEmail: 'abdulkarimkhatib042@gmail.com',
     });
   });
 
