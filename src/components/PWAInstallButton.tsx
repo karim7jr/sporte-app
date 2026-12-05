@@ -1,8 +1,14 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Download, Share, X } from 'lucide-react';
+import { DEFAULT_ANDROID_APK_URL } from '../domain/appVersion';
 import { getStrings } from '../domain/i18n';
 import { Language } from '../domain/types';
+import { fetchAppReleaseConfig } from '../firebase/supportAndGiftsService';
 import { usePWAInstall } from '../hooks/usePWAInstall';
+import { getCached, invalidateCache, setCached } from '../storage/smartCache';
+
+const APK_STATUS_CACHE_KEY = 'apk_status_v2';
+const APK_STATUS_TTL_MS = 5 * 60 * 1000;
 
 interface PWAInstallButtonProps {
   lang: Language;
@@ -13,7 +19,58 @@ export function PWAInstallButton({ lang }: PWAInstallButtonProps) {
   const [showGuide, setShowGuide] = useState(false);
   const t = getStrings(lang).pwa;
 
-  const apkUrl = (import.meta.env.VITE_ANDROID_APK_URL ?? '').trim();
+  const configuredApkUrl = (import.meta.env.VITE_ANDROID_APK_URL ?? '').trim();
+  const [apkUrl, setApkUrl] = useState(configuredApkUrl || DEFAULT_ANDROID_APK_URL);
+
+  useEffect(() => {
+    let cancelled = false;
+    const resolveApk = async (force = false) => {
+      const cfg = await fetchAppReleaseConfig(force);
+      if (!cancelled && cfg?.apkUrl) {
+        setApkUrl(cfg.apkUrl);
+        return;
+      }
+      if (configuredApkUrl) {
+        if (!cancelled) setApkUrl(configuredApkUrl);
+        return;
+      }
+      if (force) {
+        invalidateCache(APK_STATUS_CACHE_KEY);
+      } else {
+        const cachedStatus = getCached<{ available?: boolean; url?: string | null }>(
+          APK_STATUS_CACHE_KEY
+        );
+        if (cachedStatus?.available && typeof cachedStatus.url === 'string' && cachedStatus.url) {
+          if (!cancelled) setApkUrl(cachedStatus.url);
+          return;
+        }
+      }
+      try {
+        const res = await fetch('/api/apk-status');
+        if (res.ok) {
+          const data = (await res.json()) as { available?: boolean; url?: string | null };
+          setCached(APK_STATUS_CACHE_KEY, data, APK_STATUS_TTL_MS);
+          if (!cancelled && data.available && typeof data.url === 'string' && data.url) {
+            setApkUrl(data.url);
+            return;
+          }
+        }
+      } catch {
+        // Fall through to default GitHub Releases URL
+      }
+      if (!cancelled) {
+        setApkUrl(DEFAULT_ANDROID_APK_URL);
+      }
+    };
+
+    void resolveApk(false);
+    const onUpdated = () => void resolveApk(true);
+    window.addEventListener('app-release-config-updated', onUpdated);
+    return () => {
+      cancelled = true;
+      window.removeEventListener('app-release-config-updated', onUpdated);
+    };
+  }, [configuredApkUrl]);
 
   if (isInstalled) {
     return null;

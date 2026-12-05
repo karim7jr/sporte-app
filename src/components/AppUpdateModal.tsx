@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useState } from 'react';
+import type { User } from 'firebase/auth';
 import {
   AlertCircle,
   CheckCircle2,
   Download,
+  Link2,
   RefreshCw,
   Smartphone,
   Sparkles,
+  Trash2,
   X,
 } from 'lucide-react';
 import {
@@ -13,18 +16,26 @@ import {
   APP_RELEASE_HIGHLIGHTS,
   APP_VERSION,
   AppVersionResponse,
+  DEFAULT_ANDROID_APK_URL,
+  DEFAULT_ANDROID_APK_VERSION,
 } from '../domain/appVersion';
 import { getStrings } from '../domain/i18n';
 import { Language } from '../domain/types';
+import {
+  fetchAppReleaseConfig,
+  isDeveloperAdmin,
+  saveAdminApkUrl,
+} from '../firebase/supportAndGiftsService';
 import { getCached, invalidateCache, setCached } from '../storage/smartCache';
 
-const APP_VERSION_CACHE_KEY = 'app_version_info';
+const APP_VERSION_CACHE_KEY = 'app_version_info_v2';
 const APP_VERSION_TTL_MS = 5 * 60 * 1000;
 
 interface AppUpdateModalProps {
   isOpen: boolean;
   lang: Language;
   isNativeApk: boolean;
+  firebaseUser?: User | null;
   onClose: () => void;
 }
 
@@ -49,16 +60,24 @@ export function AppUpdateModal({
   isOpen,
   lang,
   isNativeApk,
+  firebaseUser,
   onClose,
 }: AppUpdateModalProps) {
   const strings = getStrings(lang);
   const u = strings.updates;
+  const isAdmin = isDeveloperAdmin(firebaseUser);
 
   const [phase, setPhase] = useState<CheckPhase>('idle');
   const [remoteInfo, setRemoteInfo] = useState<AppVersionResponse | null>(null);
   const [swWaiting, setSwWaiting] = useState(false);
   const [applying, setApplying] = useState(false);
   const [checkingApk, setCheckingApk] = useState(false);
+
+  const [adminApkUrlInput, setAdminApkUrlInput] = useState(DEFAULT_ANDROID_APK_URL);
+  const [adminApkVersionInput, setAdminApkVersionInput] = useState(DEFAULT_ANDROID_APK_VERSION);
+  const [savingAdminApk, setSavingAdminApk] = useState(false);
+  const [adminApkNotice, setAdminApkNotice] = useState<string | null>(null);
+  const [adminApkError, setAdminApkError] = useState<string | null>(null);
 
   const runtimeMode = detectRuntimeMode(isNativeApk);
   const runtimeLabel =
@@ -67,6 +86,34 @@ export function AppUpdateModal({
       : runtimeMode === 'pwa'
       ? u.runtimePwa
       : u.runtimeWeb;
+
+  const mergeWithReleaseConfig = useCallback(
+    async (baseInfo: AppVersionResponse, forceRefresh: boolean): Promise<AppVersionResponse> => {
+      const releaseCfg = await fetchAppReleaseConfig(forceRefresh);
+      if (releaseCfg?.apkUrl) {
+        setAdminApkUrlInput(releaseCfg.apkUrl);
+        if (releaseCfg.apkVersion) {
+          setAdminApkVersionInput(releaseCfg.apkVersion);
+        }
+        return {
+          ...baseInfo,
+          apkAvailable: true,
+          apkUrl: releaseCfg.apkUrl,
+          apkVersion: releaseCfg.apkVersion || baseInfo.version,
+        };
+      }
+      if (baseInfo.apkAvailable && baseInfo.apkUrl) {
+        return baseInfo;
+      }
+      return {
+        ...baseInfo,
+        apkAvailable: true,
+        apkUrl: DEFAULT_ANDROID_APK_URL,
+        apkVersion: DEFAULT_ANDROID_APK_VERSION,
+      };
+    },
+    []
+  );
 
   const runUpdateCheck = useCallback(async (forceRefresh = false) => {
     setPhase('checking');
@@ -90,10 +137,11 @@ export function AppUpdateModal({
       } else {
         const cachedVersion = getCached<AppVersionResponse>(APP_VERSION_CACHE_KEY);
         if (cachedVersion) {
-          setRemoteInfo(cachedVersion);
+          const mergedCached = await mergeWithReleaseConfig(cachedVersion, false);
+          setRemoteInfo(mergedCached);
           const serverNewer =
-            typeof cachedVersion.buildCode === 'number' &&
-            cachedVersion.buildCode > APP_BUILD_CODE;
+            typeof mergedCached.buildCode === 'number' &&
+            mergedCached.buildCode > APP_BUILD_CODE;
           setPhase(serverNewer || hasWaitingSw ? 'update_ready' : 'up_to_date');
           return;
         }
@@ -102,31 +150,36 @@ export function AppUpdateModal({
       const res = await fetch('/api/app-version', { cache: 'no-store' });
       const contentType = res.headers.get('content-type') ?? '';
       if (!res.ok || !contentType.includes('application/json')) {
-        setRemoteInfo({
-          version: APP_VERSION,
-          buildCode: APP_BUILD_CODE,
-          releasedAt: '',
-          appName: strings.appName,
-          apkAvailable: false,
-          apkUrl: null,
-          apkVersion: null,
-          apkSizeBytes: null,
-          highlights: APP_RELEASE_HIGHLIGHTS,
-        });
+        const fallbackInfo = await mergeWithReleaseConfig(
+          {
+            version: APP_VERSION,
+            buildCode: APP_BUILD_CODE,
+            releasedAt: '',
+            appName: strings.appName,
+            apkAvailable: false,
+            apkUrl: null,
+            apkVersion: null,
+            apkSizeBytes: null,
+            highlights: APP_RELEASE_HIGHLIGHTS,
+          },
+          forceRefresh
+        );
+        setRemoteInfo(fallbackInfo);
         setPhase(hasWaitingSw ? 'update_ready' : 'up_to_date');
         return;
       }
-      const data = (await res.json()) as AppVersionResponse;
-      setCached(APP_VERSION_CACHE_KEY, data, APP_VERSION_TTL_MS);
-      setRemoteInfo(data);
+      const rawData = (await res.json()) as AppVersionResponse;
+      const mergedData = await mergeWithReleaseConfig(rawData, forceRefresh);
+      setCached(APP_VERSION_CACHE_KEY, mergedData, APP_VERSION_TTL_MS);
+      setRemoteInfo(mergedData);
 
       const serverNewer =
-        typeof data.buildCode === 'number' && data.buildCode > APP_BUILD_CODE;
+        typeof mergedData.buildCode === 'number' && mergedData.buildCode > APP_BUILD_CODE;
       setPhase(serverNewer || hasWaitingSw ? 'update_ready' : 'up_to_date');
     } catch {
       setPhase('error');
     }
-  }, [strings.appName]);
+  }, [mergeWithReleaseConfig, strings.appName]);
 
   const checkApkOnly = useCallback(async () => {
     setCheckingApk(true);
@@ -134,16 +187,50 @@ export function AppUpdateModal({
       invalidateCache(APP_VERSION_CACHE_KEY);
       const res = await fetch('/api/app-version', { cache: 'no-store' });
       if (res.ok) {
-        const data = (await res.json()) as AppVersionResponse;
-        setCached(APP_VERSION_CACHE_KEY, data, APP_VERSION_TTL_MS);
-        setRemoteInfo(data);
+        const rawData = (await res.json()) as AppVersionResponse;
+        const mergedData = await mergeWithReleaseConfig(rawData, true);
+        setCached(APP_VERSION_CACHE_KEY, mergedData, APP_VERSION_TTL_MS);
+        setRemoteInfo(mergedData);
       }
     } catch {
       // Keep previous state on transient failure
     } finally {
       setCheckingApk(false);
     }
-  }, []);
+  }, [mergeWithReleaseConfig]);
+
+  const handleSaveAdminApkUrl = async (overrideUrl?: string) => {
+    if (!firebaseUser || !isAdmin) return;
+    setAdminApkError(null);
+    setAdminApkNotice(null);
+    const targetUrl = (overrideUrl ?? adminApkUrlInput).trim();
+    if (targetUrl !== '' && !/^https:\/\/.{4,492}$/i.test(targetUrl)) {
+      setAdminApkError(u.apkUrlInvalidMsg);
+      return;
+    }
+    setSavingAdminApk(true);
+    try {
+      const saved = await saveAdminApkUrl(firebaseUser, targetUrl, adminApkVersionInput);
+      setAdminApkUrlInput(saved.apkUrl);
+      setAdminApkVersionInput(saved.apkVersion);
+      setRemoteInfo((prev) =>
+        prev
+          ? {
+              ...prev,
+              apkAvailable: Boolean(saved.apkUrl),
+              apkUrl: saved.apkUrl || null,
+              apkVersion: saved.apkUrl ? saved.apkVersion : null,
+            }
+          : prev
+      );
+      window.dispatchEvent(new CustomEvent('app-release-config-updated'));
+      setAdminApkNotice(u.apkUrlSavedMsg);
+    } catch (err) {
+      setAdminApkError(err instanceof Error ? err.message : u.apkUrlInvalidMsg);
+    } finally {
+      setSavingAdminApk(false);
+    }
+  };
 
   useEffect(() => {
     if (!isOpen) return;
@@ -363,13 +450,101 @@ export function AppUpdateModal({
               </a>
             </div>
           ) : (
-            <div className="rounded-lg bg-white/80 dark:bg-[#101724] border border-slate-200/80 dark:border-[#243248] p-3 space-y-1">
+              <div className="rounded-lg bg-white/80 dark:bg-[#101724] border border-slate-200/80 dark:border-[#243248] p-3 space-y-1">
               <p className="text-xs font-semibold text-slate-800 dark:text-slate-200">
                 {u.apkNotHostedTitle}
               </p>
               <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
                 {u.apkNotHostedDesc}
               </p>
+            </div>
+          )}
+
+          {isAdmin && (
+            <div className="mt-3 pt-3 border-t border-teal-200/70 dark:border-teal-900/60 space-y-2.5">
+              <div className="flex items-start gap-2">
+                <Link2 className="w-4 h-4 text-teal-600 dark:text-teal-400 shrink-0 mt-0.5" />
+                <div className="space-y-0.5 min-w-0">
+                  <p className="text-xs font-bold text-slate-900 dark:text-slate-100">
+                    {u.apkUrlConfigTitle}
+                  </p>
+                  <p className="text-[11px] text-slate-600 dark:text-slate-400 leading-relaxed">
+                    {u.apkUrlConfigSubtitle}
+                  </p>
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <div>
+                  <label
+                    htmlFor="admin-apk-url-input"
+                    className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1"
+                  >
+                    {u.apkUrlLabel}
+                  </label>
+                  <input
+                    id="admin-apk-url-input"
+                    type="url"
+                    dir="ltr"
+                    value={adminApkUrlInput}
+                    onChange={(e) => setAdminApkUrlInput(e.target.value)}
+                    placeholder={u.apkUrlPlaceholder}
+                    className="w-full min-h-[40px] px-3 py-2 rounded-xl border border-slate-200 dark:border-[#2a384f] bg-white dark:bg-[#0d1420] text-xs font-mono text-slate-900 dark:text-slate-100"
+                  />
+                </div>
+                <div className="flex flex-wrap items-end gap-2">
+                  <div className="w-28">
+                    <label
+                      htmlFor="admin-apk-version-input"
+                      className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1"
+                    >
+                      {u.apkVersionLabel}
+                    </label>
+                    <input
+                      id="admin-apk-version-input"
+                      type="text"
+                      dir="ltr"
+                      value={adminApkVersionInput}
+                      onChange={(e) => setAdminApkVersionInput(e.target.value)}
+                      className="w-full min-h-[40px] px-3 py-2 rounded-xl border border-slate-200 dark:border-[#2a384f] bg-white dark:bg-[#0d1420] text-xs font-mono text-slate-900 dark:text-slate-100"
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    disabled={savingAdminApk}
+                    onClick={() => void handleSaveAdminApkUrl()}
+                    className="flex-1 min-h-[40px] px-3.5 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 disabled:opacity-60 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors"
+                  >
+                    <span>{savingAdminApk ? u.apkUrlSavingBtn : u.apkUrlSaveBtn}</span>
+                  </button>
+                  {adminApkUrlInput && (
+                    <button
+                      type="button"
+                      disabled={savingAdminApk}
+                      onClick={() => void handleSaveAdminApkUrl('')}
+                      aria-label={u.apkUrlClearBtn}
+                      title={u.apkUrlClearBtn}
+                      className="min-h-[40px] px-3 py-2 rounded-xl border border-rose-200 dark:border-rose-800/70 bg-rose-50 dark:bg-rose-950/30 text-rose-700 dark:text-rose-300 text-xs font-semibold inline-flex items-center gap-1 transition-colors"
+                    >
+                      <Trash2 className="w-3.5 h-3.5 shrink-0" />
+                      <span>{u.apkUrlClearBtn}</span>
+                    </button>
+                  )}
+                </div>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                  {u.apkUrlEnvHint}
+                </p>
+                {adminApkNotice && (
+                  <p className="text-xs font-semibold text-emerald-700 dark:text-emerald-300">
+                    {adminApkNotice}
+                  </p>
+                )}
+                {adminApkError && (
+                  <p role="alert" className="text-xs font-semibold text-rose-600 dark:text-rose-400">
+                    {adminApkError}
+                  </p>
+                )}
+              </div>
             </div>
           )}
         </div>

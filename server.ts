@@ -10,6 +10,8 @@ import {
   APP_RELEASE_DATE,
   APP_RELEASE_HIGHLIGHTS,
   APP_VERSION,
+  DEFAULT_ANDROID_APK_URL,
+  DEFAULT_ANDROID_APK_VERSION,
 } from './src/domain/appVersion.ts';
 import {
   computeOrderSummary,
@@ -361,31 +363,45 @@ async function startServer() {
     res.json({ ok: true });
   });
 
+  function getConfiguredEnvApkUrl(): string {
+    const primary = (process.env.VITE_ANDROID_APK_URL ?? '').trim();
+    if (primary) return primary;
+    return (process.env.ANDROID_APK_URL ?? '').trim();
+  }
+
   app.get('/api/apk-status', (_req, res) => {
-    const envApkUrl = (process.env.VITE_ANDROID_APK_URL ?? '').trim();
+    const envApkUrl = getConfiguredEnvApkUrl();
     const candidates = [
       path.resolve(__dirname, 'public/downloads/Strength-and-fitness.apk'),
       path.resolve(__dirname, 'dist/downloads/Strength-and-fitness.apk'),
     ];
     const targetPath = candidates.find((p) => fs.existsSync(p)) ?? null;
     const sizeBytes = targetPath ? fs.statSync(targetPath).size : null;
-    const available = Boolean(envApkUrl || targetPath);
+    const resolvedUrl =
+      envApkUrl ||
+      (targetPath ? '/downloads/Strength-and-fitness.apk' : '') ||
+      DEFAULT_ANDROID_APK_URL;
     res.json({
-      available,
-      url: envApkUrl || (targetPath ? '/downloads/Strength-and-fitness.apk' : null),
+      available: Boolean(resolvedUrl),
+      url: resolvedUrl || null,
       sizeBytes,
     });
   });
 
   app.get('/api/app-version', (_req, res) => {
-    const envApkUrl = (process.env.VITE_ANDROID_APK_URL ?? '').trim();
+    const envApkUrl = getConfiguredEnvApkUrl();
     const candidates = [
       path.resolve(__dirname, 'public/downloads/Strength-and-fitness.apk'),
       path.resolve(__dirname, 'dist/downloads/Strength-and-fitness.apk'),
     ];
     const targetPath = candidates.find((p) => fs.existsSync(p)) ?? null;
     const apkSizeBytes = targetPath ? fs.statSync(targetPath).size : null;
-    const apkAvailable = Boolean(envApkUrl || targetPath);
+    const resolvedUrl =
+      envApkUrl ||
+      (targetPath ? '/downloads/Strength-and-fitness.apk' : '') ||
+      DEFAULT_ANDROID_APK_URL;
+    const apkAvailable = Boolean(resolvedUrl);
+    const apkVersion = envApkUrl || targetPath ? APP_VERSION : DEFAULT_ANDROID_APK_VERSION;
     res.setHeader('Cache-Control', 'no-store');
     res.json({
       version: APP_VERSION,
@@ -393,8 +409,8 @@ async function startServer() {
       releasedAt: APP_RELEASE_DATE,
       appName: 'Strength and fitness',
       apkAvailable,
-      apkUrl: envApkUrl || (targetPath ? '/downloads/Strength-and-fitness.apk' : null),
-      apkVersion: apkAvailable ? APP_VERSION : null,
+      apkUrl: resolvedUrl || null,
+      apkVersion: apkAvailable ? apkVersion : null,
       apkSizeBytes,
       highlights: APP_RELEASE_HIGHLIGHTS,
     });

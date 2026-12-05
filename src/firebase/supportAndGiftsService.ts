@@ -22,9 +22,20 @@ import type { SupportTicketCategory } from '../domain/monetization';
 import { type PaidPlanTier, PLAN_CATALOG } from '../domain/planCatalog';
 import type { SubscriptionRecord } from '../domain/types';
 import { FIRESTORE_PAGE_LIMIT, type PaginatedResult } from './coachService';
+import { getCached, invalidateCache, setCached } from '../storage/smartCache';
 import { db, handleFirestoreError, OperationType } from './firebase';
 
 export const DEVELOPER_ADMIN_EMAIL = 'abdulkarimkhatib042@gmail.com';
+const APP_RELEASE_CACHE_KEY = 'app_release_config';
+const APP_RELEASE_TTL_MS = 5 * 60 * 1000;
+
+export interface AppReleaseConfigDoc {
+  configId: 'release';
+  apkUrl: string;
+  apkVersion: string;
+  updatedByUid: string;
+  updatedAtMs: number;
+}
 
 export type GiftCodeScope = 'all' | 'athlete' | 'coach';
 
@@ -488,3 +499,74 @@ export async function resolveAdminSupportTicket(
     handleFirestoreError(error, OperationType.UPDATE, path);
   }
 }
+
+export async function fetchAppReleaseConfig(
+  forceRefresh = false
+): Promise<AppReleaseConfigDoc | null> {
+  if (!forceRefresh) {
+    const cached = getCached<AppReleaseConfigDoc>(APP_RELEASE_CACHE_KEY);
+    if (cached) return cached;
+  } else {
+    invalidateCache(APP_RELEASE_CACHE_KEY);
+  }
+  const path = 'app_config/release';
+  try {
+    const snap = await getDoc(doc(db, 'app_config', 'release'));
+    if (!snap.exists()) return null;
+    const d = snap.data();
+    const config: AppReleaseConfigDoc = {
+      configId: 'release',
+      apkUrl: String(d.apkUrl ?? '').trim(),
+      apkVersion: String(d.apkVersion ?? APP_VERSION).trim(),
+      updatedByUid: String(d.updatedByUid ?? ''),
+      updatedAtMs: toMillis(d.updatedAt),
+    };
+    setCached(APP_RELEASE_CACHE_KEY, config, APP_RELEASE_TTL_MS);
+    return config;
+  } catch {
+    return null;
+  }
+}
+
+export async function saveAdminApkUrl(
+  user: User,
+  rawApkUrl: string,
+  rawApkVersion?: string
+): Promise<AppReleaseConfigDoc> {
+  if (!isDeveloperAdmin(user)) {
+    throw new Error('Only the verified developer admin can update the APK URL.');
+  }
+  const apkUrl = rawApkUrl.trim().slice(0, 500);
+  if (apkUrl !== '' && !/^https:\/\/.{4,492}$/i.test(apkUrl)) {
+    throw new Error('APK URL must start with https:// (for example a GitHub Releases link).');
+  }
+  const apkVersion = clampStr(rawApkVersion || APP_VERSION, 24, APP_VERSION);
+  const path = 'app_config/release';
+
+  try {
+    await setDoc(doc(db, 'app_config', 'release'), {
+      configId: 'release',
+      apkUrl,
+      apkVersion,
+      updatedByUid: user.uid,
+      updatedAt: serverTimestamp(),
+    });
+    const saved: AppReleaseConfigDoc = {
+      configId: 'release',
+      apkUrl,
+      apkVersion,
+      updatedByUid: user.uid,
+      updatedAtMs: Date.now(),
+    };
+    invalidateCache(APP_RELEASE_CACHE_KEY);
+    invalidateCache('apk_status');
+    invalidateCache('apk_status_v2');
+    invalidateCache('app_version_info');
+    invalidateCache('app_version_info_v2');
+    setCached(APP_RELEASE_CACHE_KEY, saved, APP_RELEASE_TTL_MS);
+    return saved;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+

@@ -435,6 +435,37 @@
         }
       },
       "required": ["ticketId", "uid", "senderName", "contactEmail", "category", "subject", "message", "appVersion", "status", "adminReply", "createdAt", "updatedAt"]
+    },
+    "AppReleaseConfig": {
+      "title": "AppReleaseConfig",
+      "description": "Public non-PII release download metadata managed strictly by the verified developer admin.",
+      "type": "object",
+      "properties": {
+        "configId": {
+          "type": "string",
+          "enum": ["release"]
+        },
+        "apkUrl": {
+          "type": "string",
+          "maxLength": 500,
+          "pattern": "^(|https://.{4,492})$"
+        },
+        "apkVersion": {
+          "type": "string",
+          "maxLength": 24
+        },
+        "updatedByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["configId", "apkUrl", "apkVersion", "updatedByUid", "updatedAt"]
     }
   },
   "firestore": {
@@ -473,6 +504,10 @@
     "/support_tickets/{ticketId}": {
       "schema": { "$ref": "#/entities/SupportTicket" },
       "description": "User bug, billing, and general support requests isolated to sender and developer admin."
+    },
+    "/app_config/{configId}": {
+      "schema": { "$ref": "#/entities/AppReleaseConfig" },
+      "description": "Public release APK download URL configuration managed strictly by the verified developer admin."
     }
   }
 }

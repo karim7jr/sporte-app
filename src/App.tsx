@@ -1824,6 +1824,7 @@ export default function App() {
         isOpen={showUpdateModal}
         lang={lang}
         isNativeApk={isNativeApk}
+        firebaseUser={firebaseUser}
         onClose={() => setShowUpdateModal(false)}
       />
 

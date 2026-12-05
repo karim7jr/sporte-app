@@ -48,7 +48,19 @@ export const STRINGS = {
       apkDownloadBtn: 'تحميل وتثبيت تحديث APK الأحدث',
       apkNotHostedTitle: 'تعمل نسختك بالمزامنة الفورية المباشرة (TWA / PWA)',
       apkNotHostedDesc:
-        'لا يوجد حالياً ملف APK مستقل مرفوع على الخادم لأن بناء حزمة APK جديدة يتطلب بيئة Android SDK خارج هذا الخادم. في نسخة TWA أو التطبيق المثبت على هاتفك، يحدّث زر "البحث عن التحديثات" كل الميزات فورياً داخل التطبيق نفسه دون الحاجة لإعادة تنزيل APK.',
+        'لا يوجد حالياً ملف APK مستقل مرفوع على الخادم. يمكنك كـ مطوّر ربط رابط الـ APK من GitHub Releases بالأسفل أو عبر متغير VITE_ANDROID_APK_URL ليظهر زر التحميل فوراً للجميع.',
+      apkUrlConfigTitle: 'ربط رابط APK المباشر للمطور (VITE_ANDROID_APK_URL)',
+      apkUrlConfigSubtitle:
+        'ألصق رابط ملف الـ APK من GitHub Releases وسيظهر زر التحميل مباشرة على الموقع الرسمي (/download) وفي التطبيق دون إعادة بناء.',
+      apkUrlLabel: 'رابط تحميل ملف APK (https://...)',
+      apkUrlPlaceholder: 'https://github.com/.../releases/download/v2.1.0/Strength-and-fitness.apk',
+      apkVersionLabel: 'رقم إصدار APK',
+      apkUrlSaveBtn: 'حفظ ونشر رابط التحميل',
+      apkUrlSavingBtn: 'جارٍ الحفظ...',
+      apkUrlClearBtn: 'إزالة الرابط',
+      apkUrlSavedMsg: 'تم حفظ رابط الـ APK وتفعيله على الموقع الرسمي ومركز التحديثات!',
+      apkUrlInvalidMsg: 'يجب أن يبدأ الرابط بـ https:// (مثال: رابط ملف .apk من GitHub Releases).',
+      apkUrlEnvHint: 'تلميح: يغطي هذا الإعداد نفس وظيفة متغير البيئة VITE_ANDROID_APK_URL فوراً.',
       close: 'إغلاق',
     },
     pwa: {
@@ -1311,7 +1323,19 @@ export const STRINGS = {
       apkDownloadBtn: 'Download & Install Latest APK',
       apkNotHostedTitle: 'Live TWA / Home-Screen Sync Active',
       apkNotHostedDesc:
-        'No standalone .apk package is currently hosted on this server because building a signed APK requires an external Android SDK environment. Inside an installed TWA APK or home-screen app, checking updates here refreshes all features instantly without re-downloading an APK.',
+        'No standalone .apk package is currently hosted on this server. As the developer, you can link your GitHub Releases APK URL below (or via VITE_ANDROID_APK_URL) to enable direct APK downloads everywhere.',
+      apkUrlConfigTitle: 'Developer Direct APK Link (VITE_ANDROID_APK_URL)',
+      apkUrlConfigSubtitle:
+        'Paste your GitHub Releases .apk URL to publish the download button immediately on the official website (/download) and inside the app.',
+      apkUrlLabel: 'APK Download URL (https://...)',
+      apkUrlPlaceholder: 'https://github.com/.../releases/download/v2.1.0/Strength-and-fitness.apk',
+      apkVersionLabel: 'APK Version',
+      apkUrlSaveBtn: 'Save & Publish APK Link',
+      apkUrlSavingBtn: 'Saving...',
+      apkUrlClearBtn: 'Clear Link',
+      apkUrlSavedMsg: 'APK link saved and published to the official website and Update Center!',
+      apkUrlInvalidMsg: 'URL must start with https:// (for example a GitHub Releases .apk URL).',
+      apkUrlEnvHint: 'Tip: This option provides the same live behavior as VITE_ANDROID_APK_URL without rebuilding.',
       close: 'Close',
     },
     pwa: {

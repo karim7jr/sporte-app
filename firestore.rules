@@ -487,6 +487,21 @@ service cloud.firestore {
         && (existing().uid == request.auth.uid || isAdmin());
     }
 
+    function isValidAppReleaseConfig(data, configId) {
+      return data.keys().hasAll(['configId', 'apkUrl', 'apkVersion', 'updatedByUid', 'updatedAt'])
+        && data.keys().hasOnly(['configId', 'apkUrl', 'apkVersion', 'updatedByUid', 'updatedAt'])
+        && data.configId == configId
+        && configId == 'release'
+        && data.apkUrl is string
+        && data.apkUrl.size() <= 500
+        && (data.apkUrl == '' || data.apkUrl.matches('^https://.{4,492}$'))
+        && data.apkVersion is string
+        && data.apkVersion.size() <= 24
+        && data.updatedByUid is string
+        && isValidId(data.updatedByUid)
+        && data.updatedAt is timestamp;
+    }
+
     match /support_tickets/{ticketId} {
       allow get: if isSignedIn() && isEmailVerified() && isValidId(ticketId)
         && (existing().uid == request.auth.uid || isAdmin());
@@ -508,6 +523,24 @@ service cloud.firestore {
         && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'adminReply', 'updatedAt']);
       allow delete: if isSignedIn() && isEmailVerified() && isValidId(ticketId)
         && (existing().uid == request.auth.uid || isAdmin());
+    }
+
+    match /app_config/{configId} {
+      allow get: if configId == 'release';
+      allow list: if false;
+      allow create: if isAdmin()
+        && configId == 'release'
+        && isValidAppReleaseConfig(incoming(), configId)
+        && incoming().updatedByUid == request.auth.uid
+        && incoming().updatedAt == request.time;
+      allow update: if isAdmin()
+        && configId == 'release'
+        && isValidAppReleaseConfig(incoming(), configId)
+        && incoming().configId == existing().configId
+        && incoming().updatedByUid == request.auth.uid
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['apkUrl', 'apkVersion', 'updatedByUid', 'updatedAt']);
+      allow delete: if isAdmin() && configId == 'release';
     }
   }
 }

@@ -29,13 +29,15 @@ import {
   WifiOff,
   X,
 } from 'lucide-react';
+import { DEFAULT_ANDROID_APK_URL } from '../domain/appVersion';
 import { getStrings } from '../domain/i18n';
 import { PaidPlanTier } from '../domain/monetization';
 import { Language, ThemeMode } from '../domain/types';
 import { usePWAInstall } from '../hooks/usePWAInstall';
-import { getCached, setCached } from '../storage/smartCache';
+import { fetchAppReleaseConfig } from '../firebase/supportAndGiftsService';
+import { getCached, invalidateCache, setCached } from '../storage/smartCache';
 
-const APK_STATUS_CACHE_KEY = 'apk_status';
+const APK_STATUS_CACHE_KEY = 'apk_status_v2';
 const APK_STATUS_TTL_MS = 5 * 60 * 1000;
 
 interface DownloadWebsitePageProps {
@@ -71,38 +73,63 @@ export function DownloadWebsitePage({
   const [showInstallGuide, setShowInstallGuide] = useState(false);
 
   const configuredApkUrl = (import.meta.env.VITE_ANDROID_APK_URL ?? '').trim();
-  const [apkUrl, setApkUrl] = useState(configuredApkUrl);
+  const [apkUrl, setApkUrl] = useState(configuredApkUrl || DEFAULT_ANDROID_APK_URL);
 
   useEffect(() => {
-    if (configuredApkUrl) {
-      setApkUrl(configuredApkUrl);
-      return;
-    }
-    const cachedStatus = getCached<{ available?: boolean; url?: string | null }>(
-      APK_STATUS_CACHE_KEY
-    );
-    if (cachedStatus) {
-      if (cachedStatus.available && typeof cachedStatus.url === 'string') {
-        setApkUrl(cachedStatus.url);
-      }
-      return;
-    }
     let cancelled = false;
-    fetch('/api/apk-status')
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data: { available?: boolean; url?: string | null } | null) => {
-        if (!cancelled && data) {
-          setCached(APK_STATUS_CACHE_KEY, data, APK_STATUS_TTL_MS);
-          if (data.available && typeof data.url === 'string') {
-            setApkUrl(data.url);
-          }
+
+    const loadApkUrl = async (forceRefresh = false) => {
+      const releaseCfg = await fetchAppReleaseConfig(forceRefresh);
+      if (!cancelled && releaseCfg?.apkUrl) {
+        setApkUrl(releaseCfg.apkUrl);
+        return;
+      }
+
+      if (configuredApkUrl) {
+        if (!cancelled) setApkUrl(configuredApkUrl);
+        return;
+      }
+
+      if (forceRefresh) {
+        invalidateCache(APK_STATUS_CACHE_KEY);
+      } else {
+        const cachedStatus = getCached<{ available?: boolean; url?: string | null }>(
+          APK_STATUS_CACHE_KEY
+        );
+        if (cachedStatus?.available && typeof cachedStatus.url === 'string' && cachedStatus.url) {
+          if (!cancelled) setApkUrl(cachedStatus.url);
+          return;
         }
-      })
-      .catch(() => {
-        // APK download button stays hidden if standalone APK file is not hosted
-      });
+      }
+
+      try {
+        const res = await fetch('/api/apk-status');
+        const data = res.ok
+          ? ((await res.json()) as { available?: boolean; url?: string | null } | null)
+          : null;
+        if (!cancelled && data?.available && typeof data.url === 'string' && data.url) {
+          setCached(APK_STATUS_CACHE_KEY, data, APK_STATUS_TTL_MS);
+          setApkUrl(data.url);
+          return;
+        }
+      } catch {
+        // Fallback to default GitHub Releases APK URL below
+      }
+
+      if (!cancelled) {
+        setApkUrl(DEFAULT_ANDROID_APK_URL);
+      }
+    };
+
+    void loadApkUrl(false);
+
+    const onReleaseUpdated = () => {
+      void loadApkUrl(true);
+    };
+    window.addEventListener('app-release-config-updated', onReleaseUpdated);
     return () => {
       cancelled = true;
+      window.removeEventListener('app-release-config-updated', onReleaseUpdated);
     };
   }, [configuredApkUrl]);
 
