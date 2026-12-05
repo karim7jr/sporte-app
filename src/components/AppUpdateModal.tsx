@@ -16,6 +16,10 @@ import {
 } from '../domain/appVersion';
 import { getStrings } from '../domain/i18n';
 import { Language } from '../domain/types';
+import { getCached, invalidateCache, setCached } from '../storage/smartCache';
+
+const APP_VERSION_CACHE_KEY = 'app_version_info';
+const APP_VERSION_TTL_MS = 5 * 60 * 1000;
 
 interface AppUpdateModalProps {
   isOpen: boolean;
@@ -64,7 +68,7 @@ export function AppUpdateModal({
       ? u.runtimePwa
       : u.runtimeWeb;
 
-  const runUpdateCheck = useCallback(async () => {
+  const runUpdateCheck = useCallback(async (forceRefresh = false) => {
     setPhase('checking');
     try {
       let hasWaitingSw = false;
@@ -80,6 +84,20 @@ export function AppUpdateModal({
         }
       }
       setSwWaiting(hasWaitingSw);
+
+      if (forceRefresh) {
+        invalidateCache(APP_VERSION_CACHE_KEY);
+      } else {
+        const cachedVersion = getCached<AppVersionResponse>(APP_VERSION_CACHE_KEY);
+        if (cachedVersion) {
+          setRemoteInfo(cachedVersion);
+          const serverNewer =
+            typeof cachedVersion.buildCode === 'number' &&
+            cachedVersion.buildCode > APP_BUILD_CODE;
+          setPhase(serverNewer || hasWaitingSw ? 'update_ready' : 'up_to_date');
+          return;
+        }
+      }
 
       const res = await fetch('/api/app-version', { cache: 'no-store' });
       const contentType = res.headers.get('content-type') ?? '';
@@ -99,6 +117,7 @@ export function AppUpdateModal({
         return;
       }
       const data = (await res.json()) as AppVersionResponse;
+      setCached(APP_VERSION_CACHE_KEY, data, APP_VERSION_TTL_MS);
       setRemoteInfo(data);
 
       const serverNewer =
@@ -107,14 +126,16 @@ export function AppUpdateModal({
     } catch {
       setPhase('error');
     }
-  }, []);
+  }, [strings.appName]);
 
   const checkApkOnly = useCallback(async () => {
     setCheckingApk(true);
     try {
+      invalidateCache(APP_VERSION_CACHE_KEY);
       const res = await fetch('/api/app-version', { cache: 'no-store' });
       if (res.ok) {
         const data = (await res.json()) as AppVersionResponse;
+        setCached(APP_VERSION_CACHE_KEY, data, APP_VERSION_TTL_MS);
         setRemoteInfo(data);
       }
     } catch {
@@ -126,7 +147,7 @@ export function AppUpdateModal({
 
   useEffect(() => {
     if (!isOpen) return;
-    void runUpdateCheck();
+    void runUpdateCheck(false);
   }, [isOpen, runUpdateCheck]);
 
   const applyAppUpdate = async () => {
@@ -214,9 +235,15 @@ export function AppUpdateModal({
         {/* Live Update Status */}
         <div className="rounded-xl border border-slate-200 dark:border-[#2a384f] p-4 space-y-3">
           {phase === 'checking' && (
-            <div className="flex items-center gap-2.5 text-sm text-slate-600 dark:text-slate-300">
-              <RefreshCw className="w-4 h-4 animate-spin text-teal-600 shrink-0" />
-              <span>{u.checkingStatus}</span>
+            <div className="space-y-3 animate-pulse" aria-busy="true" aria-label={u.checkingStatus}>
+              <div className="flex items-start gap-2.5">
+                <div className="w-5 h-5 rounded-full bg-slate-200 dark:bg-slate-700 shrink-0 mt-0.5" />
+                <div className="flex-1 space-y-2">
+                  <div className="h-4 w-44 rounded bg-slate-200 dark:bg-slate-700" />
+                  <div className="h-3 w-full max-w-xs rounded bg-slate-200/80 dark:bg-slate-800" />
+                </div>
+              </div>
+              <div className="h-10 w-full rounded-xl bg-slate-200/70 dark:bg-slate-800" />
             </div>
           )}
 
@@ -261,7 +288,7 @@ export function AppUpdateModal({
               <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => void runUpdateCheck()}
+                  onClick={() => void runUpdateCheck(true)}
                   className="flex-1 min-h-[42px] px-3.5 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 transition-colors"
                 >
                   <RefreshCw className="w-3.5 h-3.5 shrink-0" />
@@ -289,7 +316,7 @@ export function AppUpdateModal({
               </div>
               <button
                 type="button"
-                onClick={() => void runUpdateCheck()}
+                onClick={() => void runUpdateCheck(true)}
                 className="min-h-[42px] w-full px-4 py-2 rounded-xl bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 transition-colors"
               >
                 <RefreshCw className="w-3.5 h-3.5 shrink-0" />

@@ -10,4 +10,14 @@
     <changefreq>weekly</changefreq>
     <priority>1.0</priority>
   </url>
+  <url>
+    <loc>https://ais-pre-7e2sgssjjkgmcy7cowr4ne-708842245069.europe-west3.run.app/privacy-policy</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.6</priority>
+  </url>
+  <url>
+    <loc>https://ais-pre-7e2sgssjjkgmcy7cowr4ne-708842245069.europe-west3.run.app/delete-account</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.5</priority>
+  </url>
 </urlset>

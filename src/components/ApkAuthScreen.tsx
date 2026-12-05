@@ -109,11 +109,18 @@ export function ApkAuthScreen({ lang }: ApkAuthScreenProps) {
     <div className="min-h-screen flex items-center justify-center bg-slate-50 dm-canvas text-slate-900 dark:text-slate-100 p-4">
       <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white dm-card p-6 sm:p-8 space-y-6 text-center">
         <div className="flex flex-col items-center gap-3">
-          <img
-            src="/app-logo.png"
-            alt={strings.appName}
-            className="w-16 h-16 rounded-2xl border border-slate-200 dark:border-[#2a384f] object-cover"
-          />
+          <picture>
+            <source srcSet="/app-logo-thumb.webp" type="image/webp" />
+            <img
+              src="/app-logo.png"
+              alt={strings.appName}
+              width={64}
+              height={64}
+              loading="lazy"
+              decoding="async"
+              className="w-16 h-16 rounded-2xl border border-slate-200 dark:border-[#2a384f] object-cover"
+            />
+          </picture>
           <h1 className="text-xl font-bold text-slate-900 dark:text-slate-50">
             {t.apkAuthTitle}
           </h1>

@@ -1,4 +1,4 @@
-name: Build Android APK (Strength and fitness)
+name: Build Google Play AAB & Android APK (Strength and fitness)
 
 on:
   workflow_dispatch:
@@ -13,7 +13,7 @@ on:
       - 'index.html'
 
 jobs:
-  build-apk:
+  build-android-release:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -36,26 +36,34 @@ jobs:
       - name: Install Bubblewrap CLI
         run: npm install -g @bubblewrap/cli
 
-      - name: Generate Android Keystore if not present
+      - name: Prepare Android Release Keystore
         working-directory: android-apk
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_ALIAS: ${{ secrets.KEYSTORE_ALIAS || 'strengthfitness' }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD || 'strengthfit2026' }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD || 'strengthfit2026' }}
         run: |
-          if [ ! -f strength-fitness-release.keystore ]; then
+          if [ -n "${ANDROID_KEYSTORE_BASE64}" ]; then
+            echo "${ANDROID_KEYSTORE_BASE64}" | base64 --decode > strength-fitness-release.keystore
+          elif [ ! -f strength-fitness-release.keystore ]; then
             keytool -genkeypair -v \
               -keystore strength-fitness-release.keystore \
-              -alias strengthfitness \
+              -alias "${KEYSTORE_ALIAS}" \
               -keyalg RSA \
               -keysize 2048 \
               -validity 10000 \
-              -storepass "${{ secrets.KEYSTORE_PASSWORD || 'strengthfit2026' }}" \
-              -keypass "${{ secrets.KEY_PASSWORD || 'strengthfit2026' }}" \
+              -storepass "${KEYSTORE_PASSWORD}" \
+              -keypass "${KEY_PASSWORD}" \
               -dname "CN=Strength and fitness, OU=Mobile, O=Strength and fitness, L=Riyadh, S=Riyadh, C=SA"
           fi
 
-      - name: Build signed Android APK via Bubblewrap
+      - name: Build signed Android App Bundle (.aab) and APK via Bubblewrap
         working-directory: android-apk
         env:
           BUBBLEWRAP_KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD || 'strengthfit2026' }}
           BUBBLEWRAP_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD || 'strengthfit2026' }}
+          KEYSTORE_ALIAS: ${{ secrets.KEYSTORE_ALIAS || 'strengthfitness' }}
         run: |
           mkdir -p ~/.bubblewrap
           cat > ~/.bubblewrap/config.json <<EOF
@@ -64,14 +72,48 @@ jobs:
             "androidSdkPath": "${ANDROID_HOME:-${ANDROID_SDK_ROOT}}"
           }
           EOF
+          node -e '
+            const fs = require("fs");
+            const p = "twa-manifest.json";
+            const m = JSON.parse(fs.readFileSync(p, "utf8"));
+            if (process.env.KEYSTORE_ALIAS) m.signingKey.alias = process.env.KEYSTORE_ALIAS;
+            fs.writeFileSync(p, JSON.stringify(m, null, 2) + "\n");
+          '
           npx --yes @bubblewrap/cli build --skipPwaValidation < /dev/null
 
-      - name: Rename and stage Strength-and-fitness.apk
+      - name: Stage Google Play AAB and APK outputs
         working-directory: android-apk
         run: |
           mkdir -p ../public/downloads
+          if [ -f app-release-bundle.aab ]; then
+            cp app-release-bundle.aab Strength-and-fitness-PlayStore.aab
+          else
+            echo "Error: app-release-bundle.aab was not produced by Bubblewrap."
+            exit 1
+          fi
           cp app-release-signed.apk Strength-and-fitness.apk
           cp app-release-signed.apk ../public/downloads/Strength-and-fitness.apk
+
+      - name: Print SHA-256 fingerprint for Google Play & Asset Links
+        working-directory: android-apk
+        env:
+          KEYSTORE_ALIAS: ${{ secrets.KEYSTORE_ALIAS || 'strengthfitness' }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD || 'strengthfit2026' }}
+        run: |
+          SHA256=$(keytool -list -v -keystore strength-fitness-release.keystore -alias "${KEYSTORE_ALIAS}" -storepass "${KEYSTORE_PASSWORD}" | grep -m1 "SHA256:" | sed 's/.*SHA256:[[:space:]]*//')
+          echo "### Google Play Release Summary" >> "$GITHUB_STEP_SUMMARY"
+          echo "- **Package ID:** \`com.strengthandfitness.app\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "- **Upload Key SHA-256:** \`${SHA256}\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "- **Play Store Bundle:** \`Strength-and-fitness-PlayStore.aab\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "- **Direct Sideload APK:** \`Strength-and-fitness.apk\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "- **Next Step:** Upload \`Strength-and-fitness-PlayStore.aab\` to Google Play Console, copy the **App Signing SHA-256** from Play Console -> App integrity, and add it to \`ANDROID_SHA256_FINGERPRINTS\` / \`public/.well-known/assetlinks.json\`." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload Google Play App Bundle (.aab) artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Strength-and-fitness-PlayStore-AAB
+          path: android-apk/Strength-and-fitness-PlayStore.aab
+          retention-days: 90
 
       - name: Upload Strength-and-fitness.apk artifact
         uses: actions/upload-artifact@v4

@@ -280,7 +280,82 @@ async function startServer() {
     }
   });
 
+  app.use('/api', (_req, res, next) => {
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-store');
+    next();
+  });
+
   app.use(express.json({ limit: '1mb' }));
+
+  app.get('/.well-known/assetlinks.json', (_req, res) => {
+    const assetLinksPath = path.resolve(
+      __dirname,
+      'public/.well-known/assetlinks.json'
+    );
+    type AssetLinkStatement = {
+      relation?: string[];
+      target?: {
+        namespace?: string;
+        package_name?: string;
+        sha256_cert_fingerprints?: string[];
+      };
+    };
+
+    let statements: AssetLinkStatement[] = [];
+    try {
+      if (fs.existsSync(assetLinksPath)) {
+        const parsed = JSON.parse(fs.readFileSync(assetLinksPath, 'utf8'));
+        if (Array.isArray(parsed)) {
+          statements = parsed as AssetLinkStatement[];
+        }
+      }
+    } catch {
+      statements = [];
+    }
+
+    const extraFingerprints = (process.env.ANDROID_SHA256_FINGERPRINTS ?? '')
+      .split(/[\s,;]+/)
+      .map((fp) => fp.trim().toUpperCase())
+      .filter((fp) => /^([0-9A-F]{2}:){31}[0-9A-F]{2}$/.test(fp));
+
+    if (extraFingerprints.length > 0) {
+      let matchedPrimary = false;
+      statements = statements.map((entry) => {
+        if (entry?.target?.package_name === 'com.strengthandfitness.app') {
+          matchedPrimary = true;
+          const merged = Array.from(
+            new Set([
+              ...(entry.target.sha256_cert_fingerprints ?? []),
+              ...extraFingerprints,
+            ])
+          );
+          return {
+            ...entry,
+            target: {
+              ...entry.target,
+              sha256_cert_fingerprints: merged,
+            },
+          };
+        }
+        return entry;
+      });
+      if (!matchedPrimary) {
+        statements.unshift({
+          relation: ['delegate_permission/common.handle_all_urls'],
+          target: {
+            namespace: 'android_app',
+            package_name: 'com.strengthandfitness.app',
+            sha256_cert_fingerprints: extraFingerprints,
+          },
+        });
+      }
+    }
+
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, max-age=300');
+    res.json(statements);
+  });
 
   app.get('/api/health', (_req, res) => {
     res.json({ ok: true });
@@ -524,11 +599,19 @@ async function startServer() {
           body: params.toString(),
         });
 
-        const sessionData = (await stripeRes.json()) as {
+        const rawStripeText = await stripeRes.text();
+        let sessionData: {
           id?: string;
           url?: string;
           error?: { message?: string };
-        };
+        } = {};
+        try {
+          sessionData = rawStripeText
+            ? (JSON.parse(rawStripeText) as typeof sessionData)
+            : {};
+        } catch {
+          sessionData = {};
+        }
 
         if (!stripeRes.ok || !sessionData.url || !sessionData.id) {
           res.status(502).json({
@@ -632,14 +715,22 @@ async function startServer() {
         }
       );
 
-      const session = (await stripeRes.json()) as {
+      const rawVerifyText = await stripeRes.text();
+      let session: {
         id?: string;
         status?: string;
         payment_status?: string;
         amount_total?: number;
         customer_details?: { email?: string };
         metadata?: { planTier?: string; promoCode?: string };
-      };
+      } = {};
+      try {
+        session = rawVerifyText
+          ? (JSON.parse(rawVerifyText) as typeof session)
+          : {};
+      } catch {
+        session = {};
+      }
 
       if (!stripeRes.ok || !session.id) {
         res.status(502).json({ error: 'Unable to verify payment session.' });
@@ -827,6 +918,40 @@ async function startServer() {
       });
     }
   });
+
+  // Catch-all for unmatched /api/* routes so Express/Vite never return HTML on API paths
+  app.use('/api', (_req, res) => {
+    res.status(404).json({ error: 'API endpoint not found.' });
+  });
+
+  // JSON error handler for malformed JSON bodies or unexpected errors on /api/*
+  app.use(
+    (
+      err: unknown,
+      req: express.Request,
+      res: express.Response,
+      next: express.NextFunction
+    ) => {
+      if (!req.path.startsWith('/api')) {
+        next(err);
+        return;
+      }
+      if (res.headersSent) {
+        next(err);
+        return;
+      }
+      const status =
+        typeof (err as { status?: unknown })?.status === 'number'
+          ? (err as { status: number }).status
+          : 500;
+      const safeStatus = status >= 400 && status < 600 ? status : 500;
+      const message =
+        safeStatus === 400 || err instanceof SyntaxError
+          ? 'Invalid JSON request payload.'
+          : 'Unexpected server error while processing API request.';
+      res.status(safeStatus).json({ error: message });
+    }
+  );
 
   // Always serve signed APK download with proper filename header, or 404 if absent
   app.get(

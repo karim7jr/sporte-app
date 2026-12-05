@@ -15,6 +15,10 @@ import {
   WeightUnit,
 } from './types';
 import { formatWeightNumber, getUnitLabel, toDisplayVolume } from './units';
+import { getCached, invalidateCache, setCached } from '../storage/smartCache';
+
+const PAYMENT_CONFIG_CACHE_KEY = 'payment_gateway_config';
+const PAYMENT_CONFIG_TTL_MS = 5 * 60 * 1000;
 
 export {
   computeOrderSummary,
@@ -81,7 +85,40 @@ export function isCoachPlan(tier: PlanTier): boolean {
   return tier === 'coach_monthly';
 }
 
-export async function fetchPaymentGatewayConfig(): Promise<PaymentGatewayConfig> {
+async function parseApiJson<T>(
+  res: Response,
+  fallbackError: string
+): Promise<T> {
+  const rawText = await res.text();
+  if (!rawText) {
+    if (!res.ok) {
+      throw new Error(`${fallbackError} (${res.status})`);
+    }
+    return {} as T;
+  }
+  try {
+    return JSON.parse(rawText) as T;
+  } catch {
+    throw new Error(
+      res.ok
+        ? fallbackError
+        : `${fallbackError} (HTTP ${res.status})`
+    );
+  }
+}
+
+export function clearPaymentGatewayConfigCache(): void {
+  invalidateCache(PAYMENT_CONFIG_CACHE_KEY);
+}
+
+export async function fetchPaymentGatewayConfig(
+  forceRefresh = false
+): Promise<PaymentGatewayConfig> {
+  if (!forceRefresh) {
+    const cached = getCached<PaymentGatewayConfig>(PAYMENT_CONFIG_CACHE_KEY);
+    if (cached) return cached;
+  }
+
   const localCfg = getMonetizationConfig();
   const paymentLinkConfigured = Boolean(
     localCfg.stripeMonthlyUrl || localCfg.stripeAnnualUrl
@@ -89,8 +126,11 @@ export async function fetchPaymentGatewayConfig(): Promise<PaymentGatewayConfig>
   try {
     const res = await fetch('/api/payments/config', { cache: 'no-store' });
     if (!res.ok) throw new Error('Payment config fetch failed');
-    const data = (await res.json()) as Partial<PaymentGatewayConfig>;
-    return {
+    const data = await parseApiJson<Partial<PaymentGatewayConfig>>(
+      res,
+      'Payment config fetch failed'
+    );
+    const resolved: PaymentGatewayConfig = {
       stripeConfigured: Boolean(data.stripeConfigured),
       paymentLinkConfigured:
         Boolean(data.paymentLinkConfigured) || paymentLinkConfigured,
@@ -98,6 +138,8 @@ export async function fetchPaymentGatewayConfig(): Promise<PaymentGatewayConfig>
         ? data.availableMethods
         : ['card', 'wallet', 'instant'],
     };
+    setCached(PAYMENT_CONFIG_CACHE_KEY, resolved, PAYMENT_CONFIG_TTL_MS);
+    return resolved;
   } catch {
     return {
       stripeConfigured: false,
@@ -116,10 +158,14 @@ export async function validatePromoOnServer(
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ planTier: tier, promoCode }),
   });
+  const data = await parseApiJson<PromoValidationResponse & { error?: string }>(
+    res,
+    'Could not verify promo code.'
+  );
   if (!res.ok) {
-    throw new Error('Could not verify promo code.');
+    throw new Error(data.error || 'Could not verify promo code.');
   }
-  return (await res.json()) as PromoValidationResponse;
+  return data;
 }
 
 export async function createCheckoutSession(payload: {
@@ -133,12 +179,14 @@ export async function createCheckoutSession(payload: {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
   });
-  const data = (await res.json()) as CheckoutSessionResponse & {
-    error?: string;
-  };
+  const data = await parseApiJson<CheckoutSessionResponse & { error?: string }>(
+    res,
+    'Checkout service is temporarily unavailable. Please try again.'
+  );
   if (!res.ok) {
     throw new Error(data.error || 'Checkout request failed.');
   }
+  clearPaymentGatewayConfigCache();
   return data;
 }
 
@@ -150,14 +198,15 @@ export async function verifyStripeCheckoutSession(
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ sessionId }),
   });
-  const data = (await res.json()) as {
+  const data = await parseApiJson<{
     verified?: boolean;
     subscription?: SubscriptionRecord;
     error?: string;
-  };
+  }>(res, 'Could not verify payment session.');
   if (!res.ok) {
     throw new Error(data.error || 'Could not verify payment session.');
   }
+  clearPaymentGatewayConfigCache();
   return {
     verified: Boolean(data.verified),
     subscription: data.subscription,

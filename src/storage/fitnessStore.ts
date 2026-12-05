@@ -260,6 +260,16 @@ export function saveAppData(data: AppPersistedData) {
   }
 }
 
+export function clearAllLocalAppData(): AppPersistedData {
+  try {
+    localStorage.removeItem(STORAGE_KEY);
+    localStorage.removeItem(LEGACY_STORAGE_KEY);
+  } catch {
+    // Ignore storage cleanup errors
+  }
+  return { ...DEFAULT_DATA };
+}
+
 /**
  * Mirrors the fixed `WorkoutRepository.recentSessions(exerciseId, limit)`:
  * Returns newest sessions first (`ORDER BY startedAt DESC`) up to `limit`.

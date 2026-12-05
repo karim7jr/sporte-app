@@ -25,6 +25,7 @@ import { ApkAuthScreen } from './components/ApkAuthScreen';
 import { AppUpdateModal } from './components/AppUpdateModal';
 import { CatalogTab } from './components/CatalogTab';
 import { CoachTab } from './components/CoachTab';
+import { DeleteAccountPage, PrivacyPolicyPage } from './components/CompliancePages';
 import { DownloadWebsitePage } from './components/DownloadWebsitePage';
 import { ExerciseVideoModal } from './components/ExerciseVideoModal';
 import { OfflineSyncBanner } from './components/OfflineSyncBanner';
@@ -56,6 +57,9 @@ import {
   WeightUnit,
 } from './domain/types';
 import {
+  clearAccountCaches,
+  deleteOwnAccountAndCloudData,
+  getCachedUserAccount,
   subscribeTraineeSelfProgress,
   subscribeUserAccount,
   syncCompletedSession,
@@ -71,20 +75,32 @@ import { useRestTimer } from './hooks/useRestTimer';
 import { useSmartReminders } from './hooks/useSmartReminders';
 import {
   AppPersistedData,
+  clearAllLocalAppData,
   getRecentSessionsForExercise,
   loadAppData,
   saveAppData,
 } from './storage/fitnessStore';
 
-function detectWebsiteRoute(): boolean {
-  if (typeof window === 'undefined') return false;
+type AppRoute = 'app' | 'website' | 'privacy' | 'delete-account';
+
+function detectAppRoute(): AppRoute {
+  if (typeof window === 'undefined') return 'app';
   const normalizedPath = window.location.pathname.replace(/\/+$/, '');
   const params = new URLSearchParams(window.location.search);
-  return (
+  if (normalizedPath === '/privacy-policy' || normalizedPath === '/privacy') {
+    return 'privacy';
+  }
+  if (normalizedPath === '/delete-account') {
+    return 'delete-account';
+  }
+  if (
     normalizedPath === '/download' ||
     normalizedPath === '/website' ||
     params.get('site') === '1'
-  );
+  ) {
+    return 'website';
+  }
+  return 'app';
 }
 
 type TabKey = 'today' | 'workout' | 'catalog' | 'profile' | 'coach';
@@ -137,9 +153,7 @@ export default function App() {
   const [workoutMode, setWorkoutMode] = useState<WorkoutWorkspaceMode>('gym');
   const [profileSection, setProfileSection] =
     useState<ProfileSectionMode>('calculator');
-  const [isWebsiteView, setIsWebsiteView] = useState<boolean>(() =>
-    detectWebsiteRoute()
-  );
+  const [appRoute, setAppRoute] = useState<AppRoute>(() => detectAppRoute());
   const [todayEpochDay, setTodayEpochDay] = useState<number>(() =>
     getLocalEpochDay()
   );
@@ -344,27 +358,35 @@ export default function App() {
 
   useEffect(() => {
     const onPopState = () => {
-      setIsWebsiteView(detectWebsiteRoute());
+      setAppRoute(detectAppRoute());
     };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
   }, []);
 
-  const openWebsiteView = useCallback(() => {
+  const navigateRoute = useCallback((route: AppRoute, path: string) => {
     if (typeof window !== 'undefined') {
-      window.history.pushState(null, '', '/download');
+      window.history.pushState(null, '', path);
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
-    setIsWebsiteView(true);
+    setAppRoute(route);
   }, []);
 
+  const openWebsiteView = useCallback(() => {
+    navigateRoute('website', '/download');
+  }, [navigateRoute]);
+
+  const openPrivacyPolicyView = useCallback(() => {
+    navigateRoute('privacy', '/privacy-policy');
+  }, [navigateRoute]);
+
+  const openDeleteAccountView = useCallback(() => {
+    navigateRoute('delete-account', '/delete-account');
+  }, [navigateRoute]);
+
   const openWebAppView = useCallback(() => {
-    if (typeof window !== 'undefined') {
-      window.history.pushState(null, '', '/');
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-    }
-    setIsWebsiteView(false);
-  }, []);
+    navigateRoute('app', '/');
+  }, [navigateRoute]);
 
   useEffect(() => {
     if (isApkAuthMode) {
@@ -465,7 +487,13 @@ export default function App() {
       setAccountLoading(false);
       return;
     }
-    setAccountLoading(true);
+    const cachedAccount = getCachedUserAccount(firebaseUser.uid);
+    if (cachedAccount) {
+      setAccount(cachedAccount);
+      setAccountLoading(false);
+    } else {
+      setAccountLoading(true);
+    }
     setAccountLoadError(null);
     const unsubAcc = subscribeUserAccount(
       firebaseUser.uid,
@@ -635,8 +663,33 @@ export default function App() {
   const handleSignOut = async () => {
     lastSyncedSnapshotRef.current = '';
     setAccountLoadError(null);
+    clearAccountCaches(firebaseUser?.uid);
     await signOut(auth);
   };
+
+  const handleDeleteCloudAccount = useCallback(
+    async (wipeLocalData = false) => {
+      const currentUser = auth.currentUser ?? firebaseUser;
+      if (!currentUser) {
+        throw new Error('No authenticated account found.');
+      }
+      await deleteOwnAccountAndCloudData(currentUser, accountRef.current ?? account);
+      lastSyncedSnapshotRef.current = '';
+      setAccount(null);
+      setFirebaseUser(null);
+      setAccountLoadError(null);
+      setCloudError(null);
+      if (wipeLocalData) {
+        const fresh = clearAllLocalAppData();
+        setData({
+          ...fresh,
+          language: lang,
+          theme,
+        });
+      }
+    },
+    [firebaseUser, account, lang, theme]
+  );
 
   const toggleLanguage = () => {
     setData((prev) => ({
@@ -1178,7 +1231,39 @@ export default function App() {
     return <ApkAuthScreen lang={lang} />;
   }
 
-  if (isWebsiteView && !isNativeApk) {
+  if (appRoute === 'privacy') {
+    return (
+      <PrivacyPolicyPage
+        lang={lang}
+        theme={theme}
+        onToggleLanguage={toggleLanguage}
+        onToggleTheme={toggleTheme}
+        onBackToApp={openWebAppView}
+        onNavigatePrivacy={openPrivacyPolicyView}
+        onNavigateDeleteAccount={openDeleteAccountView}
+      />
+    );
+  }
+
+  if (appRoute === 'delete-account') {
+    return (
+      <DeleteAccountPage
+        lang={lang}
+        theme={theme}
+        firebaseUser={firebaseUser}
+        account={account}
+        onToggleLanguage={toggleLanguage}
+        onToggleTheme={toggleTheme}
+        onBackToApp={openWebAppView}
+        onNavigatePrivacy={openPrivacyPolicyView}
+        onNavigateDeleteAccount={openDeleteAccountView}
+        onSignIn={handleSignIn}
+        onDeleteAccount={handleDeleteCloudAccount}
+      />
+    );
+  }
+
+  if (appRoute === 'website' && !isNativeApk) {
     return (
       <DownloadWebsitePage
         lang={lang}
@@ -1186,6 +1271,8 @@ export default function App() {
         onToggleLanguage={toggleLanguage}
         onToggleTheme={toggleTheme}
         onOpenWebApp={openWebAppView}
+        onOpenPrivacyPolicy={openPrivacyPolicyView}
+        onOpenDeleteAccount={openDeleteAccountView}
       />
     );
   }
@@ -1200,12 +1287,18 @@ export default function App() {
             onClick={() => setActiveTab('today')}
             className="inline-flex items-center gap-1.5 sm:gap-2.5 min-w-0 text-[13px] sm:text-lg font-bold tracking-tight text-slate-900 dark:text-slate-50"
           >
-            <img
-              src="/app-logo.png"
-              alt={t.appName}
-              referrerPolicy="no-referrer"
-              className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg object-cover shrink-0 border border-slate-200 dark:border-[#2a384f]"
-            />
+            <picture className="shrink-0">
+              <source srcSet="/app-logo-thumb.webp" type="image/webp" />
+              <img
+                src="/app-logo.png"
+                alt={t.appName}
+                width={32}
+                height={32}
+                decoding="async"
+                referrerPolicy="no-referrer"
+                className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg object-cover shrink-0 border border-slate-200 dark:border-[#2a384f]"
+              />
+            </picture>
             <span className="truncate">{t.appName}</span>
           </button>
 
@@ -1521,6 +1614,7 @@ export default function App() {
               setAccountLoading(false);
             }}
             onOpenCoachCheckout={() => openProModal('coach_monthly', 'checkout')}
+            onDeleteAccount={() => handleDeleteCloudAccount(false)}
             onError={handleAsyncError}
           />
         )}
@@ -1528,6 +1622,26 @@ export default function App() {
         <footer className="mt-10 pt-5 border-t border-slate-200 dark:border-[#1d2738] flex flex-wrap items-center justify-between gap-3 text-xs text-slate-500 dark:text-slate-400">
           <span>{t.website.footerCopyright}</span>
           <div className="flex flex-wrap items-center gap-4">
+            <a
+              href="/privacy-policy"
+              onClick={(e) => {
+                e.preventDefault();
+                openPrivacyPolicyView();
+              }}
+              className="font-semibold text-slate-600 dark:text-slate-300 hover:text-teal-700 dark:hover:text-teal-300 hover:underline"
+            >
+              {t.website.privacyPolicyLink}
+            </a>
+            <a
+              href="/delete-account"
+              onClick={(e) => {
+                e.preventDefault();
+                openDeleteAccountView();
+              }}
+              className="font-semibold text-slate-600 dark:text-slate-300 hover:text-rose-600 dark:hover:text-rose-400 hover:underline"
+            >
+              {t.website.deleteAccountLink}
+            </a>
             <button
               type="button"
               onClick={() => setShowUpdateModal(true)}

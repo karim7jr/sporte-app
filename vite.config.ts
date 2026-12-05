@@ -52,7 +52,11 @@ export default defineConfig(() => {
         registerType: 'autoUpdate',
         includeAssets: [
           'app-logo.png',
+          'app-logo.webp',
+          'app-logo-thumb.webp',
+          'hero-cover.webp',
           'og-cover.jpg',
+          'play-store-feature.png',
           'apple-touch-icon.png',
           'pwa-192x192.png',
           'pwa-512x512.png',
@@ -65,7 +69,7 @@ export default defineConfig(() => {
         manifest: pwaManifest,
         workbox: {
           maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
-          globPatterns: ['**/*.{js,css,html,ico,png,jpg,jpeg,svg,woff,woff2,json}'],
+          globPatterns: ['**/*.{js,css,html,ico,png,jpg,jpeg,webp,svg,woff,woff2,json}'],
           globIgnores: ['**/dev-sw.js', 'downloads/**'],
           navigateFallback: '/index.html',
           navigateFallbackDenylist: [

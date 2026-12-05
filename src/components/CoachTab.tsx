@@ -1,5 +1,6 @@
-import { FormEvent, useEffect, useState } from 'react';
+import { FormEvent, useEffect, useMemo, useState } from 'react';
 import { User } from 'firebase/auth';
+import { DocumentData, QueryDocumentSnapshot } from 'firebase/firestore';
 import {
   AlertTriangle,
   Check,
@@ -42,6 +43,9 @@ import {
   CoachNoteDoc,
   createAccount,
   deleteCoachNote,
+  fetchMoreCoachNotes,
+  fetchMoreCoachTrainees,
+  fetchMoreTraineeSessions,
   linkTraineeToCoach,
   sendCoachNote,
   subscribeCoachNotes,
@@ -76,6 +80,7 @@ interface CoachTabProps {
   onSignOut: () => Promise<void>;
   onAccountCreated: (acc: UserAccount) => void;
   onOpenCoachCheckout: () => void;
+  onDeleteAccount: () => Promise<void>;
   onError: (err: unknown) => void;
 }
 
@@ -98,6 +103,7 @@ export function CoachTab({
   onSignOut,
   onAccountCreated,
   onOpenCoachCheckout,
+  onDeleteAccount,
   onError,
 }: CoachTabProps) {
   const t = getStrings(lang).coach;
@@ -196,8 +202,31 @@ export function CoachTab({
 
   if (authLoading || (firebaseUser && accountLoading && !account)) {
     return (
-      <div className="rounded-2xl border border-slate-200 bg-white dm-card p-8 text-center text-sm text-slate-500 dark:text-slate-400">
-        {t.checkingAccount}
+      <div
+        aria-busy="true"
+        aria-label={t.checkingAccount}
+        className="space-y-6 animate-pulse"
+      >
+        <div className="h-7 w-52 rounded-lg bg-slate-200 dark:bg-slate-700" />
+        <div className="rounded-2xl border border-slate-200 bg-white dm-card p-6 sm:p-8 space-y-6">
+          <div className="space-y-2 max-w-2xl">
+            <div className="h-5 w-60 rounded bg-slate-200 dark:bg-slate-700" />
+            <div className="h-4 w-full max-w-xl rounded bg-slate-200/80 dark:bg-slate-800" />
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="rounded-xl border border-slate-200 p-5 bg-slate-50/70 dm-block space-y-2.5">
+              <div className="h-4 w-36 rounded bg-slate-200 dark:bg-slate-700" />
+              <div className="h-3.5 w-full rounded bg-slate-200/80 dark:bg-slate-800" />
+              <div className="h-3.5 w-4/5 rounded bg-slate-200/80 dark:bg-slate-800" />
+            </div>
+            <div className="rounded-xl border border-slate-200 p-5 bg-slate-50/70 dm-block space-y-2.5">
+              <div className="h-4 w-40 rounded bg-slate-200 dark:bg-slate-700" />
+              <div className="h-3.5 w-full rounded bg-slate-200/80 dark:bg-slate-800" />
+              <div className="h-3.5 w-4/5 rounded bg-slate-200/80 dark:bg-slate-800" />
+            </div>
+          </div>
+          <div className="h-12 w-56 rounded-xl bg-slate-200 dark:bg-slate-700" />
+        </div>
       </div>
     );
   }
@@ -625,6 +654,7 @@ export function CoachTab({
         cloudError={cloudError}
         onDismissCloudError={onDismissCloudError}
         onSignOut={onSignOut}
+        onDeleteAccount={onDeleteAccount}
         onError={onError}
       />
     );
@@ -640,6 +670,8 @@ export function CoachTab({
         onDismissCloudError={onDismissCloudError}
         onSignOut={onSignOut}
         onOpenCoachCheckout={onOpenCoachCheckout}
+        onDeleteAccount={onDeleteAccount}
+        onError={onError}
       />
     );
   }
@@ -652,6 +684,7 @@ export function CoachTab({
       cloudError={cloudError}
       onDismissCloudError={onDismissCloudError}
       onSignOut={onSignOut}
+      onDeleteAccount={onDeleteAccount}
       onError={onError}
     />
   );
@@ -664,6 +697,8 @@ function CoachSubscriptionGate({
   onDismissCloudError,
   onSignOut,
   onOpenCoachCheckout,
+  onDeleteAccount,
+  onError,
 }: {
   lang: Language;
   account: UserAccount;
@@ -671,6 +706,8 @@ function CoachSubscriptionGate({
   onDismissCloudError?: () => void;
   onSignOut: () => Promise<void>;
   onOpenCoachCheckout: () => void;
+  onDeleteAccount: () => Promise<void>;
+  onError: (err: unknown) => void;
 }) {
   const t = getStrings(lang).coach;
   return (
@@ -730,6 +767,12 @@ function CoachSubscriptionGate({
           </button>
         </div>
       </section>
+
+      <AccountDangerSection
+        lang={lang}
+        onDeleteAccount={onDeleteAccount}
+        onError={onError}
+      />
     </div>
   );
 }
@@ -773,6 +816,7 @@ function TraineeAccountView({
   cloudError,
   onDismissCloudError,
   onSignOut,
+  onDeleteAccount,
   onError,
 }: {
   lang: Language;
@@ -780,38 +824,91 @@ function TraineeAccountView({
   cloudError?: string | null;
   onDismissCloudError?: () => void;
   onSignOut: () => Promise<void>;
+  onDeleteAccount: () => Promise<void>;
   onError: (err: unknown) => void;
 }) {
   const t = getStrings(lang).coach;
   const [coachCodeInput, setCoachCodeInput] = useState('');
   const [linkStatus, setLinkStatus] = useState<'idle' | 'loading' | 'success' | 'error'>('idle');
   const [isUnlinking, setIsUnlinking] = useState(false);
+  const [optimisticCoachId, setOptimisticCoachId] = useState<string | null>(null);
   const [notes, setNotes] = useState<CoachNoteDoc[]>([]);
+  const [extraNotes, setExtraNotes] = useState<CoachNoteDoc[]>([]);
+  const [notesCursor, setNotesCursor] = useState<QueryDocumentSnapshot<DocumentData> | null>(null);
+  const [hasMoreNotes, setHasMoreNotes] = useState(false);
+  const [loadingMoreNotes, setLoadingMoreNotes] = useState(false);
+  const [notesLoading, setNotesLoading] = useState(true);
 
   useEffect(() => {
+    setOptimisticCoachId(null);
+  }, [account.coachId]);
+
+  useEffect(() => {
+    setNotesLoading(true);
+    setExtraNotes([]);
     const unsub = subscribeCoachNotes(
       account.uid,
       account.uid,
       false,
-      setNotes,
-      onError
+      (page) => {
+        setNotes(page.items);
+        setNotesCursor(page.lastDoc);
+        setHasMoreNotes(page.hasMore);
+        setNotesLoading(false);
+      },
+      (err) => {
+        setNotesLoading(false);
+        onError(err);
+      }
     );
     return () => unsub();
   }, [account.uid, onError]);
 
+  const displayedNotes = useMemo(() => {
+    if (extraNotes.length === 0) return notes;
+    const seen = new Set(notes.map((n) => n.noteId));
+    return [...notes, ...extraNotes.filter((n) => !seen.has(n.noteId))];
+  }, [notes, extraNotes]);
+
+  const effectiveCoachId =
+    optimisticCoachId !== null ? optimisticCoachId : account.coachId;
+
+  const handleLoadMoreNotes = async () => {
+    if (!notesCursor || loadingMoreNotes) return;
+    setLoadingMoreNotes(true);
+    try {
+      const next = await fetchMoreCoachNotes(
+        account.uid,
+        account.uid,
+        false,
+        notesCursor
+      );
+      setExtraNotes((prev) => [...prev, ...next.items]);
+      setNotesCursor(next.lastDoc);
+      setHasMoreNotes(next.hasMore);
+    } catch (err) {
+      onError(err);
+    } finally {
+      setLoadingMoreNotes(false);
+    }
+  };
+
   const handleLink = async (e: FormEvent) => {
     e.preventDefault();
-    if (!coachCodeInput.trim()) return;
+    const cleanCode = coachCodeInput.trim().toUpperCase();
+    if (!cleanCode) return;
     setLinkStatus('loading');
     try {
-      const linked = await linkTraineeToCoach(account.uid, coachCodeInput);
+      const linked = await linkTraineeToCoach(account.uid, cleanCode);
       if (!linked) {
         setLinkStatus('error');
         return;
       }
+      setOptimisticCoachId(linked.coachId);
       setLinkStatus('success');
       setCoachCodeInput('');
     } catch (err) {
+      setOptimisticCoachId(null);
       setLinkStatus('error');
       onError(err);
     }
@@ -819,11 +916,14 @@ function TraineeAccountView({
 
   const handleUnlink = async () => {
     if (isUnlinking) return;
+    const prevCoachId = effectiveCoachId;
     setIsUnlinking(true);
+    setOptimisticCoachId('');
     try {
       await unlinkTraineeFromCoach(account.uid);
       setLinkStatus('idle');
     } catch (err) {
+      setOptimisticCoachId(prevCoachId);
       onError(err);
     } finally {
       setIsUnlinking(false);
@@ -866,11 +966,11 @@ function TraineeAccountView({
           </h3>
         </div>
 
-        {account.coachId ? (
+        {effectiveCoachId ? (
           <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-teal-200 dark:border-teal-700/60 bg-teal-50/70 dark:bg-[#10252b] p-4">
             <div className="flex items-center gap-2.5 text-sm font-medium text-teal-900 dark:text-teal-200">
               <ShieldCheck className="w-5 h-5 text-teal-600 dark:text-teal-400 shrink-0" />
-              <span>{t.linkedWithCoach(account.coachId)}</span>
+              <span>{t.linkedWithCoach(effectiveCoachId)}</span>
             </div>
             <button
               type="button"
@@ -927,33 +1027,63 @@ function TraineeAccountView({
           </h3>
         </div>
 
-        {notes.length === 0 ? (
+        {notesLoading ? (
+          <div className="space-y-3 animate-pulse" aria-busy="true">
+            <div className="py-2 space-y-2">
+              <div className="h-3.5 w-32 rounded bg-slate-200 dark:bg-slate-700" />
+              <div className="h-4 w-full max-w-md rounded bg-slate-200/80 dark:bg-slate-800" />
+            </div>
+            <div className="py-2 space-y-2 border-t border-slate-100 dark:border-slate-800">
+              <div className="h-3.5 w-28 rounded bg-slate-200 dark:bg-slate-700" />
+              <div className="h-4 w-3/4 rounded bg-slate-200/80 dark:bg-slate-800" />
+            </div>
+          </div>
+        ) : displayedNotes.length === 0 ? (
           <p className="text-sm text-slate-500 dark:text-slate-400">
             {t.noCoachNotes}
           </p>
         ) : (
-          <ul className="divide-y divide-slate-100 dm-divide-list">
-            {notes.map((note) => (
-              <li key={note.noteId} className="py-3.5 space-y-1">
-                <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
-                  <span className="font-semibold text-slate-800 dark:text-slate-200">
-                    {note.coachName}
-                  </span>
-                  <span>
-                    {formatEpochDay(
-                      getLocalEpochDay(new Date(note.createdAtMs)),
-                      lang
-                    )}
-                  </span>
-                </div>
-                <p className="text-sm text-slate-700 dark:text-slate-300 leading-relaxed">
-                  {note.message}
-                </p>
-              </li>
-            ))}
-          </ul>
+          <div className="space-y-3">
+            <ul className="divide-y divide-slate-100 dm-divide-list">
+              {displayedNotes.map((note) => (
+                <li key={note.noteId} className="py-3.5 space-y-1">
+                  <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
+                    <span className="font-semibold text-slate-800 dark:text-slate-200">
+                      {note.coachName}
+                    </span>
+                    <span>
+                      {formatEpochDay(
+                        getLocalEpochDay(new Date(note.createdAtMs)),
+                        lang
+                      )}
+                    </span>
+                  </div>
+                  <p className="text-sm text-slate-700 dark:text-slate-300 leading-relaxed">
+                    {note.message}
+                  </p>
+                </li>
+              ))}
+            </ul>
+
+            {hasMoreNotes && (
+              <button
+                type="button"
+                disabled={loadingMoreNotes}
+                onClick={() => void handleLoadMoreNotes()}
+                className="min-h-[40px] px-4 py-2 rounded-xl border border-slate-200 dm-btn-secondary text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 disabled:opacity-60 transition-colors"
+              >
+                {loadingMoreNotes ? t.loadingMore : t.loadMore}
+              </button>
+            )}
+          </div>
         )}
       </section>
+
+      <AccountDangerSection
+        lang={lang}
+        onDeleteAccount={onDeleteAccount}
+        onError={onError}
+      />
     </div>
   );
 }
@@ -965,6 +1095,7 @@ function CoachDashboardView({
   cloudError,
   onDismissCloudError,
   onSignOut,
+  onDeleteAccount,
   onError,
 }: {
   lang: Language;
@@ -973,61 +1104,195 @@ function CoachDashboardView({
   cloudError?: string | null;
   onDismissCloudError?: () => void;
   onSignOut: () => Promise<void>;
+  onDeleteAccount: () => Promise<void>;
   onError: (err: unknown) => void;
 }) {
   const t = getStrings(lang).coach;
   const unitLabel = getUnitLabel(weightUnit, lang);
+
   const [trainees, setTrainees] = useState<TraineeProgressDoc[]>([]);
+  const [extraTrainees, setExtraTrainees] = useState<TraineeProgressDoc[]>([]);
+  const [traineesCursor, setTraineesCursor] = useState<QueryDocumentSnapshot<DocumentData> | null>(null);
+  const [hasMoreTrainees, setHasMoreTrainees] = useState(false);
+  const [loadingMoreTrainees, setLoadingMoreTrainees] = useState(false);
+  const [traineesLoading, setTraineesLoading] = useState(true);
+
   const [selectedId, setSelectedId] = useState<string | null>(null);
+
   const [sessions, setSessions] = useState<TraineeSessionDoc[]>([]);
+  const [extraSessions, setExtraSessions] = useState<TraineeSessionDoc[]>([]);
+  const [sessionsCursor, setSessionsCursor] = useState<QueryDocumentSnapshot<DocumentData> | null>(null);
+  const [hasMoreSessions, setHasMoreSessions] = useState(false);
+  const [loadingMoreSessions, setLoadingMoreSessions] = useState(false);
+  const [sessionsLoading, setSessionsLoading] = useState(false);
+
   const [notes, setNotes] = useState<CoachNoteDoc[]>([]);
+  const [extraNotes, setExtraNotes] = useState<CoachNoteDoc[]>([]);
+  const [notesCursor, setNotesCursor] = useState<QueryDocumentSnapshot<DocumentData> | null>(null);
+  const [hasMoreNotes, setHasMoreNotes] = useState(false);
+  const [loadingMoreNotes, setLoadingMoreNotes] = useState(false);
+  const [notesLoading, setNotesLoading] = useState(false);
+
   const [noteInput, setNoteInput] = useState('');
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
+    setTraineesLoading(true);
+    setExtraTrainees([]);
     const unsub = subscribeCoachTrainees(
       account.uid,
-      (list) => {
-        setTrainees(list);
+      (page) => {
+        setTrainees(page.items);
+        setTraineesCursor(page.lastDoc);
+        setHasMoreTrainees(page.hasMore);
+        setTraineesLoading(false);
         setSelectedId((prev) =>
-          prev && list.some((tr) => tr.traineeId === prev)
+          prev && page.items.some((tr) => tr.traineeId === prev)
             ? prev
-            : list[0]?.traineeId ?? null
+            : page.items[0]?.traineeId ?? prev ?? null
         );
       },
-      onError
+      (err) => {
+        setTraineesLoading(false);
+        onError(err);
+      }
     );
     return () => unsub();
   }, [account.uid, onError]);
 
+  const allTrainees = useMemo(() => {
+    if (extraTrainees.length === 0) return trainees;
+    const seen = new Set(trainees.map((tr) => tr.traineeId));
+    return [...trainees, ...extraTrainees.filter((tr) => !seen.has(tr.traineeId))];
+  }, [trainees, extraTrainees]);
+
   const selectedTrainee =
-    trainees.find((tr) => tr.traineeId === selectedId) ?? null;
+    allTrainees.find((tr) => tr.traineeId === selectedId) ?? null;
+
+  const selectedTraineeId = selectedTrainee?.traineeId ?? null;
 
   useEffect(() => {
-    if (!selectedTrainee) {
+    if (!selectedTraineeId) {
       setSessions([]);
+      setExtraSessions([]);
+      setSessionsCursor(null);
+      setHasMoreSessions(false);
+      setSessionsLoading(false);
       setNotes([]);
+      setExtraNotes([]);
+      setNotesCursor(null);
+      setHasMoreNotes(false);
+      setNotesLoading(false);
       return;
     }
+
+    setSessionsLoading(true);
+    setNotesLoading(true);
+    setExtraSessions([]);
+    setExtraNotes([]);
+
     const unsubSessions = subscribeTraineeSessions(
-      selectedTrainee.traineeId,
+      selectedTraineeId,
       account.uid,
       true,
-      setSessions,
-      onError
+      (page) => {
+        setSessions(page.items);
+        setSessionsCursor(page.lastDoc);
+        setHasMoreSessions(page.hasMore);
+        setSessionsLoading(false);
+      },
+      (err) => {
+        setSessionsLoading(false);
+        onError(err);
+      }
     );
     const unsubNotes = subscribeCoachNotes(
-      selectedTrainee.traineeId,
+      selectedTraineeId,
       account.uid,
       true,
-      setNotes,
-      onError
+      (page) => {
+        setNotes(page.items);
+        setNotesCursor(page.lastDoc);
+        setHasMoreNotes(page.hasMore);
+        setNotesLoading(false);
+      },
+      (err) => {
+        setNotesLoading(false);
+        onError(err);
+      }
     );
     return () => {
       unsubSessions();
       unsubNotes();
     };
-  }, [selectedTrainee, account.uid, onError]);
+  }, [selectedTraineeId, account.uid, onError]);
+
+  const displayedSessions = useMemo(() => {
+    if (extraSessions.length === 0) return sessions;
+    const seen = new Set(sessions.map((s) => s.sessionId));
+    return [...sessions, ...extraSessions.filter((s) => !seen.has(s.sessionId))];
+  }, [sessions, extraSessions]);
+
+  const displayedNotes = useMemo(() => {
+    if (extraNotes.length === 0) return notes;
+    const seen = new Set(notes.map((n) => n.noteId));
+    return [...notes, ...extraNotes.filter((n) => !seen.has(n.noteId))];
+  }, [notes, extraNotes]);
+
+  const handleLoadMoreTrainees = async () => {
+    if (!traineesCursor || loadingMoreTrainees) return;
+    setLoadingMoreTrainees(true);
+    try {
+      const next = await fetchMoreCoachTrainees(account.uid, traineesCursor);
+      setExtraTrainees((prev) => [...prev, ...next.items]);
+      setTraineesCursor(next.lastDoc);
+      setHasMoreTrainees(next.hasMore);
+    } catch (err) {
+      onError(err);
+    } finally {
+      setLoadingMoreTrainees(false);
+    }
+  };
+
+  const handleLoadMoreSessions = async () => {
+    if (!selectedTrainee || !sessionsCursor || loadingMoreSessions) return;
+    setLoadingMoreSessions(true);
+    try {
+      const next = await fetchMoreTraineeSessions(
+        selectedTrainee.traineeId,
+        account.uid,
+        true,
+        sessionsCursor
+      );
+      setExtraSessions((prev) => [...prev, ...next.items]);
+      setSessionsCursor(next.lastDoc);
+      setHasMoreSessions(next.hasMore);
+    } catch (err) {
+      onError(err);
+    } finally {
+      setLoadingMoreSessions(false);
+    }
+  };
+
+  const handleLoadMoreNotes = async () => {
+    if (!selectedTrainee || !notesCursor || loadingMoreNotes) return;
+    setLoadingMoreNotes(true);
+    try {
+      const next = await fetchMoreCoachNotes(
+        selectedTrainee.traineeId,
+        account.uid,
+        true,
+        notesCursor
+      );
+      setExtraNotes((prev) => [...prev, ...next.items]);
+      setNotesCursor(next.lastDoc);
+      setHasMoreNotes(next.hasMore);
+    } catch (err) {
+      onError(err);
+    } finally {
+      setLoadingMoreNotes(false);
+    }
+  };
 
   const handleCopyCode = async () => {
     try {
@@ -1041,30 +1306,85 @@ function CoachDashboardView({
 
   const handleSendNote = async (e: FormEvent) => {
     e.preventDefault();
-    if (!selectedTrainee || !noteInput.trim()) return;
+    const trimmed = noteInput.trim();
+    if (!selectedTrainee || !trimmed) return;
+
+    const tempNoteId = `optimistic_${Date.now()}`;
+    const optimisticNote: CoachNoteDoc = {
+      noteId: tempNoteId,
+      traineeId: selectedTrainee.traineeId,
+      coachId: account.uid,
+      coachName: account.displayName,
+      message: trimmed,
+      createdAtMs: Date.now(),
+    };
+
+    // Optimistic UI: prepend note and clear input immediately
+    setNotes((prev) => [optimisticNote, ...prev]);
+    setNoteInput('');
+
     try {
-      await sendCoachNote(
+      const saved = await sendCoachNote(
         account.uid,
         account.displayName,
         selectedTrainee.traineeId,
-        noteInput
+        trimmed
       );
-      setNoteInput('');
+      if (saved) {
+        setNotes((prev) => {
+          const withoutTemp = prev.filter((n) => n.noteId !== tempNoteId);
+          return withoutTemp.some((n) => n.noteId === saved.noteId)
+            ? withoutTemp
+            : [saved, ...withoutTemp];
+        });
+      }
     } catch (err) {
+      setNotes((prev) => prev.filter((n) => n.noteId !== tempNoteId));
+      setNoteInput(trimmed);
+      onError(err);
+    }
+  };
+
+  const handleDeleteNoteOptimistic = async (note: CoachNoteDoc) => {
+    if (!selectedTrainee) return;
+    const prevNotes = notes;
+    const prevExtra = extraNotes;
+
+    // Optimistic UI: remove immediately
+    setNotes((curr) => curr.filter((n) => n.noteId !== note.noteId));
+    setExtraNotes((curr) => curr.filter((n) => n.noteId !== note.noteId));
+
+    try {
+      await deleteCoachNote(selectedTrainee.traineeId, note.noteId);
+    } catch (err) {
+      setNotes(prevNotes);
+      setExtraNotes(prevExtra);
       onError(err);
     }
   };
 
   const handleGoalStep = async (delta: number) => {
     if (!selectedTrainee) return;
-    const nextGoal = Math.min(
-      7,
-      Math.max(1, selectedTrainee.weeklyWorkoutGoal + delta)
-    );
-    if (nextGoal === selectedTrainee.weeklyWorkoutGoal) return;
+    const prevGoal = selectedTrainee.weeklyWorkoutGoal;
+    const nextGoal = Math.min(7, Math.max(1, prevGoal + delta));
+    if (nextGoal === prevGoal) return;
+
+    const patchGoal = (list: TraineeProgressDoc[], goal: number) =>
+      list.map((tr) =>
+        tr.traineeId === selectedTrainee.traineeId
+          ? { ...tr, weeklyWorkoutGoal: goal }
+          : tr
+      );
+
+    // Optimistic UI: reflect new goal instantaneously
+    setTrainees((curr) => patchGoal(curr, nextGoal));
+    setExtraTrainees((curr) => patchGoal(curr, nextGoal));
+
     try {
       await updateTraineeWeeklyGoalByCoach(selectedTrainee.traineeId, nextGoal);
     } catch (err) {
+      setTrainees((curr) => patchGoal(curr, prevGoal));
+      setExtraTrainees((curr) => patchGoal(curr, prevGoal));
       onError(err);
     }
   };
@@ -1135,59 +1455,105 @@ function CoachDashboardView({
               {t.traineesListTitle}
             </h3>
             <span className="font-mono text-xs tabular-nums text-slate-500 dark:text-slate-400">
-              {trainees.length}
+              {allTrainees.length}
             </span>
           </div>
 
-          {trainees.length === 0 ? (
+          {traineesLoading ? (
+            <div className="space-y-2.5 animate-pulse" aria-busy="true">
+              {[0, 1, 2].map((idx) => (
+                <div
+                  key={idx}
+                  className="rounded-xl border border-slate-200 p-3.5 space-y-2"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="h-4 w-28 rounded bg-slate-200 dark:bg-slate-700" />
+                    <div className="h-3.5 w-10 rounded bg-slate-200 dark:bg-slate-700" />
+                  </div>
+                  <div className="h-3 w-40 rounded bg-slate-200/80 dark:bg-slate-800" />
+                </div>
+              ))}
+            </div>
+          ) : allTrainees.length === 0 ? (
             <p className="text-sm text-slate-500 dark:text-slate-400 py-4 leading-relaxed">
               {t.noTraineesYet}
             </p>
           ) : (
-            <ul className="space-y-2">
-              {trainees.map((tr) => {
-                const active = tr.traineeId === selectedTrainee?.traineeId;
-                return (
-                  <li key={tr.traineeId}>
-                    <button
-                      type="button"
-                      onClick={() => setSelectedId(tr.traineeId)}
-                      className={`w-full text-start rounded-xl border p-3.5 transition-colors ${
-                        active
-                          ? 'border-teal-500 bg-teal-50/70 dark:bg-[#10252b]'
-                          : 'border-slate-200 hover:bg-slate-50 dm-block-interactive'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-sm font-semibold text-slate-900 dark:text-slate-100 truncate">
-                          {tr.displayName}
-                        </span>
-                        <span className="font-mono text-xs font-bold tabular-nums text-teal-700 dark:text-teal-300 shrink-0">
-                          {tr.completedWorkoutsThisWeek}/{tr.weeklyWorkoutGoal}
-                        </span>
-                      </div>
-                      <p className="mt-1 text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums">
-                        {tr.todayConsumedKcal} / {tr.targetKcal} kcal
-                        {tr.latestWeightKg > 0
-                          ? ` · ${formatWeightNumber(tr.latestWeightKg, weightUnit, 1)} ${unitLabel}`
-                          : ''}
-                      </p>
-                      {tr.deloadSuggested && (
-                        <p className="mt-1 text-xs font-medium text-amber-700 dark:text-amber-400 flex items-center gap-1">
-                          <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-                          <span>{t.deloadAlert}</span>
+            <div className="space-y-2.5">
+              <ul className="space-y-2">
+                {allTrainees.map((tr) => {
+                  const active = tr.traineeId === selectedTrainee?.traineeId;
+                  return (
+                    <li key={tr.traineeId}>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedId(tr.traineeId)}
+                        className={`w-full text-start rounded-xl border p-3.5 transition-colors ${
+                          active
+                            ? 'border-teal-500 bg-teal-50/70 dark:bg-[#10252b]'
+                            : 'border-slate-200 hover:bg-slate-50 dm-block-interactive'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-sm font-semibold text-slate-900 dark:text-slate-100 truncate">
+                            {tr.displayName}
+                          </span>
+                          <span className="font-mono text-xs font-bold tabular-nums text-teal-700 dark:text-teal-300 shrink-0">
+                            {tr.completedWorkoutsThisWeek}/{tr.weeklyWorkoutGoal}
+                          </span>
+                        </div>
+                        <p className="mt-1 text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums">
+                          {tr.todayConsumedKcal} / {tr.targetKcal} kcal
+                          {tr.latestWeightKg > 0
+                            ? ` · ${formatWeightNumber(tr.latestWeightKg, weightUnit, 1)} ${unitLabel}`
+                            : ''}
                         </p>
-                      )}
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
+                        {tr.deloadSuggested && (
+                          <p className="mt-1 text-xs font-medium text-amber-700 dark:text-amber-400 flex items-center gap-1">
+                            <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                            <span>{t.deloadAlert}</span>
+                          </p>
+                        )}
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+
+              {hasMoreTrainees && (
+                <button
+                  type="button"
+                  disabled={loadingMoreTrainees}
+                  onClick={() => void handleLoadMoreTrainees()}
+                  className="w-full min-h-[40px] px-4 py-2 rounded-xl border border-slate-200 dm-btn-secondary text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 disabled:opacity-60 transition-colors"
+                >
+                  {loadingMoreTrainees ? t.loadingMore : t.loadMore}
+                </button>
+              )}
+            </div>
           )}
         </section>
 
         <section className="lg:col-span-8 space-y-6">
-          {!selectedTrainee ? (
+          {traineesLoading ? (
+            <div
+              className="rounded-2xl border border-slate-200 bg-white dm-card p-5 sm:p-6 space-y-5 animate-pulse"
+              aria-busy="true"
+            >
+              <div className="flex items-center justify-between gap-4">
+                <div className="h-6 w-40 rounded bg-slate-200 dark:bg-slate-700" />
+                <div className="h-10 w-36 rounded-xl bg-slate-200 dark:bg-slate-700" />
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-3 border-t border-slate-100 dm-divider">
+                {[0, 1, 2].map((idx) => (
+                  <div
+                    key={idx}
+                    className="h-20 rounded-xl bg-slate-100 dark:bg-slate-800/80"
+                  />
+                ))}
+              </div>
+            </div>
+          ) : !selectedTrainee ? (
             <div className="rounded-2xl border border-slate-200 bg-white dm-card p-8 text-center text-sm text-slate-500 dark:text-slate-400">
               {t.selectTraineePrompt}
             </div>
@@ -1286,35 +1652,63 @@ function CoachDashboardView({
                 <h4 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
                   {t.recentSessions}
                 </h4>
-                {sessions.length === 0 ? (
+                {sessionsLoading ? (
+                  <div className="space-y-3 animate-pulse" aria-busy="true">
+                    {[0, 1, 2].map((idx) => (
+                      <div
+                        key={idx}
+                        className="py-2 flex items-center justify-between gap-2"
+                      >
+                        <div className="space-y-1.5">
+                          <div className="h-4 w-36 rounded bg-slate-200 dark:bg-slate-700" />
+                          <div className="h-3 w-48 rounded bg-slate-200/80 dark:bg-slate-800" />
+                        </div>
+                        <div className="h-4 w-16 rounded bg-slate-200 dark:bg-slate-700" />
+                      </div>
+                    ))}
+                  </div>
+                ) : displayedSessions.length === 0 ? (
                   <p className="text-sm text-slate-500 dark:text-slate-400">
                     {t.noSessions}
                   </p>
                 ) : (
-                  <ul className="divide-y divide-slate-100 dm-divide-list">
-                    {sessions.slice(0, 6).map((s) => (
-                      <li
-                        key={s.sessionId}
-                        className="py-3 flex flex-wrap items-center justify-between gap-2"
+                  <div className="space-y-3">
+                    <ul className="divide-y divide-slate-100 dm-divide-list">
+                      {displayedSessions.map((s) => (
+                        <li
+                          key={s.sessionId}
+                          className="py-3 flex flex-wrap items-center justify-between gap-2"
+                        >
+                          <div>
+                            <p className="text-sm font-medium text-slate-900 dark:text-slate-100">
+                              {lang === 'ar' ? s.titleAr : s.titleEn}
+                            </p>
+                            <p className="text-xs text-slate-500 dark:text-slate-400">
+                              {formatEpochDay(
+                                getLocalEpochDay(new Date(s.startedAt)),
+                                lang
+                              )}{' '}
+                              · {s.exerciseCount} ex · {s.setCount} sets
+                            </p>
+                          </div>
+                          <span className="font-mono text-sm font-semibold tabular-nums text-teal-700 dark:text-teal-400">
+                            {toDisplayVolume(s.totalVolumeKg, weightUnit)} {unitLabel}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+
+                    {hasMoreSessions && (
+                      <button
+                        type="button"
+                        disabled={loadingMoreSessions}
+                        onClick={() => void handleLoadMoreSessions()}
+                        className="min-h-[40px] px-4 py-2 rounded-xl border border-slate-200 dm-btn-secondary text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 disabled:opacity-60 transition-colors"
                       >
-                        <div>
-                          <p className="text-sm font-medium text-slate-900 dark:text-slate-100">
-                            {lang === 'ar' ? s.titleAr : s.titleEn}
-                          </p>
-                          <p className="text-xs text-slate-500 dark:text-slate-400">
-                            {formatEpochDay(
-                              getLocalEpochDay(new Date(s.startedAt)),
-                              lang
-                            )}{' '}
-                            · {s.exerciseCount} ex · {s.setCount} sets
-                          </p>
-                        </div>
-                        <span className="font-mono text-sm font-semibold tabular-nums text-teal-700 dark:text-teal-400">
-                          {toDisplayVolume(s.totalVolumeKg, weightUnit)} {unitLabel}
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
+                        {loadingMoreSessions ? t.loadingMore : t.loadMore}
+                      </button>
+                    )}
+                  </div>
                 )}
               </div>
 
@@ -1341,47 +1735,138 @@ function CoachDashboardView({
                   </button>
                 </form>
 
-                {notes.length > 0 && (
-                  <ul className="divide-y divide-slate-100 dm-divide-list pt-2">
-                    {notes.map((note) => (
-                      <li
-                        key={note.noteId}
-                        className="py-3 flex items-start justify-between gap-3"
-                      >
-                        <div className="min-w-0">
-                          <p className="text-sm text-slate-800 dark:text-slate-200 leading-relaxed">
-                            {note.message}
-                          </p>
-                          <p className="mt-0.5 text-xs text-slate-400">
-                            {formatEpochDay(
-                              getLocalEpochDay(new Date(note.createdAtMs)),
-                              lang
-                            )}
-                          </p>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            void deleteCoachNote(
-                              selectedTrainee.traineeId,
-                              note.noteId
-                            ).catch(onError);
-                          }}
-                          aria-label={t.deleteNote}
-                          className="min-h-[44px] min-w-[44px] rounded-xl text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 flex items-center justify-center shrink-0"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      </li>
+                {notesLoading ? (
+                  <div className="space-y-3 animate-pulse pt-2" aria-busy="true">
+                    {[0, 1].map((idx) => (
+                      <div key={idx} className="py-2 space-y-1.5">
+                        <div className="h-4 w-3/4 rounded bg-slate-200 dark:bg-slate-700" />
+                        <div className="h-3 w-24 rounded bg-slate-200/80 dark:bg-slate-800" />
+                      </div>
                     ))}
-                  </ul>
+                  </div>
+                ) : displayedNotes.length > 0 && (
+                  <div className="space-y-3">
+                    <ul className="divide-y divide-slate-100 dm-divide-list pt-2">
+                      {displayedNotes.map((note) => (
+                        <li
+                          key={note.noteId}
+                          className="py-3 flex items-start justify-between gap-3"
+                        >
+                          <div className="min-w-0">
+                            <p className="text-sm text-slate-800 dark:text-slate-200 leading-relaxed">
+                              {note.message}
+                            </p>
+                            <p className="mt-0.5 text-xs text-slate-400">
+                              {formatEpochDay(
+                                getLocalEpochDay(new Date(note.createdAtMs)),
+                                lang
+                              )}
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => void handleDeleteNoteOptimistic(note)}
+                            aria-label={t.deleteNote}
+                            className="min-h-[44px] min-w-[44px] rounded-xl text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 flex items-center justify-center shrink-0"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+
+                    {hasMoreNotes && (
+                      <button
+                        type="button"
+                        disabled={loadingMoreNotes}
+                        onClick={() => void handleLoadMoreNotes()}
+                        className="min-h-[40px] px-4 py-2 rounded-xl border border-slate-200 dm-btn-secondary text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 disabled:opacity-60 transition-colors"
+                      >
+                        {loadingMoreNotes ? t.loadingMore : t.loadMore}
+                      </button>
+                    )}
+                  </div>
                 )}
               </div>
             </>
           )}
         </section>
       </div>
+
+      <AccountDangerSection
+        lang={lang}
+        onDeleteAccount={onDeleteAccount}
+        onError={onError}
+      />
     </div>
+  );
+}
+
+function AccountDangerSection({
+  lang,
+  onDeleteAccount,
+  onError,
+}: {
+  lang: Language;
+  onDeleteAccount: () => Promise<void>;
+  onError: (err: unknown) => void;
+}) {
+  const t = getStrings(lang).coach;
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+
+  const handleConfirm = async () => {
+    if (deleting) return;
+    setDeleting(true);
+    try {
+      await onDeleteAccount();
+      setConfirmOpen(false);
+    } catch (err) {
+      onError(err);
+    } finally {
+      setDeleting(false);
+    }
+  };
+
+  return (
+    <section className="rounded-2xl border border-rose-200/80 dark:border-rose-900/50 bg-white dm-card p-5 sm:p-6">
+      {!confirmOpen ? (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <button
+            type="button"
+            onClick={() => setConfirmOpen(true)}
+            className="min-h-[42px] px-4 py-2 rounded-xl border border-rose-200 dark:border-rose-800/70 text-xs font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 inline-flex items-center gap-1.5 transition-colors"
+          >
+            <Trash2 className="w-4 h-4 shrink-0" />
+            <span>{t.deleteAccountBtn}</span>
+          </button>
+        </div>
+      ) : (
+        <div className="space-y-3">
+          <p className="text-xs sm:text-sm font-medium text-rose-700 dark:text-rose-300 leading-relaxed">
+            {t.deleteAccountConfirm}
+          </p>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <button
+              type="button"
+              disabled={deleting}
+              onClick={() => void handleConfirm()}
+              className="min-h-[42px] px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 disabled:opacity-60 text-white text-xs font-semibold transition-colors"
+            >
+              {deleting ? t.deletingAccount : t.deleteAccountYes}
+            </button>
+            <button
+              type="button"
+              disabled={deleting}
+              onClick={() => setConfirmOpen(false)}
+              className="min-h-[42px] px-4 py-2 rounded-xl border border-slate-200 dm-btn-secondary text-xs font-semibold text-slate-700 dark:text-slate-200"
+            >
+              {t.deleteAccountCancel}
+            </button>
+          </div>
+        </div>
+      )}
+    </section>
   );
 }
 

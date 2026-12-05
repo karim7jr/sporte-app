@@ -612,6 +612,7 @@ export const STRINGS = {
       openOnYoutube: 'فتح في يوتيوب',
       closeVideo: 'إغلاق',
       emptyResults: 'لا توجد تمارين مطابقة لبحثك الحالي. جرّب مسح البحث أو تغيير الفلتر.',
+      loadMore: (remaining: number) => `عرض المزيد (${remaining} متبقي)`,
       targetRange: (min: number, max: number, sets: number) => `${sets} مجموعات · ${min}–${max} تكرار`,
       muscles: {
         chest: 'الصدر',
@@ -715,6 +716,7 @@ export const STRINGS = {
       logMealBtn: 'أضف لوجبات اليوم',
       loggedNotice: 'تمت الإضافة إلى وجبات اليوم!',
       emptyState: 'لا توجد وصفات مطابقة لبحثك الحالي.',
+      loadMore: (remaining: number) => `عرض المزيد (${remaining} متبقي)`,
     },
     nutritionGuide: {
       title: 'دليل التوازن الغذائي والحصص اليومية',
@@ -880,6 +882,8 @@ export const STRINGS = {
       notePlaceholder: 'اكتب توجيهك أو ملاحظتك للاعب...',
       sendNoteBtn: 'إرسال الملاحظة',
       deleteNote: 'حذف',
+      loadMore: 'عرض المزيد (20)',
+      loadingMore: 'جارٍ التحميل...',
       syncStatusLive: 'تتم المزامنة لحظياً مع حسابك السحابي',
       checkingAccount: 'جارٍ التحقق من حالة الحساب...',
       signedInAs: (email: string) => `مسجّل الدخول بـ ${email}`,
@@ -899,6 +903,11 @@ export const STRINGS = {
       apkAuthBackBtn: 'العودة إلى التطبيق',
       accountLoadError: 'تعذر تحميل بيانات حسابك من السحابة حالياً. تحقق من الاتصال ثم أعد المحاولة.',
       tryRedirectSignInBtn: 'المحاولة بطريقة بديلة (إعادة التوجيه)',
+      deleteAccountBtn: 'حذف الحساب والبيانات السحابية',
+      deleteAccountConfirm: 'هل أنت متأكد من حذف حسابك السحابي وبيانات التمرين والملاحظات المرتبطة به نهائياً؟ لا يمكن التراجع عن هذه الخطوة.',
+      deleteAccountYes: 'تأكيد الحذف النهائي',
+      deleteAccountCancel: 'إلغاء',
+      deletingAccount: 'جارٍ حذف الحساب...',
       errors: {
         popupBlocked:
           'تم حظر نافذة تسجيل الدخول من المتصفح. اسمح بالنوافذ المنبثقة أو افتح التطبيق في نافذة متصفح مستقلة.',
@@ -1082,6 +1091,8 @@ export const STRINGS = {
       ] as readonly { step: string; title: string; desc: string }[],
       footerCopyright: '© Strength and fitness — الإصدار v2.0.1 — جميع الحقوق محفوظة',
       footerBackToApp: 'الانتقال إلى التطبيق',
+      privacyPolicyLink: 'سياسة الخصوصية',
+      deleteAccountLink: 'حذف الحساب',
     },
   },
   en: {
@@ -1686,6 +1697,7 @@ export const STRINGS = {
       openOnYoutube: 'Watch on YouTube',
       closeVideo: 'Close',
       emptyResults: 'No exercises match your current search or filter. Try clearing the search box.',
+      loadMore: (remaining: number) => `Load More (${remaining} remaining)`,
       targetRange: (min: number, max: number, sets: number) => `${sets} sets · ${min}–${max} reps`,
       muscles: {
         chest: 'Chest',
@@ -1789,6 +1801,7 @@ export const STRINGS = {
       logMealBtn: "Add to Today's Meals",
       loggedNotice: "Added to today's meals!",
       emptyState: 'No recipes match your current filter.',
+      loadMore: (remaining: number) => `Load More (${remaining} remaining)`,
     },
     nutritionGuide: {
       title: 'Balanced Nutrition & Daily Portions Guide',
@@ -1954,6 +1967,8 @@ export const STRINGS = {
       notePlaceholder: 'Write guidance or feedback for this trainee...',
       sendNoteBtn: 'Send Note',
       deleteNote: 'Delete',
+      loadMore: 'Load More (20)',
+      loadingMore: 'Loading...',
       syncStatusLive: 'Synced live with your cloud account',
       checkingAccount: 'Checking your cloud account...',
       signedInAs: (email: string) => `Signed in as ${email}`,
@@ -1973,6 +1988,11 @@ export const STRINGS = {
       apkAuthBackBtn: 'Return to App',
       accountLoadError: 'Could not load your cloud account right now. Check your connection and retry.',
       tryRedirectSignInBtn: 'Try Redirect Sign-In',
+      deleteAccountBtn: 'Delete Account & Cloud Data',
+      deleteAccountConfirm: 'Permanently delete your cloud account, linked coach/trainee profile, and synced records? This cannot be undone.',
+      deleteAccountYes: 'Yes, Delete Account',
+      deleteAccountCancel: 'Cancel',
+      deletingAccount: 'Deleting account...',
       errors: {
         popupBlocked:
           'Google sign-in popup was blocked by your browser. Allow popups or open the app in a standalone browser tab.',
@@ -2156,6 +2176,8 @@ export const STRINGS = {
       ] as readonly { step: string; title: string; desc: string }[],
       footerCopyright: '© Strength and fitness · v2.0.1 — All rights reserved',
       footerBackToApp: 'Open App',
+      privacyPolicyLink: 'Privacy Policy',
+      deleteAccountLink: 'Delete Account',
     },
   },
 } as const;

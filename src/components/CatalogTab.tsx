@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Check, Dumbbell, Home, Play, PlayCircle, Plus, Search } from 'lucide-react';
 import {
   EXERCISE_CATALOG,
@@ -7,7 +7,10 @@ import {
 } from '../domain/exerciseCatalog';
 import { getStrings } from '../domain/i18n';
 import { Exercise, Language, MuscleGroup, PlanTier } from '../domain/types';
+import { useDebouncedValue } from '../hooks/useDebouncedValue';
 import { GoogleAdSenseBanner } from './GoogleAdSenseBanner';
+
+const CATALOG_PAGE_LIMIT = 20;
 
 interface CatalogTabProps {
   lang: Language;
@@ -43,8 +46,14 @@ export function CatalogTab({
   const t = getStrings(lang).catalog;
   const workoutT = getStrings(lang).workout;
   const [query, setQuery] = useState('');
+  const debouncedQuery = useDebouncedValue(query, 320);
   const [envFilter, setEnvFilter] = useState<'all' | 'home' | 'gym'>('all');
   const [selectedMuscle, setSelectedMuscle] = useState<'all' | MuscleGroup>('all');
+  const [visibleCount, setVisibleCount] = useState(CATALOG_PAGE_LIMIT);
+
+  useEffect(() => {
+    setVisibleCount(CATALOG_PAGE_LIMIT);
+  }, [debouncedQuery, envFilter, selectedMuscle]);
 
   const homeTemplates = useMemo(
     () => WORKOUT_TEMPLATES.filter((tpl) => tpl.category === 'home'),
@@ -52,7 +61,7 @@ export function CatalogTab({
   );
 
   const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
+    const q = debouncedQuery.trim().toLowerCase();
     return EXERCISE_CATALOG.filter((ex) => {
       if (envFilter === 'home' && ex.equipment !== 'bodyweight') return false;
       if (envFilter === 'gym' && ex.equipment === 'bodyweight') return false;
@@ -64,11 +73,16 @@ export function CatalogTab({
         t.muscles[ex.muscle].toLowerCase().includes(q)
       );
     });
-  }, [envFilter, query, selectedMuscle, t.muscles]);
+  }, [envFilter, debouncedQuery, selectedMuscle, t.muscles]);
+
+  const visibleExercises = useMemo(
+    () => filtered.slice(0, visibleCount),
+    [filtered, visibleCount]
+  );
 
   const showHomeRoutines =
     envFilter === 'home' ||
-    (envFilter === 'all' && !query.trim() && selectedMuscle === 'all');
+    (envFilter === 'all' && !debouncedQuery.trim() && selectedMuscle === 'all');
 
   return (
     <div className="space-y-6">
@@ -186,67 +200,83 @@ export function CatalogTab({
           {t.emptyResults}
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {filtered.map((exercise) => {
-            const inSession = activeExerciseIds.includes(exercise.id);
-            return (
-              <article
-                key={exercise.id}
-                className="card-hover rounded-2xl border border-slate-200 bg-white dm-card p-5 flex flex-col justify-between gap-4"
+        <div className="space-y-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            {visibleExercises.map((exercise) => {
+              const inSession = activeExerciseIds.includes(exercise.id);
+              return (
+                <article
+                  key={exercise.id}
+                  className="card-hover rounded-2xl border border-slate-200 bg-white dm-card p-5 flex flex-col justify-between gap-4"
+                >
+                  <div>
+                    <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">
+                      {exercise.name[lang]}
+                    </h3>
+                    <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                      {t.muscles[exercise.muscle]} · {t.equipment[exercise.equipment]} ·{' '}
+                      {t.targetRange(
+                        exercise.repRangeMin,
+                        exercise.repRangeMax,
+                        exercise.defaultSets
+                      )}
+                    </p>
+                    <p className="mt-3 text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+                      {exercise.cues[lang]}
+                    </p>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => onWatchVideo(exercise)}
+                      className="pressable min-h-[44px] px-3.5 py-2 rounded-xl border border-slate-200 bg-slate-50 dm-btn-secondary hover:bg-slate-100 text-slate-800 dark:text-slate-100 text-xs font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0"
+                    >
+                      <PlayCircle className="w-4 h-4 text-teal-600 dark:text-teal-400" />
+                      <span>{t.watchVideo}</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => onAddExercise(exercise)}
+                      disabled={inSession}
+                      className={`pressable min-h-[44px] flex-1 px-4 py-2 rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap ${
+                        inSession
+                          ? 'bg-teal-50 dark:bg-teal-950/50 text-teal-700 dark:text-teal-300 border border-teal-200 dark:border-teal-800'
+                          : 'bg-teal-600 hover:bg-teal-700 text-white'
+                      }`}
+                    >
+                      {inSession ? (
+                        <>
+                          <Check className="w-4 h-4 shrink-0" />
+                          <span>{t.added}</span>
+                        </>
+                      ) : (
+                        <>
+                          <Plus className="w-4 h-4 shrink-0" />
+                          <span>{t.addToSession}</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+
+          {filtered.length > visibleCount && (
+            <div className="flex justify-center pt-2">
+              <button
+                type="button"
+                onClick={() =>
+                  setVisibleCount((prev) => prev + CATALOG_PAGE_LIMIT)
+                }
+                className="min-h-[44px] px-6 py-2.5 rounded-xl border border-slate-200 bg-white dm-btn-secondary hover:bg-slate-50 text-slate-800 dark:text-slate-100 text-xs sm:text-sm font-semibold transition-colors"
               >
-                <div>
-                  <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">
-                    {exercise.name[lang]}
-                  </h3>
-                  <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                    {t.muscles[exercise.muscle]} · {t.equipment[exercise.equipment]} ·{' '}
-                    {t.targetRange(
-                      exercise.repRangeMin,
-                      exercise.repRangeMax,
-                      exercise.defaultSets
-                    )}
-                  </p>
-                  <p className="mt-3 text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
-                    {exercise.cues[lang]}
-                  </p>
-                </div>
-
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => onWatchVideo(exercise)}
-                    className="pressable min-h-[44px] px-3.5 py-2 rounded-xl border border-slate-200 bg-slate-50 dm-btn-secondary hover:bg-slate-100 text-slate-800 dark:text-slate-100 text-xs font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0"
-                  >
-                    <PlayCircle className="w-4 h-4 text-teal-600 dark:text-teal-400" />
-                    <span>{t.watchVideo}</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => onAddExercise(exercise)}
-                    disabled={inSession}
-                    className={`pressable min-h-[44px] flex-1 px-4 py-2 rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap ${
-                      inSession
-                        ? 'bg-teal-50 dark:bg-teal-950/50 text-teal-700 dark:text-teal-300 border border-teal-200 dark:border-teal-800'
-                        : 'bg-teal-600 hover:bg-teal-700 text-white'
-                    }`}
-                  >
-                    {inSession ? (
-                      <>
-                        <Check className="w-4 h-4 shrink-0" />
-                        <span>{t.added}</span>
-                      </>
-                    ) : (
-                      <>
-                        <Plus className="w-4 h-4 shrink-0" />
-                        <span>{t.addToSession}</span>
-                      </>
-                    )}
-                  </button>
-                </div>
-              </article>
-            );
-          })}
+                {t.loadMore(filtered.length - visibleCount)}
+              </button>
+            </div>
+          )}
         </div>
       )}
 

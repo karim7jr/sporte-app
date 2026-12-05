@@ -22,13 +22,19 @@ export function AppCoverShowcase({
       className="animate-card-enter relative overflow-hidden rounded-2xl border border-slate-800 dark:border-[#26354d] bg-slate-950 text-white shadow-sm dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.06),0_12px_30px_-10px_rgba(0,0,0,0.65)]"
     >
       {!coverFailed ? (
-        <img
-          src="/assets/aistudio/4003324e-5c24-4e69-98ba-daf9e6f41697_b11a0125.jpeg"
-          alt={cover.title}
-          referrerPolicy="no-referrer"
-          onError={() => setCoverFailed(true)}
-          className="absolute inset-0 h-full w-full object-cover object-center opacity-85"
-        />
+        <picture>
+          <source srcSet="/hero-cover.webp" type="image/webp" />
+          <img
+            src="/assets/aistudio/4003324e-5c24-4e69-98ba-daf9e6f41697_b11a0125.jpeg"
+            alt={cover.title}
+            width={1280}
+            height={714}
+            decoding="async"
+            referrerPolicy="no-referrer"
+            onError={() => setCoverFailed(true)}
+            className="absolute inset-0 h-full w-full object-cover object-center opacity-85"
+          />
+        </picture>
       ) : (
         <div
           aria-hidden="true"
@@ -44,12 +50,19 @@ export function AppCoverShowcase({
 
       <div className="relative z-10 flex flex-col sm:flex-row sm:items-end justify-between gap-4 p-5 sm:p-7 min-h-[168px] sm:min-h-[195px]">
         <div className="flex items-start sm:items-center gap-3.5 sm:gap-4 max-w-2xl">
-          <img
-            src="/app-logo.png"
-            alt={t.appName}
-            referrerPolicy="no-referrer"
-            className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl border border-white/15 object-cover shrink-0 shadow-lg"
-          />
+          <picture className="shrink-0">
+            <source srcSet="/app-logo-thumb.webp" type="image/webp" />
+            <img
+              src="/app-logo.png"
+              alt={t.appName}
+              width={64}
+              height={64}
+              loading="lazy"
+              decoding="async"
+              referrerPolicy="no-referrer"
+              className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl border border-white/15 object-cover shrink-0 shadow-lg"
+            />
+          </picture>
           <div className="min-w-0 space-y-1">
             <h1 className="text-lg sm:text-2xl font-bold tracking-tight text-white [text-wrap:balance]">
               {cover.title}

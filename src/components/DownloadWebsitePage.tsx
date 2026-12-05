@@ -28,6 +28,10 @@ import {
 import { getStrings } from '../domain/i18n';
 import { Language, ThemeMode } from '../domain/types';
 import { usePWAInstall } from '../hooks/usePWAInstall';
+import { getCached, setCached } from '../storage/smartCache';
+
+const APK_STATUS_CACHE_KEY = 'apk_status';
+const APK_STATUS_TTL_MS = 5 * 60 * 1000;
 
 interface DownloadWebsitePageProps {
   lang: Language;
@@ -35,6 +39,8 @@ interface DownloadWebsitePageProps {
   onToggleLanguage: () => void;
   onToggleTheme: () => void;
   onOpenWebApp: () => void;
+  onOpenPrivacyPolicy?: () => void;
+  onOpenDeleteAccount?: () => void;
 }
 
 export function DownloadWebsitePage({
@@ -43,6 +49,8 @@ export function DownloadWebsitePage({
   onToggleLanguage,
   onToggleTheme,
   onOpenWebApp,
+  onOpenPrivacyPolicy,
+  onOpenDeleteAccount,
 }: DownloadWebsitePageProps) {
   const t = getStrings(lang);
   const w = t.website;
@@ -59,12 +67,24 @@ export function DownloadWebsitePage({
       setApkUrl(configuredApkUrl);
       return;
     }
+    const cachedStatus = getCached<{ available?: boolean; url?: string | null }>(
+      APK_STATUS_CACHE_KEY
+    );
+    if (cachedStatus) {
+      if (cachedStatus.available && typeof cachedStatus.url === 'string') {
+        setApkUrl(cachedStatus.url);
+      }
+      return;
+    }
     let cancelled = false;
     fetch('/api/apk-status')
       .then((res) => (res.ok ? res.json() : null))
       .then((data: { available?: boolean; url?: string | null } | null) => {
-        if (!cancelled && data?.available && typeof data.url === 'string') {
-          setApkUrl(data.url);
+        if (!cancelled && data) {
+          setCached(APK_STATUS_CACHE_KEY, data, APK_STATUS_TTL_MS);
+          if (data.available && typeof data.url === 'string') {
+            setApkUrl(data.url);
+          }
         }
       })
       .catch(() => {
@@ -138,12 +158,18 @@ export function DownloadWebsitePage({
       <header className="sticky top-0 z-30 h-16 border-b border-slate-200 bg-white/90 dm-nav backdrop-blur-md">
         <div className="max-w-6xl mx-auto h-full px-3 sm:px-6 flex items-center justify-between gap-2 sm:gap-4">
           <div className="flex items-center gap-2 sm:gap-3 min-w-0">
-            <img
-              src="/app-logo.png"
-              alt={t.appName}
-              referrerPolicy="no-referrer"
-              className="w-7 h-7 sm:w-9 sm:h-9 rounded-xl object-cover shrink-0 border border-slate-200 dark:border-[#2a384f]"
-            />
+            <picture className="shrink-0">
+              <source srcSet="/app-logo-thumb.webp" type="image/webp" />
+              <img
+                src="/app-logo.png"
+                alt={t.appName}
+                width={36}
+                height={36}
+                decoding="async"
+                referrerPolicy="no-referrer"
+                className="w-7 h-7 sm:w-9 sm:h-9 rounded-xl object-cover shrink-0 border border-slate-200 dark:border-[#2a384f]"
+              />
+            </picture>
             <span className="text-[13px] sm:text-lg font-bold tracking-tight text-slate-900 dark:text-slate-50 truncate">
               {w.brandLine}
             </span>
@@ -213,13 +239,19 @@ export function DownloadWebsitePage({
           className="relative overflow-hidden rounded-3xl border border-slate-800 dark:border-[#26354d] bg-slate-950 text-white shadow-xl"
         >
           {!coverFailed ? (
-            <img
-              src="/assets/aistudio/4003324e-5c24-4e69-98ba-daf9e6f41697_b11a0125.jpeg"
-              alt={w.heroTitle}
-              referrerPolicy="no-referrer"
-              onError={() => setCoverFailed(true)}
-              className="absolute inset-0 h-full w-full object-cover object-center opacity-80"
-            />
+            <picture>
+              <source srcSet="/hero-cover.webp" type="image/webp" />
+              <img
+                src="/assets/aistudio/4003324e-5c24-4e69-98ba-daf9e6f41697_b11a0125.jpeg"
+                alt={w.heroTitle}
+                width={1280}
+                height={714}
+                decoding="async"
+                referrerPolicy="no-referrer"
+                onError={() => setCoverFailed(true)}
+                className="absolute inset-0 h-full w-full object-cover object-center opacity-80"
+              />
+            </picture>
           ) : (
             <div
               aria-hidden="true"
@@ -233,12 +265,19 @@ export function DownloadWebsitePage({
 
           <div className="relative z-10 p-6 sm:p-10 lg:p-12 flex flex-col lg:flex-row lg:items-center justify-between gap-8">
             <div className="flex flex-col sm:flex-row items-start gap-5 max-w-3xl">
-              <img
-                src="/app-logo.png"
-                alt={t.appName}
-                referrerPolicy="no-referrer"
-                className="w-20 h-20 sm:w-24 sm:h-24 rounded-2xl border border-white/15 object-cover shrink-0 shadow-2xl"
-              />
+              <picture className="shrink-0">
+                <source srcSet="/app-logo.webp" type="image/webp" />
+                <img
+                  src="/app-logo.png"
+                  alt={t.appName}
+                  width={96}
+                  height={96}
+                  loading="lazy"
+                  decoding="async"
+                  referrerPolicy="no-referrer"
+                  className="w-20 h-20 sm:w-24 sm:h-24 rounded-2xl border border-white/15 object-cover shrink-0 shadow-2xl"
+                />
+              </picture>
               <div className="space-y-3 min-w-0">
                 <p className="text-xs sm:text-sm font-medium text-teal-300 tracking-wide">
                   {w.metaLine}
@@ -460,7 +499,33 @@ export function DownloadWebsitePage({
       {/* Quiet Footer */}
       <footer className="border-t border-slate-200 dark:border-[#1d2738] bg-white/70 dm-card-muted">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 py-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs sm:text-sm text-slate-600 dark:text-slate-400">
-          <p>{w.footerCopyright}</p>
+          <div className="flex flex-wrap items-center justify-center sm:justify-start gap-4">
+            <p>{w.footerCopyright}</p>
+            <a
+              href="/privacy-policy"
+              onClick={(e) => {
+                if (onOpenPrivacyPolicy) {
+                  e.preventDefault();
+                  onOpenPrivacyPolicy();
+                }
+              }}
+              className="font-semibold text-teal-700 dark:text-teal-300 hover:underline"
+            >
+              {w.privacyPolicyLink}
+            </a>
+            <a
+              href="/delete-account"
+              onClick={(e) => {
+                if (onOpenDeleteAccount) {
+                  e.preventDefault();
+                  onOpenDeleteAccount();
+                }
+              }}
+              className="font-semibold text-slate-600 dark:text-slate-300 hover:underline"
+            >
+              {w.deleteAccountLink}
+            </a>
+          </div>
           <button
             type="button"
             onClick={onOpenWebApp}

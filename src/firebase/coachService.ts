@@ -1,20 +1,37 @@
-import { User } from 'firebase/auth';
+import { reauthenticateWithPopup, User } from 'firebase/auth';
 import {
   collection,
   deleteDoc,
   doc,
+  DocumentData,
   getDoc,
   getDocs,
+  limit,
   onSnapshot,
+  orderBy,
+  Query,
   query,
+  QueryDocumentSnapshot,
+  QuerySnapshot,
   serverTimestamp,
   setDoc,
+  startAfter,
   updateDoc,
   where,
   writeBatch,
 } from 'firebase/firestore';
 import { SavedWorkoutSession } from '../domain/types';
-import { db, handleFirestoreError, OperationType } from './firebase';
+import {
+  getCached,
+  invalidateCache,
+  invalidateCachePrefix,
+  setCached,
+} from '../storage/smartCache';
+import { db, googleProvider, handleFirestoreError, OperationType } from './firebase';
+
+export const FIRESTORE_PAGE_LIMIT = 20;
+const ACCOUNT_CACHE_TTL_MS = 5 * 60 * 1000;
+const COACH_CODE_CACHE_TTL_MS = 10 * 60 * 1000;
 
 export type AccountType = 'trainee' | 'coach';
 
@@ -75,6 +92,25 @@ export interface CoachNoteDoc {
   createdAtMs: number;
 }
 
+export interface PaginatedResult<T> {
+  items: T[];
+  lastDoc: QueryDocumentSnapshot<DocumentData> | null;
+  hasMore: boolean;
+}
+
+export function getCachedUserAccount(uid: string): UserAccount | null {
+  return getCached<UserAccount>(`user_account:${uid}`);
+}
+
+export function clearAccountCaches(uid?: string): void {
+  if (uid) {
+    invalidateCache(`user_account:${uid}`);
+  } else {
+    invalidateCachePrefix('user_account:');
+  }
+  invalidateCachePrefix('coach_code:');
+}
+
 function generateCoachCode(): string {
   const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   let result = '';
@@ -130,19 +166,39 @@ function buildTraineeProgressFields(
   };
 }
 
+function mapCoachNoteDoc(d: QueryDocumentSnapshot<DocumentData>): CoachNoteDoc {
+  const dData = d.data();
+  const ts = dData.createdAt;
+  const createdAtMs =
+    ts && typeof ts.toMillis === 'function' ? ts.toMillis() : Date.now();
+  return {
+    noteId: String(dData.noteId),
+    traineeId: String(dData.traineeId),
+    coachId: String(dData.coachId),
+    coachName: String(dData.coachName),
+    message: String(dData.message),
+    createdAtMs,
+  };
+}
+
 export async function fetchUserAccount(uid: string): Promise<UserAccount | null> {
   const path = `users/${uid}`;
   try {
     const snap = await getDoc(doc(db, 'users', uid));
-    if (!snap.exists()) return null;
+    if (!snap.exists()) {
+      invalidateCache(`user_account:${uid}`);
+      return null;
+    }
     const d = snap.data();
-    return {
+    const acc: UserAccount = {
       uid: String(d.uid ?? uid),
       displayName: String(d.displayName ?? ''),
       accountType: d.accountType === 'coach' ? 'coach' : 'trainee',
       coachCode: String(d.coachCode ?? ''),
       coachId: String(d.coachId ?? ''),
     };
+    setCached(`user_account:${uid}`, acc, ACCOUNT_CACHE_TTL_MS);
+    return acc;
   } catch (error) {
     handleFirestoreError(error, OperationType.GET, path);
   }
@@ -197,6 +253,7 @@ export async function createAccount(
         }
       }
 
+      setCached(`user_account:${user.uid}`, existingAcc, ACCOUNT_CACHE_TTL_MS);
       return existingAcc;
     }
   } catch (error) {
@@ -258,13 +315,15 @@ export async function createAccount(
 
   try {
     await batch.commit();
-    return {
+    const createdAccount: UserAccount = {
       uid: user.uid,
       displayName,
       accountType,
       coachCode,
       coachId: '',
     };
+    setCached(`user_account:${user.uid}`, createdAccount, ACCOUNT_CACHE_TTL_MS);
+    return createdAccount;
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, `users/${user.uid}`);
   }
@@ -273,58 +332,90 @@ export async function createAccount(
 export async function lookupCoachByCode(rawCode: string): Promise<CoachInfo | null> {
   const code = rawCode.trim().toUpperCase();
   if (!/^[A-Z0-9]{4,12}$/.test(code)) return null;
+
+  const cacheKey = `coach_code:${code}`;
+  const cached = getCached<CoachInfo>(cacheKey);
+  if (cached) return cached;
+
   const path = `coach_codes/${code}`;
   try {
     const snap = await getDoc(doc(db, 'coach_codes', code));
     if (!snap.exists()) return null;
     const d = snap.data();
-    return {
+    const info: CoachInfo = {
       code: String(d.code),
       coachId: String(d.coachId),
       coachName: String(d.coachName),
     };
+    setCached(cacheKey, info, COACH_CODE_CACHE_TTL_MS);
+    return info;
   } catch (error) {
     handleFirestoreError(error, OperationType.GET, path);
   }
 }
 
-export async function linkTraineeToCoach(traineeUid: string, rawCode: string): Promise<CoachInfo | null> {
+async function updateSessionsCoachIdPaginated(
+  traineeUid: string,
+  nextCoachId: string
+): Promise<void> {
+  const sessionsCol = collection(db, 'trainee_progress', traineeUid, 'sessions');
+  let cursor: QueryDocumentSnapshot<DocumentData> | null = null;
+  let updatedAccountDocs = false;
+
+  while (true) {
+    const pageQuery: Query<DocumentData> = cursor
+      ? query(
+          sessionsCol,
+          where('traineeId', '==', traineeUid),
+          orderBy('startedAt', 'desc'),
+          startAfter(cursor),
+          limit(FIRESTORE_PAGE_LIMIT)
+        )
+      : query(
+          sessionsCol,
+          where('traineeId', '==', traineeUid),
+          orderBy('startedAt', 'desc'),
+          limit(FIRESTORE_PAGE_LIMIT)
+        );
+
+    const snap: QuerySnapshot<DocumentData> = await getDocs(pageQuery);
+    const batch = writeBatch(db);
+
+    if (!updatedAccountDocs) {
+      batch.update(doc(db, 'users', traineeUid), {
+        coachId: nextCoachId,
+        updatedAt: serverTimestamp(),
+      });
+      batch.update(doc(db, 'trainee_progress', traineeUid), {
+        coachId: nextCoachId,
+        updatedAt: serverTimestamp(),
+      });
+      updatedAccountDocs = true;
+    }
+
+    snap.docs.forEach((sDoc) => {
+      batch.update(sDoc.ref, { coachId: nextCoachId });
+    });
+
+    await batch.commit();
+
+    if (snap.docs.length < FIRESTORE_PAGE_LIMIT) {
+      break;
+    }
+    cursor = snap.docs[snap.docs.length - 1];
+  }
+}
+
+export async function linkTraineeToCoach(
+  traineeUid: string,
+  rawCode: string
+): Promise<CoachInfo | null> {
   const coach = await lookupCoachByCode(rawCode);
   if (!coach) return null;
 
   try {
-    const sessionsSnap = await getDocs(
-      query(
-        collection(db, 'trainee_progress', traineeUid, 'sessions'),
-        where('traineeId', '==', traineeUid)
-      )
-    );
-
-    const primaryBatch = writeBatch(db);
-    primaryBatch.update(doc(db, 'users', traineeUid), {
-      coachId: coach.coachId,
-      updatedAt: serverTimestamp(),
-    });
-    primaryBatch.update(doc(db, 'trainee_progress', traineeUid), {
-      coachId: coach.coachId,
-      updatedAt: serverTimestamp(),
-    });
-
-    const sessionDocs = sessionsSnap.docs;
-    const firstSlice = sessionDocs.slice(0, 450);
-    firstSlice.forEach((sDoc) => {
-      primaryBatch.update(sDoc.ref, { coachId: coach.coachId });
-    });
-    await primaryBatch.commit();
-
-    for (let i = 450; i < sessionDocs.length; i += 450) {
-      const followBatch = writeBatch(db);
-      sessionDocs.slice(i, i + 450).forEach((sDoc) => {
-        followBatch.update(sDoc.ref, { coachId: coach.coachId });
-      });
-      await followBatch.commit();
-    }
-
+    await updateSessionsCoachIdPaginated(traineeUid, coach.coachId);
+    invalidateCache(`user_account:${traineeUid}`);
     return coach;
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, `trainee_progress/${traineeUid}`);
@@ -333,36 +424,8 @@ export async function linkTraineeToCoach(traineeUid: string, rawCode: string): P
 
 export async function unlinkTraineeFromCoach(traineeUid: string): Promise<void> {
   try {
-    const sessionsSnap = await getDocs(
-      query(
-        collection(db, 'trainee_progress', traineeUid, 'sessions'),
-        where('traineeId', '==', traineeUid)
-      )
-    );
-
-    const primaryBatch = writeBatch(db);
-    primaryBatch.update(doc(db, 'users', traineeUid), {
-      coachId: '',
-      updatedAt: serverTimestamp(),
-    });
-    primaryBatch.update(doc(db, 'trainee_progress', traineeUid), {
-      coachId: '',
-      updatedAt: serverTimestamp(),
-    });
-
-    const sessionDocs = sessionsSnap.docs;
-    sessionDocs.slice(0, 450).forEach((sDoc) => {
-      primaryBatch.update(sDoc.ref, { coachId: '' });
-    });
-    await primaryBatch.commit();
-
-    for (let i = 450; i < sessionDocs.length; i += 450) {
-      const followBatch = writeBatch(db);
-      sessionDocs.slice(i, i + 450).forEach((sDoc) => {
-        followBatch.update(sDoc.ref, { coachId: '' });
-      });
-      await followBatch.commit();
-    }
+    await updateSessionsCoachIdPaginated(traineeUid, '');
+    invalidateCache(`user_account:${traineeUid}`);
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, `trainee_progress/${traineeUid}`);
   }
@@ -413,7 +476,10 @@ export async function syncCompletedSession(
     session.exercises.reduce((sum, e) => sum + e.sets.length, 0)
   );
   const startedAt = safeInt(session.startedAt, 0, Number.MAX_SAFE_INTEGER, Date.now());
-  const finishedAt = Math.max(startedAt, safeInt(session.finishedAt, startedAt, Number.MAX_SAFE_INTEGER, startedAt));
+  const finishedAt = Math.max(
+    startedAt,
+    safeInt(session.finishedAt, startedAt, Number.MAX_SAFE_INTEGER, startedAt)
+  );
   try {
     await setDoc(doc(db, 'trainee_progress', traineeUid, 'sessions', safeId), {
       sessionId: safeId,
@@ -454,20 +520,29 @@ export async function sendCoachNote(
   coachName: string,
   traineeId: string,
   rawMessage: string
-): Promise<void> {
+): Promise<CoachNoteDoc | null> {
   const message = clampStr(rawMessage, 500);
-  if (!message) return;
+  if (!message) return null;
   const noteId = `note_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+  const cleanCoachName = clampStr(coachName, 80, 'Coach');
   const path = `trainee_progress/${traineeId}/coach_notes/${noteId}`;
   try {
     await setDoc(doc(db, 'trainee_progress', traineeId, 'coach_notes', noteId), {
       noteId,
       traineeId,
       coachId,
-      coachName: clampStr(coachName, 80, 'Coach'),
+      coachName: cleanCoachName,
       message,
       createdAt: serverTimestamp(),
     });
+    return {
+      noteId,
+      traineeId,
+      coachId,
+      coachName: cleanCoachName,
+      message,
+      createdAtMs: Date.now(),
+    };
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, path);
   }
@@ -492,17 +567,20 @@ export function subscribeUserAccount(
     doc(db, 'users', uid),
     (snap) => {
       if (!snap.exists()) {
+        invalidateCache(`user_account:${uid}`);
         onData(null);
         return;
       }
       const d = snap.data();
-      onData({
+      const acc: UserAccount = {
         uid: String(d.uid ?? uid),
         displayName: String(d.displayName ?? ''),
         accountType: d.accountType === 'coach' ? 'coach' : 'trainee',
         coachCode: String(d.coachCode ?? ''),
         coachId: String(d.coachId ?? ''),
-      });
+      };
+      setCached(`user_account:${uid}`, acc, ACCOUNT_CACHE_TTL_MS);
+      onData(acc);
     },
     (error) => {
       try {
@@ -539,18 +617,33 @@ export function subscribeTraineeSelfProgress(
   );
 }
 
+/**
+ * Requires Firestore Composite Index on `trainee_progress`:
+ *   coachId ASC, updatedAt DESC
+ */
 export function subscribeCoachTrainees(
   coachUid: string,
-  onData: (trainees: TraineeProgressDoc[]) => void,
+  onData: (page: PaginatedResult<TraineeProgressDoc>) => void,
   onError: (err: unknown) => void
 ) {
   const path = 'trainee_progress';
-  const q = query(collection(db, 'trainee_progress'), where('coachId', '==', coachUid));
+  const q = query(
+    collection(db, 'trainee_progress'),
+    where('coachId', '==', coachUid),
+    orderBy('updatedAt', 'desc'),
+    limit(FIRESTORE_PAGE_LIMIT)
+  );
   return onSnapshot(
     q,
     (snap) => {
-      const list = snap.docs.map((d) => d.data() as TraineeProgressDoc);
-      onData(list);
+      const items = snap.docs.map((d) => d.data() as TraineeProgressDoc);
+      const lastDoc =
+        snap.docs.length > 0 ? snap.docs[snap.docs.length - 1] : null;
+      onData({
+        items,
+        lastDoc,
+        hasMore: snap.docs.length === FIRESTORE_PAGE_LIMIT,
+      });
     },
     (error) => {
       try {
@@ -562,25 +655,59 @@ export function subscribeCoachTrainees(
   );
 }
 
+export async function fetchMoreCoachTrainees(
+  coachUid: string,
+  cursorDoc: QueryDocumentSnapshot<DocumentData>
+): Promise<PaginatedResult<TraineeProgressDoc>> {
+  const path = 'trainee_progress';
+  try {
+    const q = query(
+      collection(db, 'trainee_progress'),
+      where('coachId', '==', coachUid),
+      orderBy('updatedAt', 'desc'),
+      startAfter(cursorDoc),
+      limit(FIRESTORE_PAGE_LIMIT)
+    );
+    const snap = await getDocs(q);
+    return {
+      items: snap.docs.map((d) => d.data() as TraineeProgressDoc),
+      lastDoc: snap.docs.length > 0 ? snap.docs[snap.docs.length - 1] : null,
+      hasMore: snap.docs.length === FIRESTORE_PAGE_LIMIT,
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+/**
+ * Requires Firestore Composite Indexes on `trainee_progress/{traineeId}/sessions`:
+ *   (coachId ASC, startedAt DESC) and (traineeId ASC, startedAt DESC)
+ */
 export function subscribeTraineeSessions(
   traineeId: string,
   viewerUid: string,
   viewerIsCoach: boolean,
-  onData: (sessions: TraineeSessionDoc[]) => void,
+  onData: (page: PaginatedResult<TraineeSessionDoc>) => void,
   onError: (err: unknown) => void
 ) {
   const path = `trainee_progress/${traineeId}/sessions`;
   const q = query(
     collection(db, 'trainee_progress', traineeId, 'sessions'),
-    where(viewerIsCoach ? 'coachId' : 'traineeId', '==', viewerUid)
+    where(viewerIsCoach ? 'coachId' : 'traineeId', '==', viewerUid),
+    orderBy('startedAt', 'desc'),
+    limit(FIRESTORE_PAGE_LIMIT)
   );
   return onSnapshot(
     q,
     (snap) => {
-      const list = snap.docs
-        .map((d) => d.data() as TraineeSessionDoc)
-        .sort((a, b) => b.startedAt - a.startedAt);
-      onData(list);
+      const items = snap.docs.map((d) => d.data() as TraineeSessionDoc);
+      const lastDoc =
+        snap.docs.length > 0 ? snap.docs[snap.docs.length - 1] : null;
+      onData({
+        items,
+        lastDoc,
+        hasMore: snap.docs.length === FIRESTORE_PAGE_LIMIT,
+      });
     },
     (error) => {
       try {
@@ -592,37 +719,61 @@ export function subscribeTraineeSessions(
   );
 }
 
+export async function fetchMoreTraineeSessions(
+  traineeId: string,
+  viewerUid: string,
+  viewerIsCoach: boolean,
+  cursorDoc: QueryDocumentSnapshot<DocumentData>
+): Promise<PaginatedResult<TraineeSessionDoc>> {
+  const path = `trainee_progress/${traineeId}/sessions`;
+  try {
+    const q = query(
+      collection(db, 'trainee_progress', traineeId, 'sessions'),
+      where(viewerIsCoach ? 'coachId' : 'traineeId', '==', viewerUid),
+      orderBy('startedAt', 'desc'),
+      startAfter(cursorDoc),
+      limit(FIRESTORE_PAGE_LIMIT)
+    );
+    const snap = await getDocs(q);
+    return {
+      items: snap.docs.map((d) => d.data() as TraineeSessionDoc),
+      lastDoc: snap.docs.length > 0 ? snap.docs[snap.docs.length - 1] : null,
+      hasMore: snap.docs.length === FIRESTORE_PAGE_LIMIT,
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+/**
+ * Requires Firestore Composite Indexes on `trainee_progress/{traineeId}/coach_notes`:
+ *   (coachId ASC, createdAt DESC) and (traineeId ASC, createdAt DESC)
+ */
 export function subscribeCoachNotes(
   traineeId: string,
   viewerUid: string,
   viewerIsCoach: boolean,
-  onData: (notes: CoachNoteDoc[]) => void,
+  onData: (page: PaginatedResult<CoachNoteDoc>) => void,
   onError: (err: unknown) => void
 ) {
   const path = `trainee_progress/${traineeId}/coach_notes`;
   const q = query(
     collection(db, 'trainee_progress', traineeId, 'coach_notes'),
-    where(viewerIsCoach ? 'coachId' : 'traineeId', '==', viewerUid)
+    where(viewerIsCoach ? 'coachId' : 'traineeId', '==', viewerUid),
+    orderBy('createdAt', 'desc'),
+    limit(FIRESTORE_PAGE_LIMIT)
   );
   return onSnapshot(
     q,
     (snap) => {
-      const list = snap.docs.map((d) => {
-        const dData = d.data();
-        const ts = dData.createdAt;
-        const createdAtMs =
-          ts && typeof ts.toMillis === 'function' ? ts.toMillis() : Date.now();
-        return {
-          noteId: String(dData.noteId),
-          traineeId: String(dData.traineeId),
-          coachId: String(dData.coachId),
-          coachName: String(dData.coachName),
-          message: String(dData.message),
-          createdAtMs,
-        };
+      const items = snap.docs.map(mapCoachNoteDoc);
+      const lastDoc =
+        snap.docs.length > 0 ? snap.docs[snap.docs.length - 1] : null;
+      onData({
+        items,
+        lastDoc,
+        hasMore: snap.docs.length === FIRESTORE_PAGE_LIMIT,
       });
-      list.sort((a, b) => b.createdAtMs - a.createdAtMs);
-      onData(list);
     },
     (error) => {
       try {
@@ -632,4 +783,113 @@ export function subscribeCoachNotes(
       }
     }
   );
+}
+
+export async function fetchMoreCoachNotes(
+  traineeId: string,
+  viewerUid: string,
+  viewerIsCoach: boolean,
+  cursorDoc: QueryDocumentSnapshot<DocumentData>
+): Promise<PaginatedResult<CoachNoteDoc>> {
+  const path = `trainee_progress/${traineeId}/coach_notes`;
+  try {
+    const q = query(
+      collection(db, 'trainee_progress', traineeId, 'coach_notes'),
+      where(viewerIsCoach ? 'coachId' : 'traineeId', '==', viewerUid),
+      orderBy('createdAt', 'desc'),
+      startAfter(cursorDoc),
+      limit(FIRESTORE_PAGE_LIMIT)
+    );
+    const snap = await getDocs(q);
+    return {
+      items: snap.docs.map(mapCoachNoteDoc),
+      lastDoc: snap.docs.length > 0 ? snap.docs[snap.docs.length - 1] : null,
+      hasMore: snap.docs.length === FIRESTORE_PAGE_LIMIT,
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+async function deleteTraineeSubcollectionPaginated(
+  traineeUid: string,
+  subcollectionName: 'sessions' | 'coach_notes'
+): Promise<void> {
+  const colRef = collection(db, 'trainee_progress', traineeUid, subcollectionName);
+  while (true) {
+    const snap = await getDocs(
+      query(
+        colRef,
+        where('traineeId', '==', traineeUid),
+        limit(FIRESTORE_PAGE_LIMIT)
+      )
+    );
+    if (snap.empty) {
+      break;
+    }
+    const batch = writeBatch(db);
+    snap.docs.forEach((docSnap) => {
+      batch.delete(docSnap.ref);
+    });
+    await batch.commit();
+    if (snap.docs.length < FIRESTORE_PAGE_LIMIT) {
+      break;
+    }
+  }
+}
+
+export async function deleteOwnAccountAndCloudData(
+  user: User,
+  knownAccount: UserAccount | null = null
+): Promise<void> {
+  let resolvedAccount = knownAccount;
+  if (!resolvedAccount) {
+    try {
+      resolvedAccount = await fetchUserAccount(user.uid);
+    } catch {
+      resolvedAccount = null;
+    }
+  }
+
+  try {
+    if (resolvedAccount?.accountType !== 'coach') {
+      await deleteTraineeSubcollectionPaginated(user.uid, 'sessions');
+      await deleteTraineeSubcollectionPaginated(user.uid, 'coach_notes');
+    }
+
+    const batch = writeBatch(db);
+    batch.delete(doc(db, 'users', user.uid, 'private', 'info'));
+    batch.delete(doc(db, 'users', user.uid));
+
+    if (resolvedAccount?.accountType === 'coach' && resolvedAccount.coachCode) {
+      const codeRef = doc(db, 'coach_codes', resolvedAccount.coachCode);
+      const codeSnap = await getDoc(codeRef);
+      if (codeSnap.exists()) {
+        batch.delete(codeRef);
+      }
+    } else {
+      batch.delete(doc(db, 'trainee_progress', user.uid));
+    }
+
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `users/${user.uid}`);
+  }
+
+  clearAccountCaches(user.uid);
+
+  try {
+    await user.delete();
+  } catch (error) {
+    const code =
+      typeof error === 'object' && error !== null && 'code' in error
+        ? String((error as { code?: unknown }).code ?? '')
+        : '';
+    if (code === 'auth/requires-recent-login') {
+      await reauthenticateWithPopup(user, googleProvider);
+      await user.delete();
+      return;
+    }
+    throw error;
+  }
 }

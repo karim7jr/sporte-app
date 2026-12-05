@@ -9,7 +9,6 @@ import {
 import {
   ExternalLink,
   Globe,
-  Loader2,
   RotateCcw,
   Send,
   Sparkles,
@@ -400,10 +399,11 @@ export function SmartAssistantDrawer({
               )}
 
               {loading && (
-                <div className="flex justify-start">
-                  <div className="rounded-2xl border border-slate-200 bg-slate-50 dm-block px-4 py-3 text-xs sm:text-sm text-slate-600 dark:text-slate-300 inline-flex items-center gap-2">
-                    <Loader2 className="w-4 h-4 animate-spin text-teal-600 dark:text-teal-400" />
-                    <span>{t.thinking}</span>
+                <div className="flex justify-start" aria-busy="true" aria-label={t.thinking}>
+                  <div className="w-full max-w-[82%] rounded-2xl border border-slate-200 bg-slate-50 dm-block px-4 py-3.5 space-y-2 animate-pulse">
+                    <div className="h-3.5 w-3/4 rounded bg-slate-200 dark:bg-slate-700" />
+                    <div className="h-3.5 w-11/12 rounded bg-slate-200/80 dark:bg-slate-800" />
+                    <div className="h-3.5 w-1/2 rounded bg-slate-200/80 dark:bg-slate-800" />
                   </div>
                 </div>
               )}
