@@ -836,7 +836,9 @@ export const STRINGS = {
       watchConnected: (name: string) => `متصل بـ ${name}`,
       watchNotConnected: 'غير متصل بساعة حالياً',
       watchUnsupportedNote:
-        'الربط المباشر عبر Web Bluetooth غير متاح في هذا المتصفح أو داخل نافذة المعاينة؛ يمكنك فتح التطبيق في Chrome على أندرويد، أو استخدام GPS الهاتف، أو استيراد ملف GPX / TCX من ساعتك.',
+        'الربط المباشر عبر Web Bluetooth غير متاح في هذا المتصفح أو داخل نافذة المعاينة؛ هذه الميزة متاحة لأجهزة Android والكمبيوتر فقط (عبر Chrome أو Edge). يمكنك استخدام GPS الهاتف أو استيراد ملف GPX / TCX من ساعتك.',
+      watchIosUnsupportedNote:
+        'ربط الساعة بالبلوتوث غير متاح على أجهزة آيفون وآيباد (iOS) لأن متصفح Safari لا يدعم تقنية Web Bluetooth من طرف Apple؛ هذه الميزة متاحة لأجهزة Android والكمبيوتر فقط. يمكنك استخدام تتبع GPS من الهاتف أو استيراد ملف GPX / TCX من ساعتك.',
       watchCancelled: 'تم إلغاء اختيار الساعة الذكية.',
       watchFailed: 'تعذر الاتصال بالساعة. تأكد من تفعيل البلوتوث وبث نبض القلب (HR Broadcast) في الساعة.',
       liveBpmLabel: 'نبض القلب المباشر',
@@ -907,11 +909,32 @@ export const STRINGS = {
         'ما أفضل المواصفات التي أبحث عنها عند شراء ساعة رياضية اقتصادية؟',
       ] as readonly string[],
       errors: {
-        missingKey: 'خدمة المساعد الذكي غير مفعّلة حالياً (مفتاح الخدمة غير مضبوط في الخادم).',
-        rateLimit: 'تم الوصول للحد المؤقت من الطلبات. انتظر قليلاً ثم أعد المحاولة.',
-        serviceBusy: 'خدمة المساعد الذكي تشهد ضغطاً عالياً حالياً. انتظر لحظات ثم أعد المحاولة.',
-        network: 'تعذر الاتصال بالمساعد الذكي. تحقق من الإنترنت وحاول مرة أخرى.',
-        generic: 'حدث خطأ غير متوقع أثناء الرد. حاول مرة أخرى.',
+        missingKey:
+          'خدمة المساعد الذكي غير مفعّلة حالياً: متغير البيئة GEMINI_API_KEY غير مضبوط في إعدادات الخادم (Vercel Environment Variables).',
+        invalidKey:
+          'مفتاح GEMINI_API_KEY غير صالح أو لا يملك صلاحية الوصول إلى Google Gemini API. تحقق من المفتاح في إعدادات الخادم.',
+        rateLimit:
+          'تم الوصول للحد المؤقت من طلبات Gemini API. انتظر قليلاً ثم أعد المحاولة.',
+        serviceBusy:
+          'خوادم Gemini تشهد ضغطاً عالياً حالياً. انتظر لحظات ثم أعد المحاولة.',
+        endpointNotFound:
+          'تعذر الوصول إلى مسار الخادم (/api/assistant/chat). تأكد من نشر دوال الخادم (Serverless Functions) على Vercel.',
+        modelNotFound:
+          'نموذج Gemini المطلوب غير متاح حالياً لهذا المفتاح.',
+        timeout:
+          'انتهت مهلة الاتصال بخدمة Gemini. أعد المحاولة أو أوقف خيار بحث الويب المباشر.',
+        invalidRequest:
+          'تعذر معالجة الرسالة: تأكد من كتابة نص واضح ثم أعد الإرسال.',
+        emptyResponse:
+          'عاد الخادم برد فارغ من الذكاء الاصطناعي. حاول إعادة صياغة سؤالك.',
+        network:
+          'تعذر الاتصال بالخادم (/api/assistant/chat). تحقق من اتصال الإنترنت وحاول مرة أخرى.',
+        serverError: (status: number, detail?: string) =>
+          detail
+            ? `تعذر الحصول على رد من المساعد الذكي (${status}): ${detail}`
+            : `تعذر الحصول على رد من الخادم (رمز الحالة ${status}). حاول مرة أخرى بعد قليل.`,
+        generic:
+          'تعذر إتمام الاتصال بالمساعد الذكي حالياً. تحقق من إعدادات الخادم واتصال الإنترنت ثم أعد المحاولة.',
         retryBtn: 'إعادة المحاولة',
       },
     },
@@ -2131,7 +2154,9 @@ export const STRINGS = {
       watchConnected: (name: string) => `Connected to ${name}`,
       watchNotConnected: 'No watch connected',
       watchUnsupportedNote:
-        'Direct Web Bluetooth is unavailable in this browser or preview frame. Open in Android Chrome, use phone GPS tracking, or import a GPX / TCX watch file.',
+        'Direct Web Bluetooth is unavailable in this browser or preview frame. This feature is available on Android and Desktop (Chrome/Edge) only. You can still use phone GPS tracking or import a GPX / TCX watch file.',
+      watchIosUnsupportedNote:
+        'Smartwatch Bluetooth pairing is unavailable on iPhone and iPad (iOS) because Apple Safari does not support Web Bluetooth. This feature is available on Android and Desktop only. You can still use phone GPS tracking or import a GPX / TCX file from your watch.',
       watchCancelled: 'Smartwatch pairing was cancelled.',
       watchFailed: 'Could not pair with watch. Enable Bluetooth and Heart Rate Broadcast on your smartwatch.',
       liveBpmLabel: 'Live Heart Rate',
@@ -2202,11 +2227,32 @@ export const STRINGS = {
         'What specs matter most when buying a budget GPS sports watch?',
       ] as readonly string[],
       errors: {
-        missingKey: 'Smart Assistant is unavailable right now (server API key is not configured).',
-        rateLimit: 'Temporary request limit reached. Please wait a moment and try again.',
-        serviceBusy: 'Smart Assistant is busy with high demand right now. Please try again in a moment.',
-        network: 'Could not reach the Smart Assistant. Check your connection and retry.',
-        generic: 'Something went wrong while generating a reply. Please try again.',
+        missingKey:
+          'Smart Assistant is not active yet: GEMINI_API_KEY is not configured in server Environment Variables.',
+        invalidKey:
+          'GEMINI_API_KEY is invalid or lacks permission for Google Gemini API. Check the key in server settings.',
+        rateLimit:
+          'Temporary Gemini API request limit reached. Please wait a moment and try again.',
+        serviceBusy:
+          'Gemini servers are experiencing high demand right now. Please try again in a moment.',
+        endpointNotFound:
+          'Could not reach server route (/api/assistant/chat). Verify that Vercel Serverless Functions are deployed.',
+        modelNotFound:
+          'The requested Gemini model is currently unavailable for this API key.',
+        timeout:
+          'Connection to Gemini timed out. Please retry or disable Live Web Search.',
+        invalidRequest:
+          'Could not process this message. Make sure your message text is valid and retry.',
+        emptyResponse:
+          'The AI returned an empty response. Try rephrasing your question.',
+        network:
+          'Could not connect to /api/assistant/chat. Check your internet connection and retry.',
+        serverError: (status: number, detail?: string) =>
+          detail
+            ? `Could not get a reply from Smart Assistant (${status}): ${detail}`
+            : `Server returned an error (HTTP ${status}). Please try again shortly.`,
+        generic:
+          'Could not complete the Smart Assistant request. Check server configuration and internet connection, then retry.',
         retryBtn: 'Retry',
       },
     },

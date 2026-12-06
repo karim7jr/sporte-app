@@ -8,6 +8,7 @@ import { RunTrackPoint, SavedRunSession } from '../domain/types';
 
 export interface SmartwatchState {
   supported: boolean;
+  isIos: boolean;
   connecting: boolean;
   connected: boolean;
   deviceName: string | null;
@@ -91,13 +92,27 @@ function parseRscMeasurement(dataView: DataView): {
   };
 }
 
+function detectIosDevice(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  const ua = navigator.userAgent || '';
+  const hasClassicIosUa =
+    /iPad|iPhone|iPod/i.test(ua) &&
+    !(typeof window !== 'undefined' && (window as Window & { MSStream?: unknown }).MSStream);
+  const isIpadOsDesktopUa =
+    navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1;
+  return hasClassicIosUa || isIpadOsDesktopUa;
+}
+
 export function useSmartwatchRun(bodyWeightKg: number = 72) {
+  const isIosDevice = detectIosDevice();
   const bleSupported =
+    !isIosDevice &&
     typeof navigator !== 'undefined' &&
     Boolean((navigator as NavigatorWithBluetooth).bluetooth);
 
   const [watch, setWatch] = useState<SmartwatchState>({
     supported: bleSupported,
+    isIos: isIosDevice,
     connecting: false,
     connected: false,
     deviceName: null,
@@ -188,7 +203,7 @@ export function useSmartwatchRun(bodyWeightKg: number = 72) {
 
   const connectSmartwatch = useCallback(async () => {
     const nav = navigator as NavigatorWithBluetooth;
-    if (!nav.bluetooth) {
+    if (isIosDevice || !nav.bluetooth) {
       setWatch((prev) => ({ ...prev, errorKey: 'unsupported' }));
       return false;
     }
@@ -295,6 +310,7 @@ export function useSmartwatchRun(bodyWeightKg: number = 72) {
 
       setWatch({
         supported: true,
+        isIos: false,
         connecting: false,
         connected: true,
         deviceName: device.name || 'Smartwatch',
@@ -315,7 +331,7 @@ export function useSmartwatchRun(bodyWeightKg: number = 72) {
       }));
       return false;
     }
-  }, []);
+  }, [isIosDevice]);
 
   const startGpsWatch = useCallback(() => {
     if (typeof navigator === 'undefined' || !navigator.geolocation) {

@@ -150,33 +150,72 @@ export function SmartAssistantDrawer({
         }),
       });
 
-      const payload = (await response.json().catch(() => ({}))) as {
+      const rawText = await response.text();
+      let payload: {
         reply?: string;
         sources?: GroundingSource[];
         webSearchFallback?: boolean;
         errorCode?: string;
         error?: string;
-      };
+      } = {};
+      if (rawText.trim()) {
+        try {
+          payload = JSON.parse(rawText) as typeof payload;
+        } catch {
+          payload = {};
+        }
+      }
 
       if (!response.ok) {
-        if (
-          payload.errorCode === 'MISSING_API_KEY' ||
-          payload.errorCode === 'API_KEY_INVALID'
-        ) {
+        const detail =
+          typeof payload.error === 'string' && payload.error.trim()
+            ? payload.error.trim()
+            : undefined;
+
+        if (payload.errorCode === 'MISSING_API_KEY') {
           setErrorMsg(t.errors.missingKey);
-        } else if (payload.errorCode === 'RATE_LIMITED') {
+        } else if (
+          payload.errorCode === 'API_KEY_INVALID' ||
+          response.status === 401 ||
+          response.status === 403
+        ) {
+          setErrorMsg(t.errors.invalidKey);
+        } else if (
+          payload.errorCode === 'RATE_LIMITED' ||
+          response.status === 429
+        ) {
           setErrorMsg(t.errors.rateLimit);
-        } else if (payload.errorCode === 'SERVICE_UNAVAILABLE') {
+        } else if (
+          payload.errorCode === 'SERVICE_UNAVAILABLE' ||
+          response.status === 503
+        ) {
           setErrorMsg(t.errors.serviceBusy);
+        } else if (payload.errorCode === 'MODEL_NOT_FOUND') {
+          setErrorMsg(t.errors.modelNotFound);
+        } else if (
+          payload.errorCode === 'UPSTREAM_TIMEOUT' ||
+          response.status === 504
+        ) {
+          setErrorMsg(t.errors.timeout);
+        } else if (
+          payload.errorCode === 'INVALID_REQUEST' ||
+          payload.errorCode === 'INVALID_JSON' ||
+          response.status === 400
+        ) {
+          setErrorMsg(t.errors.invalidRequest);
+        } else if (payload.errorCode === 'EMPTY_RESPONSE') {
+          setErrorMsg(t.errors.emptyResponse);
+        } else if (response.status === 404) {
+          setErrorMsg(t.errors.endpointNotFound);
         } else {
-          setErrorMsg(t.errors.generic);
+          setErrorMsg(t.errors.serverError(response.status, detail));
         }
         return;
       }
 
       const replyText = (payload.reply ?? '').trim();
       if (!replyText) {
-        setErrorMsg(t.errors.generic);
+        setErrorMsg(t.errors.emptyResponse);
         return;
       }
 

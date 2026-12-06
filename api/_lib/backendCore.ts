@@ -9,14 +9,14 @@ import {
   APP_VERSION,
   DEFAULT_ANDROID_APK_URL,
   DEFAULT_ANDROID_APK_VERSION,
-} from '../../src/domain/appVersion';
+} from '../../src/domain/appVersion.ts';
 import {
   computeOrderSummary,
   type OrderSummaryBreakdown,
   type PaidPlanTier,
   PLAN_CATALOG,
-} from '../../src/domain/planCatalog';
-import type { PaymentMethodId, SubscriptionRecord } from '../../src/domain/types';
+} from '../../src/domain/planCatalog.ts';
+import type { PaymentMethodId, SubscriptionRecord } from '../../src/domain/types.ts';
 
 export interface BackendResult<T = unknown> {
   status: number;
@@ -127,20 +127,24 @@ function classifyGeminiError(err: unknown): {
 
   if (
     lower.includes('api_key_invalid') ||
+    lower.includes('api key not valid') ||
+    lower.includes('invalid api key') ||
     lower.includes('permission_denied') ||
+    lower.includes('unauthenticated') ||
+    lower.includes('401') ||
     lower.includes('403')
   ) {
     return {
       status: 403,
       errorCode: 'API_KEY_INVALID',
-      message: 'Gemini API key is invalid or unauthorized.',
+      message: 'GEMINI_API_KEY is invalid or lacks permission for Gemini API.',
     };
   }
   if (lower.includes('resource_exhausted') || lower.includes('429')) {
     return {
       status: 429,
       errorCode: 'RATE_LIMITED',
-      message: 'Assistant quota temporarily reached. Please try again shortly.',
+      message: 'Gemini API quota temporarily reached. Please try again shortly.',
     };
   }
   if (
@@ -156,6 +160,19 @@ function classifyGeminiError(err: unknown): {
         'Smart Assistant is experiencing high demand right now. Please try again shortly.',
     };
   }
+  if (
+    lower.includes('etimedout') ||
+    lower.includes('timeout') ||
+    lower.includes('econnreset') ||
+    lower.includes('fetch failed') ||
+    lower.includes('enotfound')
+  ) {
+    return {
+      status: 504,
+      errorCode: 'UPSTREAM_TIMEOUT',
+      message: 'Connection to Gemini API timed out or could not be reached.',
+    };
+  }
   if (lower.includes('not_found') || lower.includes('404')) {
     return {
       status: 404,
@@ -166,7 +183,7 @@ function classifyGeminiError(err: unknown): {
   return {
     status: 502,
     errorCode: 'UPSTREAM_ERROR',
-    message: 'Failed to generate assistant response. Please try again.',
+    message: 'Failed to connect to Gemini API. Please try again shortly.',
   };
 }
 
@@ -806,10 +823,23 @@ export async function generateAssistantChatPayload(
 > {
   const body = (rawBody ?? {}) as {
     messages?: unknown;
+    prompt?: unknown;
+    message?: unknown;
     lang?: unknown;
     useWebSearch?: unknown;
   };
-  const messages = sanitizeMessages(body.messages);
+  let messages = sanitizeMessages(body.messages);
+  if (messages.length === 0) {
+    const fallbackPrompt =
+      typeof body.prompt === 'string'
+        ? body.prompt.trim()
+        : typeof body.message === 'string'
+        ? body.message.trim()
+        : '';
+    if (fallbackPrompt) {
+      messages = [{ role: 'user', text: fallbackPrompt.slice(0, 4000) }];
+    }
+  }
   if (messages.length === 0 || messages[messages.length - 1]?.role !== 'user') {
     return {
       status: 400,
@@ -899,7 +929,8 @@ export async function generateAssistantChatPayload(
         }
         if (
           classified.errorCode === 'SERVICE_UNAVAILABLE' ||
-          classified.errorCode === 'RATE_LIMITED'
+          classified.errorCode === 'RATE_LIMITED' ||
+          classified.errorCode === 'MODEL_NOT_FOUND'
         ) {
           return await invokeModel('gemini-3.1-flash-lite', withSearch, 1);
         }

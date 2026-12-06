@@ -206,11 +206,13 @@ export function RunTrackerSection({
             <p className="mt-1 text-xs sm:text-sm text-slate-500 dark:text-slate-400">
               {t.watchSubtitle}
             </p>
-            <p className="mt-1.5 text-xs font-medium text-slate-700 dark:text-slate-300">
-              {watch.connected && watch.deviceName
-                ? t.watchConnected(watch.deviceName)
-                : t.watchNotConnected}
-            </p>
+            {(watch.connected || (!watch.isIos && watch.supported)) && (
+              <p className="mt-1.5 text-xs font-medium text-slate-700 dark:text-slate-300">
+                {watch.connected && watch.deviceName
+                  ? t.watchConnected(watch.deviceName)
+                  : t.watchNotConnected}
+              </p>
+            )}
           </div>
 
           <div className="flex flex-wrap items-center gap-2 max-w-full">
@@ -223,7 +225,7 @@ export function RunTrackerSection({
                 <BluetoothOff className="w-4 h-4" />
                 <span>{t.disconnectWatchBtn}</span>
               </button>
-            ) : (
+            ) : !watch.isIos && watch.supported ? (
               <button
                 type="button"
                 disabled={watch.connecting}
@@ -237,7 +239,7 @@ export function RunTrackerSection({
                     : t.connectWatchBtn}
                 </span>
               </button>
-            )}
+            ) : null}
 
             <input
               ref={fileInputRef}
@@ -257,16 +259,16 @@ export function RunTrackerSection({
           </div>
         </div>
 
-        {!watch.supported && (
-          <p className="rounded-xl border border-slate-200/80 bg-slate-50 dm-block px-3.5 py-2.5 text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-            {t.watchUnsupportedNote}
-          </p>
-        )}
-
-        {watch.errorKey === 'unsupported' && watch.supported && (
-          <p className="rounded-xl border border-slate-200/80 bg-slate-50 dm-block px-3.5 py-2.5 text-xs text-slate-600 dark:text-slate-300">
-            {t.watchUnsupportedNote}
-          </p>
+        {watch.isIos ? (
+          <div className="flex items-start gap-2.5 rounded-xl border border-amber-200/90 dark:border-amber-800/70 bg-amber-50/80 dark:bg-amber-950/30 px-3.5 py-2.5 text-xs text-amber-900 dark:text-amber-200 leading-relaxed">
+            <BluetoothOff className="w-4 h-4 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
+            <span>{t.watchIosUnsupportedNote}</span>
+          </div>
+        ) : (!watch.supported || watch.errorKey === 'unsupported') && (
+          <div className="flex items-start gap-2.5 rounded-xl border border-slate-200/80 bg-slate-50 dm-block px-3.5 py-2.5 text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+            <BluetoothOff className="w-4 h-4 shrink-0 mt-0.5 text-slate-500 dark:text-slate-400" />
+            <span>{t.watchUnsupportedNote}</span>
+          </div>
         )}
 
         {watch.errorKey === 'cancelled' && (
