@@ -324,7 +324,7 @@ export function DailyRecoveryCard({
               <Moon className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400 shrink-0" />
               <span>{t.pillars.sleepTitle}</span>
             </div>
-            <p className="font-mono text-sm font-bold tabular-nums text-slate-900 dark:text-slate-100">
+            <p className="text-sm font-bold tabular-nums text-slate-900 dark:text-slate-100">
               {t.pillars.sleepValue(analysis.avgSleepHours)}
             </p>
           </div>
@@ -340,7 +340,7 @@ export function DailyRecoveryCard({
               <Activity className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400 shrink-0" />
               <span>{t.pillars.sorenessTitle}</span>
             </div>
-            <p className="font-mono text-sm font-bold tabular-nums text-slate-900 dark:text-slate-100">
+            <p className="text-sm font-bold tabular-nums text-slate-900 dark:text-slate-100">
               {t.pillars.sorenessValue(analysis.avgSoreness)}
             </p>
           </div>
@@ -356,7 +356,7 @@ export function DailyRecoveryCard({
               <Zap className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400 shrink-0" />
               <span>{t.pillars.intensityTitle}</span>
             </div>
-            <p className="font-mono text-sm font-bold tabular-nums text-slate-900 dark:text-slate-100">
+            <p className="text-sm font-bold tabular-nums text-slate-900 dark:text-slate-100">
               {t.pillars.intensityValue(
                 analysis.recentAvgRpe,
                 analysis.recentSessions7d

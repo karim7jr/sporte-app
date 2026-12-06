@@ -102,7 +102,7 @@ export function WeeklyVolumeChart({
         </div>
 
         <div className="text-end">
-          <p className="font-mono text-base sm:text-lg font-bold tabular-nums text-slate-900 dark:text-slate-50">
+          <p className="text-base sm:text-lg font-bold tabular-nums text-slate-900 dark:text-slate-50">
             {t.totalMonth(totalMonthVolume, unitLabel)}
           </p>
           {weekDeltaPct !== null && (
@@ -170,8 +170,12 @@ export function WeeklyVolumeChart({
                     <p className="font-semibold text-slate-900 dark:text-slate-100">
                       {item.rangeLabel}
                     </p>
-                    <p className="font-mono font-bold tabular-nums text-teal-700 dark:text-teal-300">
-                      {t.volumeKg}: {item.volumeDisplay.toLocaleString('en-US')} {unitLabel}
+                    <p className="font-bold tabular-nums text-teal-700 dark:text-teal-300">
+                      {t.volumeKg}:{' '}
+                      <span className="font-mono tabular-nums">
+                        {item.volumeDisplay.toLocaleString('en-US')}
+                      </span>{' '}
+                      <span>{unitLabel}</span>
                     </p>
                     <p className="text-slate-500 dark:text-slate-400">
                       {t.sessionsCount(item.sessions)}

@@ -1,8 +1,9 @@
-import { FormEvent, useMemo, useState } from 'react';
+import { FormEvent, lazy, Suspense, useMemo, useState } from 'react';
 import {
   Activity,
   BarChart3,
   Bell,
+  Check,
   ChefHat,
   ChevronRight,
   Crown,
@@ -13,6 +14,7 @@ import {
   Headphones,
   Home,
   LayoutDashboard,
+  Pencil,
   Plus,
   RefreshCw,
   Scale,
@@ -20,12 +22,19 @@ import {
   Sparkles,
   Trash2,
   Watch,
+  X,
 } from 'lucide-react';
 import { APP_VERSION } from '../domain/appVersion';
 import { ParsedHealthRecord } from '../domain/healthImport';
 import { getStrings } from '../domain/i18n';
 import { isProPlan } from '../domain/monetization';
-import { formatEpochDay, getLocalEpochDay, ProfileValidator } from '../domain/nutrition';
+import {
+  formatEpochDay,
+  getLocalEpochDay,
+  MAX_MEAL_KCAL,
+  MAX_MEAL_MACRO_G,
+  ProfileValidator,
+} from '../domain/nutrition';
 import {
   DailyActivityEntry,
   HealthSyncSource,
@@ -48,19 +57,45 @@ import {
   getUnitLabel,
 } from '../domain/units';
 import { ActiveReminderAlert } from '../hooks/useSmartReminders';
-import { AndroidHealthCard } from './AndroidHealthCard';
 import { AppCoverShowcase } from './AppCoverShowcase';
 import { DailyFitnessTipCard } from './DailyFitnessTipCard';
-import { DailyRecoveryCard } from './DailyRecoveryCard';
 import { GoogleAdSenseBanner } from './GoogleAdSenseBanner';
-import { MembershipSummaryCard } from './MembershipSummaryCard';
-import { RemindersCard } from './RemindersCard';
 import { UnitToggle } from './UnitToggle';
 import { WaterTrackerCard } from './WaterTrackerCard';
-import { WeeklyFrequencyCard } from './WeeklyFrequencyCard';
-import { WeeklyRpeChart } from './WeeklyRpeChart';
-import { WeeklyVolumeChart } from './WeeklyVolumeChart';
-import { WorkoutCalendarCard } from './WorkoutCalendarCard';
+
+const AndroidHealthCard = lazy(() =>
+  import('./AndroidHealthCard').then((m) => ({ default: m.AndroidHealthCard }))
+);
+const DailyRecoveryCard = lazy(() =>
+  import('./DailyRecoveryCard').then((m) => ({ default: m.DailyRecoveryCard }))
+);
+const MembershipSummaryCard = lazy(() =>
+  import('./MembershipSummaryCard').then((m) => ({ default: m.MembershipSummaryCard }))
+);
+const RemindersCard = lazy(() =>
+  import('./RemindersCard').then((m) => ({ default: m.RemindersCard }))
+);
+const WeeklyFrequencyCard = lazy(() =>
+  import('./WeeklyFrequencyCard').then((m) => ({ default: m.WeeklyFrequencyCard }))
+);
+const WeeklyRpeChart = lazy(() =>
+  import('./WeeklyRpeChart').then((m) => ({ default: m.WeeklyRpeChart }))
+);
+const WeeklyVolumeChart = lazy(() =>
+  import('./WeeklyVolumeChart').then((m) => ({ default: m.WeeklyVolumeChart }))
+);
+const WorkoutCalendarCard = lazy(() =>
+  import('./WorkoutCalendarCard').then((m) => ({ default: m.WorkoutCalendarCard }))
+);
+
+function TodaySubViewFallback() {
+  return (
+    <div className="space-y-4">
+      <div className="h-36 rounded-2xl border border-slate-200 bg-white dm-card animate-pulse" />
+      <div className="h-52 rounded-2xl border border-slate-200 bg-white dm-card animate-pulse" />
+    </div>
+  );
+}
 
 type TodayWorkspaceView = 'daily' | 'progress' | 'tools';
 
@@ -106,6 +141,16 @@ interface TodayTabProps {
     carbsG?: number;
     fatG?: number;
   }) => void;
+  onUpdateMeal?: (
+    id: string,
+    patch: {
+      name: string;
+      kcal: number;
+      proteinG?: number;
+      carbsG?: number;
+      fatG?: number;
+    }
+  ) => void;
   onDeleteMeal: (id: string) => void;
   onLogWeight: (weightKg: number) => void;
   onNavigateToProfile: () => void;
@@ -164,6 +209,7 @@ export function TodayTab({
   onUpdateWeeklyGoal,
   onSaveRecoveryCheckIn,
   onAddMeal,
+  onUpdateMeal,
   onDeleteMeal,
   onLogWeight,
   onNavigateToProfile,
@@ -207,6 +253,14 @@ export function TodayTab({
   const [mealFat, setMealFat] = useState('');
   const [mealError, setMealError] = useState<string | null>(null);
 
+  const [editingMealId, setEditingMealId] = useState<string | null>(null);
+  const [editMealName, setEditMealName] = useState('');
+  const [editMealKcal, setEditMealKcal] = useState('');
+  const [editMealProtein, setEditMealProtein] = useState('');
+  const [editMealCarbs, setEditMealCarbs] = useState('');
+  const [editMealFat, setEditMealFat] = useState('');
+  const [editMealError, setEditMealError] = useState<string | null>(null);
+
   const [weightInput, setWeightInput] = useState('');
   const [weightError, setWeightError] = useState<string | null>(null);
 
@@ -247,32 +301,122 @@ export function TodayTab({
     targetKcal > 0 ? Math.max(0, Math.min(1, consumedKcal / targetKcal)) : 0;
   const isOverTarget = targetKcal > 0 && consumedKcal > targetKcal;
 
+  const validateMealInputs = (
+    rawName: string,
+    rawKcal: string,
+    rawProtein: string,
+    rawCarbs: string,
+    rawFat: string
+  ):
+    | {
+        ok: true;
+        payload: {
+          name: string;
+          kcal: number;
+          proteinG?: number;
+          carbsG?: number;
+          fatG?: number;
+        };
+      }
+    | { ok: false; error: string } => {
+    const cleanName = rawName.trim();
+    if (!cleanName) {
+      return { ok: false, error: t.mealErrorEmpty };
+    }
+    const trimmedKcal = rawKcal.trim();
+    if (!trimmedKcal) {
+      return { ok: false, error: t.mealErrorEmpty };
+    }
+    const kcal = Number(trimmedKcal);
+    if (!Number.isFinite(kcal) || kcal <= 0 || kcal > MAX_MEAL_KCAL) {
+      return {
+        ok: false,
+        error: kcal <= 0 || !Number.isFinite(kcal)
+          ? t.mealErrorKcalRange
+          : t.mealErrorKcalRange,
+      };
+    }
+
+    const parseOptionalMacro = (
+      raw: string
+    ): { valid: true; value: number | undefined } | { valid: false } => {
+      const trimmed = raw.trim();
+      if (!trimmed) return { valid: true, value: undefined };
+      const num = Number(trimmed);
+      if (!Number.isFinite(num) || num < 0 || num > MAX_MEAL_MACRO_G) {
+        return { valid: false };
+      }
+      const rounded = Math.round(num);
+      return { valid: true, value: rounded > 0 ? rounded : undefined };
+    };
+
+    const p = parseOptionalMacro(rawProtein);
+    const c = parseOptionalMacro(rawCarbs);
+    const f = parseOptionalMacro(rawFat);
+    if (!p.valid || !c.valid || !f.valid) {
+      return { ok: false, error: t.mealErrorMacrosRange };
+    }
+
+    return {
+      ok: true,
+      payload: {
+        name: cleanName.slice(0, 120),
+        kcal: Math.round(kcal),
+        proteinG: p.value,
+        carbsG: c.value,
+        fatG: f.value,
+      },
+    };
+  };
+
   const handleMealSubmit = (e: FormEvent) => {
     e.preventDefault();
-    const cleanName = mealName.trim();
-    const kcal = parseInt(mealKcal, 10);
-    if (!cleanName || !Number.isFinite(kcal) || kcal <= 0) {
-      setMealError(t.mealErrorEmpty);
+    const result = validateMealInputs(
+      mealName,
+      mealKcal,
+      mealProtein,
+      mealCarbs,
+      mealFat
+    );
+    if (result.ok === false) {
+      setMealError(result.error);
       return;
     }
     setMealError(null);
-
-    const p = mealProtein ? parseInt(mealProtein, 10) : undefined;
-    const c = mealCarbs ? parseInt(mealCarbs, 10) : undefined;
-    const f = mealFat ? parseInt(mealFat, 10) : undefined;
-
-    onAddMeal({
-      name: cleanName,
-      kcal,
-      proteinG: p && p > 0 ? p : undefined,
-      carbsG: c && c > 0 ? c : undefined,
-      fatG: f && f > 0 ? f : undefined,
-    });
+    onAddMeal(result.payload);
     setMealName('');
     setMealKcal('');
     setMealProtein('');
     setMealCarbs('');
     setMealFat('');
+  };
+
+  const startEditMeal = (meal: MealEntry) => {
+    setEditingMealId(meal.id);
+    setEditMealName(meal.name);
+    setEditMealKcal(String(meal.kcal));
+    setEditMealProtein(meal.proteinG ? String(meal.proteinG) : '');
+    setEditMealCarbs(meal.carbsG ? String(meal.carbsG) : '');
+    setEditMealFat(meal.fatG ? String(meal.fatG) : '');
+    setEditMealError(null);
+  };
+
+  const handleSaveEditedMeal = (e: FormEvent, mealId: string) => {
+    e.preventDefault();
+    const result = validateMealInputs(
+      editMealName,
+      editMealKcal,
+      editMealProtein,
+      editMealCarbs,
+      editMealFat
+    );
+    if (result.ok === false) {
+      setEditMealError(result.error);
+      return;
+    }
+    setEditMealError(null);
+    onUpdateMeal?.(mealId, result.payload);
+    setEditingMealId(null);
   };
 
   const handleWeightSubmit = (e: FormEvent) => {
@@ -293,11 +437,12 @@ export function TodayTab({
     .sort((a, b) => b.dateEpochDay - a.dateEpochDay)
     .slice(0, 5);
 
-  const waterDisplay = `${(todayWaterMl / 1000).toFixed(2).replace(/\.?0+$/, '')} / ${(
-    dailyWaterGoalMl / 1000
-  )
+  const waterNumbersDisplay = `${(todayWaterMl / 1000)
     .toFixed(2)
-    .replace(/\.?0+$/, '')} ${lang === 'ar' ? 'لتر' : 'L'}`;
+    .replace(/\.?0+$/, '')} / ${(dailyWaterGoalMl / 1000)
+    .toFixed(2)
+    .replace(/\.?0+$/, '')}`;
+  const waterUnitText = lang === 'ar' ? 'لتر' : 'L';
 
   const anyReminderActive =
     reminderSettings.waterEnabled || reminderSettings.workoutEnabled;
@@ -356,8 +501,14 @@ export function TodayTab({
             <span className="truncate">{t.workspace.pulse.calories}</span>
             <Flame className="w-4 h-4 text-teal-600 dark:text-teal-400 shrink-0" />
           </div>
-          <p className="text-lg sm:text-xl font-bold font-mono tabular-nums text-slate-900 dark:text-slate-50 truncate">
-            {profile ? `${consumedKcal} / ${targetKcal}` : t.workspace.pulse.caloriesNoProfile}
+          <p className="text-lg sm:text-xl font-bold text-slate-900 dark:text-slate-50 truncate">
+            {profile ? (
+              <span className="font-mono tabular-nums" dir="ltr">
+                {consumedKcal} / {targetKcal}
+              </span>
+            ) : (
+              <span>{t.workspace.pulse.caloriesNoProfile}</span>
+            )}
           </p>
         </button>
 
@@ -370,8 +521,11 @@ export function TodayTab({
             <span className="truncate">{t.workspace.pulse.water}</span>
             <Droplets className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0" />
           </div>
-          <p className="text-lg sm:text-xl font-bold font-mono tabular-nums text-slate-900 dark:text-slate-50 truncate">
-            {waterDisplay}
+          <p className="text-lg sm:text-xl font-bold text-slate-900 dark:text-slate-50 truncate">
+            <span className="font-mono tabular-nums" dir="ltr">
+              {waterNumbersDisplay}
+            </span>{' '}
+            <span>{waterUnitText}</span>
           </p>
         </button>
 
@@ -384,7 +538,7 @@ export function TodayTab({
             <span className="truncate">{t.workspace.pulse.workouts}</span>
             <Dumbbell className="w-4 h-4 text-teal-600 dark:text-teal-400 shrink-0" />
           </div>
-          <p className="text-lg sm:text-xl font-bold font-mono tabular-nums text-slate-900 dark:text-slate-50 truncate">
+          <p className="text-lg sm:text-xl font-bold font-mono tabular-nums text-slate-900 dark:text-slate-50 truncate" dir="ltr">
             {sessionsThisWeekCount} / {weeklyGoal}
           </p>
         </button>
@@ -406,7 +560,7 @@ export function TodayTab({
               <Footprints className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
             )}
           </div>
-          <p className="text-lg sm:text-xl font-bold font-mono tabular-nums text-slate-900 dark:text-slate-50 truncate">
+          <p className="text-lg sm:text-xl font-bold font-mono tabular-nums text-slate-900 dark:text-slate-50 truncate" dir="ltr">
             {todaySteps.toLocaleString('en-US')} / {dailyStepsGoal.toLocaleString('en-US')}
           </p>
         </button>
@@ -482,14 +636,14 @@ export function TodayTab({
               key={tab.key}
               type="button"
               onClick={() => setWorkspaceView(tab.key)}
-              className={`pressable min-h-[44px] px-2 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 sm:gap-2 ${
+              className={`pressable min-h-[44px] px-2 sm:px-4 py-2 rounded-xl text-[11px] sm:text-sm font-semibold inline-flex items-center justify-center gap-1 sm:gap-2 whitespace-nowrap ${
                 active
                   ? 'bg-white text-slate-900 shadow-sm dm-thumb dark:text-slate-50'
                   : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
               }`}
             >
-              <Icon className="w-4 h-4 shrink-0 text-teal-600 dark:text-teal-400" />
-              <span className="truncate">{tab.label}</span>
+              <Icon className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0 text-teal-600 dark:text-teal-400" />
+              <span>{tab.label}</span>
             </button>
           );
         })}
@@ -511,8 +665,11 @@ export function TodayTab({
                             <Flame className="w-4 h-4 text-teal-600 dark:text-teal-400" />
                             <span>{t.caloriesTitle}</span>
                           </div>
-                          <p className="mt-1.5 text-2xl sm:text-3xl font-bold font-mono tabular-nums text-slate-900 dark:text-slate-50">
-                            {t.calorieProgress(consumedKcal, targetKcal)}
+                          <p className="mt-1.5 text-2xl sm:text-3xl font-bold text-slate-900 dark:text-slate-50">
+                            <span className="font-mono tabular-nums" dir="ltr">
+                              {consumedKcal} / {targetKcal}
+                            </span>{' '}
+                            <span>{t.calorieUnit}</span>
                           </p>
                         </div>
                         <span
@@ -615,21 +772,29 @@ export function TodayTab({
                   )}
                 </div>
 
-                <form onSubmit={handleMealSubmit} className="space-y-3">
+                <form onSubmit={handleMealSubmit} noValidate className="space-y-3">
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                     <input
                       type="text"
+                      maxLength={120}
                       value={mealName}
-                      onChange={(e) => setMealName(e.target.value)}
+                      onChange={(e) => {
+                        setMealName(e.target.value);
+                        if (mealError) setMealError(null);
+                      }}
                       placeholder={t.mealNamePlaceholder}
                       className="sm:col-span-2 min-h-[44px] px-3.5 rounded-xl border border-slate-200 bg-slate-50 dm-input text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500"
                     />
                     <input
                       type="number"
                       min={1}
+                      max={MAX_MEAL_KCAL}
                       inputMode="numeric"
                       value={mealKcal}
-                      onChange={(e) => setMealKcal(e.target.value)}
+                      onChange={(e) => {
+                        setMealKcal(e.target.value);
+                        if (mealError) setMealError(null);
+                      }}
                       placeholder={t.mealKcalPlaceholder}
                       className="min-h-[44px] px-3.5 rounded-xl border border-slate-200 bg-slate-50 dm-input text-sm font-mono tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500"
                     />
@@ -639,27 +804,39 @@ export function TodayTab({
                     <input
                       type="number"
                       min={0}
+                      max={MAX_MEAL_MACRO_G}
                       inputMode="numeric"
                       value={mealProtein}
-                      onChange={(e) => setMealProtein(e.target.value)}
+                      onChange={(e) => {
+                        setMealProtein(e.target.value);
+                        if (mealError) setMealError(null);
+                      }}
                       placeholder={t.mealProteinPlaceholder}
                       className="min-h-[44px] px-3 rounded-xl border border-slate-200 bg-slate-50 dm-input text-xs font-mono tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500"
                     />
                     <input
                       type="number"
                       min={0}
+                      max={MAX_MEAL_MACRO_G}
                       inputMode="numeric"
                       value={mealCarbs}
-                      onChange={(e) => setMealCarbs(e.target.value)}
+                      onChange={(e) => {
+                        setMealCarbs(e.target.value);
+                        if (mealError) setMealError(null);
+                      }}
                       placeholder={t.mealCarbsPlaceholder}
                       className="min-h-[44px] px-3 rounded-xl border border-slate-200 bg-slate-50 dm-input text-xs font-mono tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500"
                     />
                     <input
                       type="number"
                       min={0}
+                      max={MAX_MEAL_MACRO_G}
                       inputMode="numeric"
                       value={mealFat}
-                      onChange={(e) => setMealFat(e.target.value)}
+                      onChange={(e) => {
+                        setMealFat(e.target.value);
+                        if (mealError) setMealError(null);
+                      }}
                       placeholder={t.mealFatPlaceholder}
                       className="min-h-[44px] px-3 rounded-xl border border-slate-200 bg-slate-50 dm-input text-xs font-mono tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500"
                     />
@@ -690,32 +867,134 @@ export function TodayTab({
                     </p>
                   ) : (
                     <ul className="divide-y divide-slate-100 dm-divide-list">
-                      {todayMeals.map((meal) => (
-                        <li
-                          key={meal.id}
-                          className="py-3 flex items-center justify-between gap-3"
-                        >
-                          <div className="min-w-0">
-                            <p className="text-sm font-medium text-slate-900 dark:text-slate-100 truncate">
-                              {meal.name}
-                            </p>
-                            <p className="text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums">
-                              {meal.kcal} kcal
-                              {meal.proteinG ? ` · P ${meal.proteinG}${t.macros.gramUnit}` : ''}
-                              {meal.carbsG ? ` · C ${meal.carbsG}${t.macros.gramUnit}` : ''}
-                              {meal.fatG ? ` · F ${meal.fatG}${t.macros.gramUnit}` : ''}
-                            </p>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => onDeleteMeal(meal.id)}
-                            aria-label={t.deleteMeal}
-                            className="pressable min-h-[44px] min-w-[44px] rounded-xl text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-slate-50 dark:hover:bg-[#1e293c] flex items-center justify-center shrink-0"
+                      {todayMeals.map((meal) =>
+                        editingMealId === meal.id ? (
+                          <li key={meal.id} className="py-3">
+                            <form
+                              noValidate
+                              onSubmit={(e) => handleSaveEditedMeal(e, meal.id)}
+                              className="rounded-xl border border-teal-200 dark:border-teal-800/70 bg-teal-50/40 dark:bg-[#102228] p-3 space-y-2.5"
+                            >
+                              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                                <input
+                                  type="text"
+                                  maxLength={120}
+                                  value={editMealName}
+                                  onChange={(e) => setEditMealName(e.target.value)}
+                                  placeholder={t.mealNamePlaceholder}
+                                  className="sm:col-span-2 min-h-[40px] px-3 rounded-lg border border-slate-200 bg-white dm-input text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500"
+                                />
+                                <input
+                                  type="number"
+                                  min={1}
+                                  max={MAX_MEAL_KCAL}
+                                  inputMode="numeric"
+                                  value={editMealKcal}
+                                  onChange={(e) => setEditMealKcal(e.target.value)}
+                                  placeholder={t.mealKcalPlaceholder}
+                                  className="min-h-[40px] px-3 rounded-lg border border-slate-200 bg-white dm-input text-sm font-mono tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500"
+                                />
+                              </div>
+                              <div className="grid grid-cols-3 gap-2">
+                                <input
+                                  type="number"
+                                  min={0}
+                                  max={MAX_MEAL_MACRO_G}
+                                  inputMode="numeric"
+                                  value={editMealProtein}
+                                  onChange={(e) => setEditMealProtein(e.target.value)}
+                                  placeholder={t.mealProteinPlaceholder}
+                                  className="min-h-[38px] px-2.5 rounded-lg border border-slate-200 bg-white dm-input text-xs font-mono tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500"
+                                />
+                                <input
+                                  type="number"
+                                  min={0}
+                                  max={MAX_MEAL_MACRO_G}
+                                  inputMode="numeric"
+                                  value={editMealCarbs}
+                                  onChange={(e) => setEditMealCarbs(e.target.value)}
+                                  placeholder={t.mealCarbsPlaceholder}
+                                  className="min-h-[38px] px-2.5 rounded-lg border border-slate-200 bg-white dm-input text-xs font-mono tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500"
+                                />
+                                <input
+                                  type="number"
+                                  min={0}
+                                  max={MAX_MEAL_MACRO_G}
+                                  inputMode="numeric"
+                                  value={editMealFat}
+                                  onChange={(e) => setEditMealFat(e.target.value)}
+                                  placeholder={t.mealFatPlaceholder}
+                                  className="min-h-[38px] px-2.5 rounded-lg border border-slate-200 bg-white dm-input text-xs font-mono tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500"
+                                />
+                              </div>
+                              {editMealError && (
+                                <p className="text-xs font-medium text-rose-600 dark:text-rose-400">
+                                  {editMealError}
+                                </p>
+                              )}
+                              <div className="flex items-center justify-end gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setEditingMealId(null);
+                                    setEditMealError(null);
+                                  }}
+                                  className="min-h-[36px] px-3 py-1.5 rounded-lg border border-slate-200 dm-btn-secondary text-xs font-semibold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1"
+                                >
+                                  <X className="w-3.5 h-3.5" />
+                                  <span>{t.cancelEditMeal}</span>
+                                </button>
+                                <button
+                                  type="submit"
+                                  className="min-h-[36px] px-3.5 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold inline-flex items-center gap-1"
+                                >
+                                  <Check className="w-3.5 h-3.5" />
+                                  <span>{t.saveMealChanges}</span>
+                                </button>
+                              </div>
+                            </form>
+                          </li>
+                        ) : (
+                          <li
+                            key={meal.id}
+                            className="py-3 flex items-center justify-between gap-3"
                           >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
-                        </li>
-                      ))}
+                            <div className="min-w-0">
+                              <p className="text-sm font-medium text-slate-900 dark:text-slate-100 truncate">
+                                {meal.name}
+                              </p>
+                              <p className="text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums">
+                                {meal.kcal} kcal
+                                {meal.proteinG ? ` · P ${meal.proteinG}${t.macros.gramUnit}` : ''}
+                                {meal.carbsG ? ` · C ${meal.carbsG}${t.macros.gramUnit}` : ''}
+                                {meal.fatG ? ` · F ${meal.fatG}${t.macros.gramUnit}` : ''}
+                              </p>
+                            </div>
+                            <div className="flex items-center gap-1 shrink-0">
+                              {onUpdateMeal && (
+                                <button
+                                  type="button"
+                                  onClick={() => startEditMeal(meal)}
+                                  aria-label={t.editMeal}
+                                  title={t.editMeal}
+                                  className="pressable min-h-[44px] min-w-[44px] rounded-xl text-slate-400 hover:text-teal-600 dark:hover:text-teal-400 hover:bg-slate-50 dark:hover:bg-[#1e293c] flex items-center justify-center"
+                                >
+                                  <Pencil className="w-4 h-4" />
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => onDeleteMeal(meal.id)}
+                                aria-label={t.deleteMeal}
+                                title={t.deleteMeal}
+                                className="pressable min-h-[44px] min-w-[44px] rounded-xl text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-slate-50 dark:hover:bg-[#1e293c] flex items-center justify-center"
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </button>
+                            </div>
+                          </li>
+                        )
+                      )}
                     </ul>
                   )}
                 </div>
@@ -772,8 +1051,11 @@ export function TodayTab({
                           <span className="text-slate-600 dark:text-slate-400">
                             {formatEpochDay(w.dateEpochDay, lang)}
                           </span>
-                          <span className="font-mono font-semibold tabular-nums text-slate-900 dark:text-slate-100">
-                            {formatWeightNumber(w.weightKg, weightUnit, 1)} {unitLabel}
+                          <span className="font-semibold text-slate-900 dark:text-slate-100">
+                            <span className="font-mono tabular-nums" dir="ltr">
+                              {formatWeightNumber(w.weightKg, weightUnit, 1)}
+                            </span>{' '}
+                            <span>{unitLabel}</span>
                           </span>
                         </li>
                       ))}
@@ -944,7 +1226,7 @@ export function TodayTab({
         )}
 
         {workspaceView === 'progress' && (
-          <>
+          <Suspense fallback={<TodaySubViewFallback />}>
             <DailyRecoveryCard
               lang={lang}
               todayEpochDay={todayEpochDay}
@@ -990,11 +1272,11 @@ export function TodayTab({
                 onStartWorkout={onNavigateToWorkout}
               />
             </div>
-          </>
+          </Suspense>
         )}
 
         {workspaceView === 'tools' && (
-          <>
+          <Suspense fallback={<TodaySubViewFallback />}>
             <RemindersCard
               lang={lang}
               settings={reminderSettings}
@@ -1087,7 +1369,7 @@ export function TodayTab({
                 </button>
               </section>
             )}
-          </>
+          </Suspense>
         )}
       </div>
 
@@ -1120,8 +1402,11 @@ function MacroItem({
     <div>
       <div className="flex items-baseline justify-between text-xs mb-1.5">
         <span className="font-medium text-slate-700 dark:text-slate-300">{label}</span>
-        <span className="font-mono tabular-nums text-slate-600 dark:text-slate-400">
-          {consumed} / {target} {unit}
+        <span className="text-slate-600 dark:text-slate-400">
+          <span className="font-mono tabular-nums" dir="ltr">
+            {consumed} / {target}
+          </span>{' '}
+          <span>{unit}</span>
         </span>
       </div>
       <div className="h-1.5 w-full rounded-full bg-slate-100 dark:bg-[#1a2435] overflow-hidden">

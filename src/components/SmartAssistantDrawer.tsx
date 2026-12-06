@@ -235,7 +235,7 @@ export function SmartAssistantDrawer({
           type="button"
           onClick={onOpen}
           aria-label={t.fabLabel}
-          className="fixed bottom-20 md:bottom-6 end-4 sm:end-6 z-40 min-h-[48px] px-4 py-2.5 rounded-2xl bg-slate-900 dark:bg-teal-600 hover:bg-slate-800 dark:hover:bg-teal-500 text-white shadow-lg border border-white/10 inline-flex items-center gap-2 text-xs sm:text-sm font-semibold transition-all"
+          className="fixed bottom-20 md:bottom-6 end-3 sm:end-6 z-40 min-h-[44px] sm:min-h-[48px] px-3.5 sm:px-4 py-2 sm:py-2.5 rounded-2xl bg-slate-900 dark:bg-teal-600 hover:bg-slate-800 dark:hover:bg-teal-500 text-white shadow-lg border border-white/10 inline-flex items-center gap-2 text-xs sm:text-sm font-semibold transition-all"
         >
           <Sparkles className="w-4 h-4 text-teal-300 dark:text-white shrink-0" />
           <span>{t.fabLabel}</span>

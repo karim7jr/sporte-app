@@ -105,52 +105,8 @@ export function handleFirestoreError(
   throw new Error(JSON.stringify(errInfo));
 }
 
-async function verifyFirestoreConfigViaRest(): Promise<'valid' | 'invalid' | 'unreachable'> {
-  if (typeof fetch !== 'function') return 'unreachable';
-  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
-  const timer = controller ? setTimeout(() => controller.abort(), 4500) : null;
-  try {
-    const dbId = encodeURIComponent(firebaseConfig.firestoreDatabaseId || '(default)');
-    const projectId = encodeURIComponent(firebaseConfig.projectId);
-    const key = encodeURIComponent(firebaseConfig.apiKey);
-    const res = await fetch(
-      `https://firestore.googleapis.com/v1/projects/${projectId}/databases/${dbId}/documents/test/connection?key=${key}`,
-      {
-        method: 'GET',
-        signal: controller?.signal,
-      }
-    );
-    if (res.status === 200 || res.status === 403) {
-      return 'valid';
-    }
-    if (res.status === 400) {
-      return 'invalid';
-    }
-    if (res.status === 404) {
-      const bodyText = (await res.text().catch(() => '')).toLowerCase();
-      if (bodyText.includes('database') || bodyText.includes('project')) {
-        return 'invalid';
-      }
-      return 'valid';
-    }
-    return 'unreachable';
-  } catch {
-    return 'unreachable';
-  } finally {
-    if (timer !== null) clearTimeout(timer);
-  }
-}
-
 async function testConnection() {
   if (typeof navigator !== 'undefined' && !navigator.onLine) {
-    return;
-  }
-  const restStatus = await verifyFirestoreConfigViaRest();
-  if (restStatus === 'invalid') {
-    console.error('Please check your Firebase configuration.');
-    return;
-  }
-  if (restStatus === 'unreachable') {
     return;
   }
   try {
@@ -160,9 +116,7 @@ async function testConnection() {
       return;
     }
     if (error instanceof Error && error.message.includes('the client is offline')) {
-      console.warn(
-        'Firestore real-time stream is currently delayed; operating in local mode until connection recovers.'
-      );
+      console.error('Please check your Firebase configuration.');
     }
   }
 }

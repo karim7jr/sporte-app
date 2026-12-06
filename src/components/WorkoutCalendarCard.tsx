@@ -258,26 +258,41 @@ export function WorkoutCalendarCard({
           </div>
         ) : (
           <ul className="divide-y divide-slate-100 dm-divide-list">
-            {selectedSessions.map((session) => (
-              <li
-                key={session.id}
-                className="py-2.5 flex flex-wrap items-center justify-between gap-2"
-              >
-                <div className="min-w-0">
-                  <p className="text-sm font-medium text-slate-900 dark:text-slate-100 truncate">
-                    {session.title[lang]}
-                  </p>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">
-                    {t.exercisesCount(session.exercises.length)} ·{' '}
-                    {session.exercises.map((e) => e.exerciseName[lang]).join(' · ')}
-                  </p>
-                </div>
-                <span className="font-mono text-sm font-semibold tabular-nums text-teal-700 dark:text-teal-400 shrink-0">
-                  {toDisplayVolume(session.totalVolumeKg, weightUnit).toLocaleString('en-US')}{' '}
-                  {unitLabel}
-                </span>
-              </li>
-            ))}
+            {selectedSessions.map((session) => {
+              const sessionReps = session.exercises.reduce(
+                (sum, ex) =>
+                  sum + ex.sets.reduce((sSum, s) => sSum + (s.reps || 0), 0),
+                0
+              );
+              return (
+                <li
+                  key={session.id}
+                  className="py-2.5 flex flex-wrap items-center justify-between gap-2"
+                >
+                  <div className="min-w-0">
+                    <p className="text-sm font-medium text-slate-900 dark:text-slate-100 truncate">
+                      {session.title[lang]}
+                    </p>
+                    <p className="text-xs text-slate-500 dark:text-slate-400">
+                      {t.exercisesCount(session.exercises.length)} ·{' '}
+                      {session.exercises.map((e) => e.exerciseName[lang]).join(' · ')}
+                    </p>
+                  </div>
+                  <span className="text-sm font-semibold tabular-nums text-teal-700 dark:text-teal-400 shrink-0">
+                    {session.totalVolumeKg > 0 ? (
+                      <>
+                        <span className="font-mono tabular-nums">
+                          {toDisplayVolume(session.totalVolumeKg, weightUnit).toLocaleString('en-US')}
+                        </span>{' '}
+                        <span>{unitLabel}</span>
+                      </>
+                    ) : (
+                      getStrings(lang).workout.bodyweightSetsSummary(sessionReps)
+                    )}
+                  </span>
+                </li>
+              );
+            })}
           </ul>
         )}
       </div>

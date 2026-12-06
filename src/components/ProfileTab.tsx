@@ -1,4 +1,4 @@
-import { FormEvent, useEffect, useMemo, useRef, useState } from 'react';
+import { FormEvent, lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BookOpenCheck,
   Calculator,
@@ -26,9 +26,25 @@ import {
   fromDisplayWeight,
   getUnitLabel,
 } from '../domain/units';
-import { NutritionGuideSection } from './NutritionGuideSection';
-import { RecipesSection } from './RecipesSection';
 import { UnitToggle } from './UnitToggle';
+
+const NutritionGuideSection = lazy(() =>
+  import('./NutritionGuideSection').then((m) => ({
+    default: m.NutritionGuideSection,
+  }))
+);
+const RecipesSection = lazy(() =>
+  import('./RecipesSection').then((m) => ({ default: m.RecipesSection }))
+);
+
+function ProfileSectionFallback() {
+  return (
+    <div className="space-y-4">
+      <div className="h-44 rounded-2xl border border-slate-200 bg-white dm-card animate-pulse" />
+      <div className="h-56 rounded-2xl border border-slate-200 bg-white dm-card animate-pulse" />
+    </div>
+  );
+}
 
 export type ProfileSectionMode = 'calculator' | 'guide' | 'recipes';
 
@@ -128,10 +144,23 @@ export function ProfileTab({
     parsedAutoCalories >= 800 &&
     parsedAutoCalories <= 10000;
 
+  const parsedFormWeightKg = fromDisplayWeight(parseFloat(weightInput), weightUnit);
+  const effectiveAutoWeightKg =
+    Number.isFinite(parsedFormWeightKg) &&
+    parsedFormWeightKg >= 30 &&
+    parsedFormWeightKg <= 300
+      ? parsedFormWeightKg
+      : (profile?.weightKg ?? 75);
+
   const autoSuggestion = useMemo(() => {
     const kcal = isValidAutoCalories ? parsedAutoCalories : 2000;
-    return MacroCalculator.suggestFromTarget(kcal, autoActivity);
-  }, [autoActivity, isValidAutoCalories, parsedAutoCalories]);
+    return MacroCalculator.suggestFromTarget(
+      kcal,
+      autoActivity,
+      effectiveAutoWeightKg,
+      goal
+    );
+  }, [autoActivity, effectiveAutoWeightKg, goal, isValidAutoCalories, parsedAutoCalories]);
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
@@ -295,9 +324,13 @@ export function ProfileTab({
 
       <div key={currentSection} className="animate-view-enter space-y-6">
       {currentSection === 'guide' ? (
-        <NutritionGuideSection lang={lang} />
+        <Suspense fallback={<ProfileSectionFallback />}>
+          <NutritionGuideSection lang={lang} />
+        </Suspense>
       ) : currentSection === 'recipes' && onLogRecipeAsMeal ? (
-        <RecipesSection lang={lang} onLogRecipeAsMeal={onLogRecipeAsMeal} />
+        <Suspense fallback={<ProfileSectionFallback />}>
+          <RecipesSection lang={lang} onLogRecipeAsMeal={onLogRecipeAsMeal} />
+        </Suspense>
       ) : (
         <>
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
@@ -480,27 +513,27 @@ export function ProfileTab({
                   <p className="text-xs text-slate-500 dark:text-slate-400">
                     {macroLabels.protein}
                   </p>
-                  <p className="mt-0.5 text-lg font-bold font-mono tabular-nums text-slate-900 dark:text-slate-100">
-                    {profile.proteinG}
-                    {macroLabels.gramUnit}
+                  <p className="mt-0.5 text-lg font-bold text-slate-900 dark:text-slate-100">
+                    <span className="font-mono tabular-nums">{profile.proteinG}</span>{' '}
+                    <span>{macroLabels.gramUnit}</span>
                   </p>
                 </div>
                 <div>
                   <p className="text-xs text-slate-500 dark:text-slate-400">
                     {macroLabels.carbs}
                   </p>
-                  <p className="mt-0.5 text-lg font-bold font-mono tabular-nums text-slate-900 dark:text-slate-100">
-                    {profile.carbsG}
-                    {macroLabels.gramUnit}
+                  <p className="mt-0.5 text-lg font-bold text-slate-900 dark:text-slate-100">
+                    <span className="font-mono tabular-nums">{profile.carbsG}</span>{' '}
+                    <span>{macroLabels.gramUnit}</span>
                   </p>
                 </div>
                 <div>
                   <p className="text-xs text-slate-500 dark:text-slate-400">
                     {macroLabels.fat}
                   </p>
-                  <p className="mt-0.5 text-lg font-bold font-mono tabular-nums text-slate-900 dark:text-slate-100">
-                    {profile.fatG}
-                    {macroLabels.gramUnit}
+                  <p className="mt-0.5 text-lg font-bold text-slate-900 dark:text-slate-100">
+                    <span className="font-mono tabular-nums">{profile.fatG}</span>{' '}
+                    <span>{macroLabels.gramUnit}</span>
                   </p>
                 </div>
               </div>
@@ -608,12 +641,13 @@ export function ProfileTab({
                   {autoSuggestion.ratios.proteinPct}%
                 </span>
               </div>
-              <p className="mt-1 text-2xl font-bold font-mono tabular-nums text-slate-900 dark:text-slate-100">
-                {autoSuggestion.proteinG}
-                {macroLabels.gramUnit}
+              <p className="mt-1 text-2xl font-bold text-slate-900 dark:text-slate-100">
+                <span className="font-mono tabular-nums">{autoSuggestion.proteinG}</span>{' '}
+                <span>{macroLabels.gramUnit}</span>
               </p>
-              <p className="mt-0.5 text-xs font-mono tabular-nums text-slate-500 dark:text-slate-400">
-                {autoSuggestion.proteinG * 4} {t.macroAuto.kcalUnit}
+              <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                <span className="font-mono tabular-nums">{autoSuggestion.proteinG * 4}</span>{' '}
+                <span>{t.macroAuto.kcalUnit}</span>
               </p>
             </div>
 
@@ -626,12 +660,13 @@ export function ProfileTab({
                   {autoSuggestion.ratios.carbsPct}%
                 </span>
               </div>
-              <p className="mt-1 text-2xl font-bold font-mono tabular-nums text-slate-900 dark:text-slate-100">
-                {autoSuggestion.carbsG}
-                {macroLabels.gramUnit}
+              <p className="mt-1 text-2xl font-bold text-slate-900 dark:text-slate-100">
+                <span className="font-mono tabular-nums">{autoSuggestion.carbsG}</span>{' '}
+                <span>{macroLabels.gramUnit}</span>
               </p>
-              <p className="mt-0.5 text-xs font-mono tabular-nums text-slate-500 dark:text-slate-400">
-                {autoSuggestion.carbsG * 4} {t.macroAuto.kcalUnit}
+              <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                <span className="font-mono tabular-nums">{autoSuggestion.carbsG * 4}</span>{' '}
+                <span>{t.macroAuto.kcalUnit}</span>
               </p>
             </div>
 
@@ -644,12 +679,13 @@ export function ProfileTab({
                   {autoSuggestion.ratios.fatPct}%
                 </span>
               </div>
-              <p className="mt-1 text-2xl font-bold font-mono tabular-nums text-slate-900 dark:text-slate-100">
-                {autoSuggestion.fatG}
-                {macroLabels.gramUnit}
+              <p className="mt-1 text-2xl font-bold text-slate-900 dark:text-slate-100">
+                <span className="font-mono tabular-nums">{autoSuggestion.fatG}</span>{' '}
+                <span>{macroLabels.gramUnit}</span>
               </p>
-              <p className="mt-0.5 text-xs font-mono tabular-nums text-slate-500 dark:text-slate-400">
-                {autoSuggestion.fatG * 9} {t.macroAuto.kcalUnit}
+              <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                <span className="font-mono tabular-nums">{autoSuggestion.fatG * 9}</span>{' '}
+                <span>{t.macroAuto.kcalUnit}</span>
               </p>
             </div>
           </div>

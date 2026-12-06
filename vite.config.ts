@@ -208,7 +208,6 @@ export default defineConfig(() => {
             fs.createReadStream(apkPath).pipe(res as unknown as NodeJS.WritableStream);
           };
           server.middlewares.use('/downloads/Strength-and-fitness.apk', serveApk);
-          server.middlewares.use('/downloads/AzmFit.apk', serveApk);
         },
       },
       // Copies src/assets into dist/ so root-relative URLs like
@@ -233,6 +232,31 @@ export default defineConfig(() => {
     resolve: {
       alias: {
         '@': path.resolve(rootDir, '.'),
+      },
+    },
+    build: {
+      rolldownOptions: {
+        output: {
+          codeSplitting: {
+            groups: [
+              {
+                name: 'react-vendor',
+                test: /[\\/]node_modules[\\/](react|react-dom|scheduler)[\\/]/,
+                priority: 30,
+              },
+              {
+                name: 'firebase-vendor',
+                test: /[\\/]node_modules[\\/](firebase|@firebase)[\\/]/,
+                priority: 25,
+              },
+              {
+                name: 'charts-vendor',
+                test: /[\\/]node_modules[\\/](recharts|d3-.*|victory-vendor)[\\/]/,
+                priority: 20,
+              },
+            ],
+          },
+        },
       },
     },
     server: {

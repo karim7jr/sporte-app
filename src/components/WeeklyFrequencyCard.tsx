@@ -173,7 +173,7 @@ export function WeeklyFrequencyCard({
                   {t.streakTitle}
                 </p>
                 <p
-                  className={`text-lg sm:text-xl font-bold font-mono tabular-nums ${
+                  className={`text-lg sm:text-xl font-bold tabular-nums ${
                     streak > 0
                       ? 'text-slate-900 dark:text-slate-50'
                       : 'text-slate-500 dark:text-slate-400'

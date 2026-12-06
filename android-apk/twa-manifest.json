@@ -21,8 +21,8 @@
     "path": "./strength-fitness-release.keystore",
     "alias": "strengthfitness"
   },
-  "appVersionName": "2.0.1",
-  "appVersionCode": 201,
+  "appVersionName": "2.1.0",
+  "appVersionCode": 210,
   "shortcuts": [
     {
       "name": "البحث عن التحديثات",
@@ -45,5 +45,5 @@
   "fingerprints": [],
   "additionalTrustedOrigins": [],
   "retainedBundles": [],
-  "appVersion": "2.0.1"
+  "appVersion": "2.1.0"
 }

@@ -4,7 +4,7 @@
 @layer base {
   :root {
     --font-sans: "Plus Jakarta Sans", "IBM Plex Sans Arabic", system-ui, -apple-system, sans-serif;
-    --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+    --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, "IBM Plex Sans Arabic", monospace;
   }
 
   .dark {

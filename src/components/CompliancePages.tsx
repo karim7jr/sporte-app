@@ -17,8 +17,11 @@ import { getFriendlyAuthError } from '../firebase/authErrors';
 import { getStrings } from '../domain/i18n';
 import { UserAccount } from '../firebase/coachService';
 
-const DEVELOPER_EMAIL = 'abdulkarimkhatib042@gmail.com';
-const EFFECTIVE_DATE = '2026-12-05';
+const DEVELOPER_EMAIL =
+  (import.meta.env.VITE_SUPPORT_EMAIL ?? '').trim() ||
+  'support@strengthandfitness.app';
+const EFFECTIVE_DATE_AR = '1 ديسمبر 2026';
+const EFFECTIVE_DATE_EN = 'December 1, 2026';
 
 interface ComplianceHeaderProps {
   lang: Language;
@@ -242,7 +245,9 @@ export function PrivacyPolicyPage({
             <span>{isAr ? 'العودة إلى التطبيق' : 'Back to App'}</span>
           </button>
           <span className="text-xs text-slate-500 dark:text-slate-400">
-            {isAr ? `آخر تحديث: ${EFFECTIVE_DATE}` : `Effective Date: ${EFFECTIVE_DATE}`}
+            {isAr
+              ? `تاريخ السريان: ${EFFECTIVE_DATE_AR}`
+              : `Effective Date: ${EFFECTIVE_DATE_EN}`}
           </span>
         </div>
 

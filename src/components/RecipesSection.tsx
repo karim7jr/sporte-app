@@ -19,7 +19,7 @@ import {
 } from '../domain/types';
 import { useDebouncedValue } from '../hooks/useDebouncedValue';
 
-const RECIPES_PAGE_LIMIT = 20;
+const RECIPES_PAGE_LIMIT = 50;
 
 interface RecipesSectionProps {
   lang: Language;
@@ -132,6 +132,9 @@ export function RecipesSection({
             <div className="flex items-center gap-2 text-base font-semibold text-slate-900 dark:text-slate-100">
               <ChefHat className="w-5 h-5 text-teal-600 dark:text-teal-400 shrink-0" />
               <h3>{t.title}</h3>
+              <span className="px-2 py-0.5 rounded-md bg-teal-50 dark:bg-teal-950/60 border border-teal-200/80 dark:border-teal-800/60 text-xs font-mono font-semibold tabular-nums text-teal-700 dark:text-teal-300">
+                {filtered.length}
+              </span>
             </div>
             <p className="mt-1 text-xs sm:text-sm text-slate-500 dark:text-slate-400">
               {t.subtitle}

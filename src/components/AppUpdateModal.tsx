@@ -16,8 +16,10 @@ import {
   APP_RELEASE_HIGHLIGHTS,
   APP_VERSION,
   AppVersionResponse,
+  compareSemver,
   DEFAULT_ANDROID_APK_URL,
   DEFAULT_ANDROID_APK_VERSION,
+  isNewerVersion,
 } from '../domain/appVersion';
 import { getStrings } from '../domain/i18n';
 import { Language } from '../domain/types';
@@ -87,6 +89,36 @@ export function AppUpdateModal({
       ? u.runtimePwa
       : u.runtimeWeb;
 
+  const buildLocalFallbackInfo = useCallback(
+    (): AppVersionResponse => ({
+      version: APP_VERSION,
+      buildCode: APP_BUILD_CODE,
+      releasedAt: '',
+      appName: strings.appName,
+      apkAvailable: true,
+      apkUrl: DEFAULT_ANDROID_APK_URL,
+      apkVersion: DEFAULT_ANDROID_APK_VERSION,
+      apkSizeBytes: null,
+      highlights: APP_RELEASE_HIGHLIGHTS,
+    }),
+    [strings.appName]
+  );
+
+  const normalizeDisplayedInfo = useCallback(
+    (info: AppVersionResponse): AppVersionResponse => {
+      if (compareSemver(info.version, APP_VERSION) < 0) {
+        return {
+          ...info,
+          version: APP_VERSION,
+          buildCode: APP_BUILD_CODE,
+          highlights: APP_RELEASE_HIGHLIGHTS,
+        };
+      }
+      return info;
+    },
+    []
+  );
+
   const mergeWithReleaseConfig = useCallback(
     async (baseInfo: AppVersionResponse, forceRefresh: boolean): Promise<AppVersionResponse> => {
       const releaseCfg = await fetchAppReleaseConfig(forceRefresh);
@@ -99,7 +131,7 @@ export function AppUpdateModal({
           ...baseInfo,
           apkAvailable: true,
           apkUrl: releaseCfg.apkUrl,
-          apkVersion: releaseCfg.apkVersion || baseInfo.version,
+          apkVersion: releaseCfg.apkVersion || baseInfo.apkVersion || DEFAULT_ANDROID_APK_VERSION,
         };
       }
       if (baseInfo.apkAvailable && baseInfo.apkUrl) {
@@ -137,67 +169,95 @@ export function AppUpdateModal({
       } else {
         const cachedVersion = getCached<AppVersionResponse>(APP_VERSION_CACHE_KEY);
         if (cachedVersion) {
-          const mergedCached = await mergeWithReleaseConfig(cachedVersion, false);
+          const serverNewer = isNewerVersion(
+            cachedVersion.version,
+            cachedVersion.buildCode,
+            APP_VERSION,
+            APP_BUILD_CODE
+          );
+          const mergedCached = normalizeDisplayedInfo(
+            await mergeWithReleaseConfig(cachedVersion, false)
+          );
           setRemoteInfo(mergedCached);
-          const serverNewer =
-            typeof mergedCached.buildCode === 'number' &&
-            mergedCached.buildCode > APP_BUILD_CODE;
           setPhase(serverNewer || hasWaitingSw ? 'update_ready' : 'up_to_date');
           return;
         }
       }
 
-      const res = await fetch('/api/app-version', { cache: 'no-store' });
-      const contentType = res.headers.get('content-type') ?? '';
-      if (!res.ok || !contentType.includes('application/json')) {
-        const fallbackInfo = await mergeWithReleaseConfig(
-          {
-            version: APP_VERSION,
-            buildCode: APP_BUILD_CODE,
-            releasedAt: '',
-            appName: strings.appName,
-            apkAvailable: false,
-            apkUrl: null,
-            apkVersion: null,
-            apkSizeBytes: null,
-            highlights: APP_RELEASE_HIGHLIGHTS,
-          },
-          forceRefresh
+      let rawData: AppVersionResponse | null = null;
+      try {
+        const res = await fetch('/api/app-version', { cache: 'no-store' });
+        const contentType = res.headers.get('content-type') ?? '';
+        if (res.ok && contentType.includes('application/json')) {
+          const parsed = (await res.json()) as Partial<AppVersionResponse> | null;
+          if (parsed && typeof parsed.version === 'string') {
+            rawData = parsed as AppVersionResponse;
+          }
+        }
+      } catch {
+        // Safely fall back to local release metadata on 404 or transient network failure
+      }
+
+      if (!rawData) {
+        const fallbackInfo = normalizeDisplayedInfo(
+          await mergeWithReleaseConfig(buildLocalFallbackInfo(), forceRefresh)
         );
         setRemoteInfo(fallbackInfo);
         setPhase(hasWaitingSw ? 'update_ready' : 'up_to_date');
         return;
       }
-      const rawData = (await res.json()) as AppVersionResponse;
-      const mergedData = await mergeWithReleaseConfig(rawData, forceRefresh);
+
+      const serverNewer = isNewerVersion(
+        rawData.version,
+        rawData.buildCode,
+        APP_VERSION,
+        APP_BUILD_CODE
+      );
+      const mergedData = normalizeDisplayedInfo(
+        await mergeWithReleaseConfig(rawData, forceRefresh)
+      );
       setCached(APP_VERSION_CACHE_KEY, mergedData, APP_VERSION_TTL_MS);
       setRemoteInfo(mergedData);
-
-      const serverNewer =
-        typeof mergedData.buildCode === 'number' && mergedData.buildCode > APP_BUILD_CODE;
       setPhase(serverNewer || hasWaitingSw ? 'update_ready' : 'up_to_date');
     } catch {
-      setPhase('error');
+      const safeFallback = normalizeDisplayedInfo(buildLocalFallbackInfo());
+      setRemoteInfo(safeFallback);
+      setPhase('up_to_date');
     }
-  }, [mergeWithReleaseConfig, strings.appName]);
+  }, [buildLocalFallbackInfo, mergeWithReleaseConfig, normalizeDisplayedInfo]);
 
   const checkApkOnly = useCallback(async () => {
     setCheckingApk(true);
     try {
       invalidateCache(APP_VERSION_CACHE_KEY);
-      const res = await fetch('/api/app-version', { cache: 'no-store' });
-      if (res.ok) {
-        const rawData = (await res.json()) as AppVersionResponse;
-        const mergedData = await mergeWithReleaseConfig(rawData, true);
-        setCached(APP_VERSION_CACHE_KEY, mergedData, APP_VERSION_TTL_MS);
-        setRemoteInfo(mergedData);
+      let rawData: AppVersionResponse | null = null;
+      try {
+        const res = await fetch('/api/app-version', { cache: 'no-store' });
+        const contentType = res.headers.get('content-type') ?? '';
+        if (res.ok && contentType.includes('application/json')) {
+          const parsed = (await res.json()) as Partial<AppVersionResponse> | null;
+          if (parsed && typeof parsed.version === 'string') {
+            rawData = parsed as AppVersionResponse;
+          }
+        }
+      } catch {
+        // Fall back to Firestore release config / built-in GitHub Releases APK link
       }
+
+      const base = rawData ?? buildLocalFallbackInfo();
+      const mergedData = normalizeDisplayedInfo(
+        await mergeWithReleaseConfig(base, true)
+      );
+      if (rawData) {
+        setCached(APP_VERSION_CACHE_KEY, mergedData, APP_VERSION_TTL_MS);
+      }
+      setRemoteInfo(mergedData);
     } catch {
       // Keep previous state on transient failure
     } finally {
       setCheckingApk(false);
     }
-  }, [mergeWithReleaseConfig]);
+  }, [buildLocalFallbackInfo, mergeWithReleaseConfig, normalizeDisplayedInfo]);
 
   const handleSaveAdminApkUrl = async (overrideUrl?: string) => {
     if (!firebaseUser || !isAdmin) return;
@@ -263,10 +323,18 @@ export function AppUpdateModal({
 
   if (!isOpen) return null;
 
-  const latestVersion = remoteInfo?.version ?? APP_VERSION;
+  const latestVersion =
+    remoteInfo && compareSemver(remoteInfo.version, APP_VERSION) > 0
+      ? remoteInfo.version
+      : APP_VERSION;
   const highlights =
     remoteInfo?.highlights?.[lang] ?? APP_RELEASE_HIGHLIGHTS[lang];
   const apkAvailable = Boolean(remoteInfo?.apkAvailable && remoteInfo?.apkUrl);
+  const apkVersionStr = remoteInfo?.apkVersion ?? DEFAULT_ANDROID_APK_VERSION;
+  const apkIsNewer =
+    apkAvailable && compareSemver(apkVersionStr, APP_VERSION) > 0;
+  const apkIsOlder =
+    apkAvailable && compareSemver(apkVersionStr, APP_VERSION) < 0;
   const apkSizeText = formatBytes(remoteInfo?.apkSizeBytes);
 
   return (
@@ -437,9 +505,22 @@ export function AppUpdateModal({
 
           {apkAvailable && remoteInfo?.apkUrl ? (
             <div className="space-y-2.5 pt-1">
-              <p className="text-xs font-bold text-emerald-700 dark:text-emerald-300">
-                {u.apkAvailableTitle(`v${remoteInfo.apkVersion ?? latestVersion}`, apkSizeText)}
+              <p
+                className={`text-xs font-bold ${
+                  apkIsNewer
+                    ? 'text-emerald-700 dark:text-emerald-300'
+                    : 'text-slate-800 dark:text-slate-200'
+                }`}
+              >
+                {apkIsNewer
+                  ? u.apkAvailableTitle(`v${apkVersionStr}`, apkSizeText)
+                  : u.apkHostedCurrentTitle(`v${apkVersionStr}`, apkSizeText)}
               </p>
+              {apkIsOlder && (
+                <p className="text-[11px] text-slate-600 dark:text-slate-400 leading-relaxed">
+                  {u.apkOlderThanWebNote(`v${APP_VERSION}`, `v${apkVersionStr}`)}
+                </p>
+              )}
               <a
                 href={remoteInfo.apkUrl}
                 download="Strength-and-fitness.apk"

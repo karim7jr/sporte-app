@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
   AlertTriangle,
@@ -13,6 +13,7 @@ import {
   Trash2,
   TrendingUp,
   Watch,
+  X,
 } from 'lucide-react';
 import { WORKOUT_TEMPLATES, WorkoutTemplate } from '../domain/exerciseCatalog';
 import { getStrings } from '../domain/i18n';
@@ -33,11 +34,31 @@ import {
   toDisplayVolume,
 } from '../domain/units';
 import { getRecentSessionsForExercise } from '../storage/fitnessStore';
-import { PhysicalConditionsSection } from './PhysicalConditionsSection';
-import { RunTrackerSection } from './RunTrackerSection';
 import { UnitToggle } from './UnitToggle';
 import { WarmupSection } from './WarmupSection';
-import { WeightLossProgramsSection } from './WeightLossProgramsSection';
+
+const PhysicalConditionsSection = lazy(() =>
+  import('./PhysicalConditionsSection').then((m) => ({
+    default: m.PhysicalConditionsSection,
+  }))
+);
+const RunTrackerSection = lazy(() =>
+  import('./RunTrackerSection').then((m) => ({ default: m.RunTrackerSection }))
+);
+const WeightLossProgramsSection = lazy(() =>
+  import('./WeightLossProgramsSection').then((m) => ({
+    default: m.WeightLossProgramsSection,
+  }))
+);
+
+function WorkoutSectionFallback() {
+  return (
+    <div className="space-y-4">
+      <div className="h-44 rounded-2xl border border-slate-200 bg-white dm-card animate-pulse" />
+      <div className="h-44 rounded-2xl border border-slate-200 bg-white dm-card animate-pulse" />
+    </div>
+  );
+}
 
 export type WorkoutWorkspaceMode = 'gym' | 'home' | 'weight_loss' | 'rehab' | 'run';
 
@@ -96,6 +117,7 @@ export function WorkoutTab({
   const catStrings = getStrings(lang).catalog;
   const unitLabel = getUnitLabel(weightUnit, lang);
   const [dismissedDeload, setDismissedDeload] = useState(false);
+  const [confirmModal, setConfirmModal] = useState<'finish' | 'discard' | null>(null);
   const [feedback, setFeedback] = useState<{
     message: string;
     variant: 'success' | 'warning';
@@ -110,10 +132,38 @@ export function WorkoutTab({
     };
   }, []);
 
+  useEffect(() => {
+    if (!confirmModal) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setConfirmModal(null);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [confirmModal]);
+
   const exercises = activeSession?.exercises ?? [];
   const totalSets = exercises.reduce((sum, ex) => sum + ex.sets.length, 0);
   const doneSets = exercises.reduce(
     (sum, ex) => sum + ex.sets.filter((s) => s.done).length,
+    0
+  );
+  const doneExercisesCount = exercises.filter((ex) =>
+    ex.sets.some((s) => s.done)
+  ).length;
+  const liveVolumeKg = exercises.reduce(
+    (sum, ex) =>
+      sum +
+      ex.sets
+        .filter((s) => s.done && s.reps > 0 && s.weight > 0)
+        .reduce((sSum, s) => sSum + s.weight * s.reps, 0),
+    0
+  );
+  const liveDoneReps = exercises.reduce(
+    (sum, ex) =>
+      sum +
+      ex.sets
+        .filter((s) => s.done && s.reps > 0)
+        .reduce((sSum, s) => sSum + s.reps, 0),
     0
   );
   const progress = totalSets === 0 ? 0 : doneSets / totalSets;
@@ -135,7 +185,20 @@ export function WorkoutTab({
     return WORKOUT_TEMPLATES.filter((tpl) => tpl.category === category);
   }, [workoutMode]);
 
-  const handleFinish = () => {
+  const requestFinishConfirmation = () => {
+    if (doneSets === 0) {
+      if (feedbackTimerRef.current !== null) {
+        window.clearTimeout(feedbackTimerRef.current);
+      }
+      setFeedback({ message: t.needDoneSet, variant: 'warning' });
+      feedbackTimerRef.current = window.setTimeout(() => setFeedback(null), 3500);
+      return;
+    }
+    setConfirmModal('finish');
+  };
+
+  const handleConfirmFinish = () => {
+    setConfirmModal(null);
     const ok = onFinishSession(deloadSuggested);
     if (feedbackTimerRef.current !== null) {
       window.clearTimeout(feedbackTimerRef.current);
@@ -150,6 +213,16 @@ export function WorkoutTab({
     feedbackTimerRef.current = window.setTimeout(() => setFeedback(null), 3500);
   };
 
+  const handleConfirmDiscard = () => {
+    setConfirmModal(null);
+    onDiscardSession();
+  };
+
+  const liveVolumeDisplayText =
+    liveVolumeKg > 0
+      ? t.liveVolumeBadge(toDisplayVolume(liveVolumeKg, weightUnit), unitLabel)
+      : t.bodyweightSetsSummary(liveDoneReps);
+
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -158,9 +231,17 @@ export function WorkoutTab({
             {t.title}
           </h2>
           {activeSession && workoutMode !== 'run' && (
-            <span className="text-xs sm:text-sm font-mono tabular-nums text-slate-600 dark:text-slate-400">
-              {t.setsCompleted(doneSets, totalSets)}
-            </span>
+            <div className="mt-0.5 flex flex-wrap items-center gap-2 text-xs sm:text-sm font-mono tabular-nums text-slate-600 dark:text-slate-400">
+              <span>{t.setsCompleted(doneSets, totalSets)}</span>
+              {doneSets > 0 && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span className="font-semibold text-teal-700 dark:text-teal-300">
+                    {liveVolumeDisplayText}
+                  </span>
+                </>
+              )}
+            </div>
           )}
         </div>
         <UnitToggle lang={lang} unit={weightUnit} onChange={onChangeWeightUnit} />
@@ -184,14 +265,14 @@ export function WorkoutTab({
               key={mode.key}
               type="button"
               onClick={() => onChangeWorkoutMode(mode.key)}
-              className={`pressable min-h-[44px] px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 ${
+              className={`pressable min-h-[44px] px-2.5 sm:px-3 py-2 rounded-xl text-[11px] sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap ${
                 active
                   ? 'bg-white text-slate-900 shadow-sm dm-thumb dark:text-slate-50'
                   : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
               }`}
             >
-              <Icon className="w-4 h-4 shrink-0 text-teal-600 dark:text-teal-400" />
-              <span className="truncate">{mode.label}</span>
+              <Icon className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0 text-teal-600 dark:text-teal-400" />
+              <span>{mode.label}</span>
             </button>
           );
         })}
@@ -199,55 +280,61 @@ export function WorkoutTab({
 
       <div key={workoutMode} className="animate-view-enter space-y-6">
       {workoutMode === 'run' ? (
-        <RunTrackerSection
-          lang={lang}
-          bodyWeightKg={bodyWeightKg}
-          runHistory={runHistory}
-          onSaveRun={onSaveRun}
-          onDeleteRun={onDeleteRun}
-        />
+        <Suspense fallback={<WorkoutSectionFallback />}>
+          <RunTrackerSection
+            lang={lang}
+            bodyWeightKg={bodyWeightKg}
+            runHistory={runHistory}
+            onSaveRun={onSaveRun}
+            onDeleteRun={onDeleteRun}
+          />
+        </Suspense>
       ) : workoutMode === 'weight_loss' ? (
-        <div className="space-y-5">
-          {activeSession && (
-            <div className="rounded-xl border border-teal-200 dark:border-teal-800/60 bg-teal-50/70 dark:bg-[#102228] px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-              <span className="text-xs sm:text-sm font-medium text-teal-900 dark:text-teal-200 tabular-nums">
-                {t.setsCompleted(doneSets, totalSets)}
-              </span>
-              <button
-                type="button"
-                onClick={() => onChangeWorkoutMode('home')}
-                className="min-h-[40px] px-4 py-1.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold transition-colors"
-              >
-                {t.activeSessionReturnBtn}
-              </button>
-            </div>
-          )}
-          <WeightLossProgramsSection
-            lang={lang}
-            onStartTemplate={onStartTemplate}
-          />
-        </div>
+        <Suspense fallback={<WorkoutSectionFallback />}>
+          <div className="space-y-5">
+            {activeSession && (
+              <div className="rounded-xl border border-teal-200 dark:border-teal-800/60 bg-teal-50/70 dark:bg-[#102228] px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+                <span className="text-xs sm:text-sm font-medium text-teal-900 dark:text-teal-200 tabular-nums">
+                  {t.setsCompleted(doneSets, totalSets)}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => onChangeWorkoutMode('home')}
+                  className="min-h-[40px] px-4 py-1.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold transition-colors"
+                >
+                  {t.activeSessionReturnBtn}
+                </button>
+              </div>
+            )}
+            <WeightLossProgramsSection
+              lang={lang}
+              onStartTemplate={onStartTemplate}
+            />
+          </div>
+        </Suspense>
       ) : workoutMode === 'rehab' ? (
-        <div className="space-y-5">
-          {activeSession && (
-            <div className="rounded-xl border border-teal-200 dark:border-teal-800/60 bg-teal-50/70 dark:bg-[#102228] px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-              <span className="text-xs sm:text-sm font-medium text-teal-900 dark:text-teal-200 tabular-nums">
-                {t.setsCompleted(doneSets, totalSets)}
-              </span>
-              <button
-                type="button"
-                onClick={() => onChangeWorkoutMode('home')}
-                className="min-h-[40px] px-4 py-1.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold transition-colors"
-              >
-                {t.activeSessionReturnBtn}
-              </button>
-            </div>
-          )}
-          <PhysicalConditionsSection
-            lang={lang}
-            onStartTemplate={onStartTemplate}
-          />
-        </div>
+        <Suspense fallback={<WorkoutSectionFallback />}>
+          <div className="space-y-5">
+            {activeSession && (
+              <div className="rounded-xl border border-teal-200 dark:border-teal-800/60 bg-teal-50/70 dark:bg-[#102228] px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+                <span className="text-xs sm:text-sm font-medium text-teal-900 dark:text-teal-200 tabular-nums">
+                  {t.setsCompleted(doneSets, totalSets)}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => onChangeWorkoutMode('home')}
+                  className="min-h-[40px] px-4 py-1.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold transition-colors"
+                >
+                  {t.activeSessionReturnBtn}
+                </button>
+              </div>
+            )}
+            <PhysicalConditionsSection
+              lang={lang}
+              onStartTemplate={onStartTemplate}
+            />
+          </div>
+        </Suspense>
       ) : (
         <>
           {/* Background-capable Rest Timer */}
@@ -369,6 +456,14 @@ export function WorkoutTab({
               weightUnit
             );
 
+            const isBodyweightEx = sessionEx.exercise.equipment === 'bodyweight';
+            const exDoneSets = sessionEx.sets.filter((s) => s.done && s.reps > 0);
+            const exVolumeKg = exDoneSets.reduce(
+              (sum, s) => sum + Math.max(0, s.weight) * Math.max(0, s.reps),
+              0
+            );
+            const exDoneReps = exDoneSets.reduce((sum, s) => sum + s.reps, 0);
+
             return (
               <section
                 key={sessionEx.exercise.id}
@@ -376,14 +471,35 @@ export function WorkoutTab({
               >
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
-                    <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">
-                      {sessionEx.exercise.name[lang]}
-                    </h3>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">
+                        {sessionEx.exercise.name[lang]}
+                      </h3>
+                      {isBodyweightEx &&
+                        sessionEx.sets.every((s) => s.weight === 0) && (
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-lg text-[11px] font-semibold bg-teal-50 dark:bg-teal-950/60 border border-teal-200 dark:border-teal-800/70 text-teal-700 dark:text-teal-300">
+                            {t.bodyweightNoAddedWeight}
+                          </span>
+                        )}
+                    </div>
                     <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
                       {catStrings.muscles[sessionEx.exercise.muscle]} ·{' '}
                       {catStrings.equipment[sessionEx.exercise.equipment]} ·{' '}
                       {sessionEx.exercise.repRangeMin}–{sessionEx.exercise.repRangeMax}{' '}
                       {t.reps}
+                      {exDoneSets.length > 0 && (
+                        <>
+                          {' '}·{' '}
+                          <span className="font-semibold text-teal-700 dark:text-teal-300">
+                            {exVolumeKg > 0
+                              ? t.volumeLabel(
+                                  toDisplayVolume(exVolumeKg, weightUnit),
+                                  unitLabel
+                                )
+                              : t.bodyweightSetsSummary(exDoneReps)}
+                          </span>
+                        </>
+                      )}
                     </p>
                   </div>
                   <div className="flex items-center gap-1.5 shrink-0">
@@ -429,7 +545,9 @@ export function WorkoutTab({
                 <div className="space-y-2.5">
                   <div className="grid grid-cols-12 gap-2 text-xs font-medium text-slate-500 dark:text-slate-400 px-1">
                     <span className="col-span-2">{t.setLabel}</span>
-                    <span className="col-span-3">{t.weightCol(unitLabel)}</span>
+                    <span className="col-span-3">
+                      {isBodyweightEx ? t.addedWeightCol(unitLabel) : t.weightCol(unitLabel)}
+                    </span>
                     <span className="col-span-3">{t.reps}</span>
                     <span className="col-span-2">{t.rpe}</span>
                     <span className="col-span-2 text-center">✓</span>
@@ -537,7 +655,7 @@ export function WorkoutTab({
             <div className="flex flex-wrap items-center gap-3">
               <button
                 type="button"
-                onClick={handleFinish}
+                onClick={requestFinishConfirmation}
                 className="min-h-[48px] px-6 py-3 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-sm font-semibold inline-flex items-center gap-2 transition-colors"
               >
                 <Save className="w-4 h-4" />
@@ -555,7 +673,7 @@ export function WorkoutTab({
 
             <button
               type="button"
-              onClick={onDiscardSession}
+              onClick={() => setConfirmModal('discard')}
               className="min-h-[44px] px-4 py-2 rounded-xl text-sm font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors"
             >
               {t.clearSession}
@@ -582,6 +700,11 @@ export function WorkoutTab({
                 const notedExercises = session.exercises.filter(
                   (e) => e.notes && e.notes.trim().length > 0
                 );
+                const sessionReps = session.exercises.reduce(
+                  (sum, ex) =>
+                    sum + ex.sets.reduce((sSum, s) => sSum + (s.reps || 0), 0),
+                  0
+                );
                 return (
                   <li
                     key={session.id}
@@ -601,10 +724,12 @@ export function WorkoutTab({
                         </p>
                       </div>
                       <span className="text-sm font-mono font-semibold tabular-nums text-teal-700 dark:text-teal-400">
-                        {t.volumeLabel(
-                          toDisplayVolume(session.totalVolumeKg, weightUnit),
-                          unitLabel
-                        )}
+                        {session.totalVolumeKg > 0
+                          ? t.volumeLabel(
+                              toDisplayVolume(session.totalVolumeKg, weightUnit),
+                              unitLabel
+                            )
+                          : t.bodyweightSetsSummary(sessionReps)}
                       </span>
                     </div>
                     {notedExercises.length > 0 && (
@@ -631,6 +756,96 @@ export function WorkoutTab({
         </>
       )}
       </div>
+
+      {/* Finish / Discard Session Confirmation Modal */}
+      {confirmModal && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="workout-confirm-modal-title"
+          className="animate-backdrop-fade fixed inset-0 z-50 flex items-center justify-center bg-black/65 backdrop-blur-sm p-4"
+          onClick={() => setConfirmModal(null)}
+        >
+          <div
+            className="animate-modal-pop w-full max-w-md rounded-2xl border border-slate-200 bg-white dm-modal p-6 space-y-5 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-start gap-3 min-w-0">
+                <div
+                  className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
+                    confirmModal === 'discard'
+                      ? 'bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-400'
+                      : 'bg-teal-50 dark:bg-teal-950/50 text-teal-600 dark:text-teal-400'
+                  }`}
+                >
+                  {confirmModal === 'discard' ? (
+                    <AlertTriangle className="w-5 h-5" />
+                  ) : (
+                    <Save className="w-5 h-5" />
+                  )}
+                </div>
+                <div className="space-y-1 min-w-0">
+                  <h3
+                    id="workout-confirm-modal-title"
+                    className="text-base font-bold text-slate-900 dark:text-slate-50"
+                  >
+                    {confirmModal === 'finish'
+                      ? t.confirmFinishTitle
+                      : t.confirmDiscardTitle}
+                  </h3>
+                  <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+                    {confirmModal === 'finish'
+                      ? t.confirmFinishBody(
+                          doneSets,
+                          doneExercisesCount,
+                          liveVolumeDisplayText
+                        )
+                      : t.confirmDiscardBody}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setConfirmModal(null)}
+                aria-label={t.cancelModalBtn}
+                className="min-h-[40px] min-w-[40px] -mt-1 -me-1 rounded-xl text-slate-400 hover:text-slate-800 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-[#1e293c] flex items-center justify-center shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-end gap-2.5 pt-1">
+              <button
+                type="button"
+                onClick={() => setConfirmModal(null)}
+                className="min-h-[44px] px-4 py-2 rounded-xl border border-slate-200 dm-btn-secondary text-sm font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50"
+              >
+                {t.cancelModalBtn}
+              </button>
+              <button
+                type="button"
+                onClick={
+                  confirmModal === 'finish'
+                    ? handleConfirmFinish
+                    : handleConfirmDiscard
+                }
+                className={`min-h-[44px] px-5 py-2 rounded-xl text-white text-sm font-bold inline-flex items-center gap-2 transition-colors ${
+                  confirmModal === 'discard'
+                    ? 'bg-rose-600 hover:bg-rose-700'
+                    : 'bg-teal-600 hover:bg-teal-700'
+                }`}
+              >
+                <span>
+                  {confirmModal === 'finish'
+                    ? t.confirmFinishBtn
+                    : t.confirmDiscardBtn}
+                </span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

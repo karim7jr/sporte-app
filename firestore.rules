@@ -359,7 +359,7 @@ service cloud.firestore {
         && (
           (
             request.auth.uid == traineeId
-            && isValidCoachTarget(incoming().coachId)
+            && (incoming().coachId == existing().coachId || isValidCoachTarget(incoming().coachId))
             && incoming().diff(existing()).affectedKeys().hasOnly([
               'coachId', 'displayName', 'weeklyWorkoutGoal',
               'completedWorkoutsThisWeek', 'totalWorkouts', 'deloadSuggested',
@@ -398,7 +398,7 @@ service cloud.firestore {
           && incoming().traineeId == existing().traineeId
           && incoming().createdAt == existing().createdAt
           && incoming().diff(existing()).affectedKeys().hasOnly(['coachId'])
-          && isValidCoachTarget(incoming().coachId);
+          && (incoming().coachId == existing().coachId || isValidCoachTarget(incoming().coachId));
 
         allow delete: if isSignedIn() && isEmailVerified() && isValidId(traineeId) && isValidId(sessionId)
           && request.auth.uid == traineeId;

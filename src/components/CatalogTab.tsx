@@ -10,7 +10,7 @@ import { Exercise, Language, MuscleGroup, PlanTier } from '../domain/types';
 import { useDebouncedValue } from '../hooks/useDebouncedValue';
 import { GoogleAdSenseBanner } from './GoogleAdSenseBanner';
 
-const CATALOG_PAGE_LIMIT = 20;
+const CATALOG_PAGE_LIMIT = 60;
 
 interface CatalogTabProps {
   lang: Language;
@@ -87,9 +87,14 @@ export function CatalogTab({
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <h2 className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-slate-50">
-          {t.title}
-        </h2>
+        <div className="flex items-center gap-2.5 flex-wrap">
+          <h2 className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-slate-50">
+            {t.title}
+          </h2>
+          <span className="px-2.5 py-0.5 rounded-md bg-teal-50 dark:bg-teal-950/60 border border-teal-200/80 dark:border-teal-800/60 text-xs font-mono font-semibold tabular-nums text-teal-700 dark:text-teal-300">
+            {filtered.length}
+          </span>
+        </div>
 
         <div className="relative w-full sm:w-72">
           <Search className="w-4 h-4 text-slate-400 absolute top-1/2 -translate-y-1/2 start-3.5 pointer-events-none" />

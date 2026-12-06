@@ -50,16 +50,14 @@ export function formatPaceMinPerKm(
 
 export function estimateRunCalories(
   distanceKm: number,
-  durationSec: number,
+  _durationSec: number = 0,
   bodyWeightKg: number = 72
 ): number {
-  const safeWeight = Math.min(200, Math.max(40, bodyWeightKg || 72));
-  if (distanceKm > 0.05) {
-    return Math.round(safeWeight * distanceKm * 1.036);
+  if (!Number.isFinite(distanceKm) || Number(distanceKm.toFixed(2)) <= 0) {
+    return 0;
   }
-  // Fallback MET ~8.5 for stationary / treadmill running if distance not entered
-  const hours = Math.max(0, durationSec) / 3600;
-  return Math.round(8.5 * safeWeight * hours);
+  const safeWeight = Math.min(200, Math.max(40, bodyWeightKg || 72));
+  return Math.round(safeWeight * distanceKm * 1.036);
 }
 
 export interface ParsedWatchRun {

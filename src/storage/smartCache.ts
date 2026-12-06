@@ -1,4 +1,4 @@
-const CACHE_PREFIX = 'azmfit_cache_v1:';
+const CACHE_PREFIX = 'strength_fitness_cache_v1:';
 
 interface CacheEnvelope<T> {
   value: T;

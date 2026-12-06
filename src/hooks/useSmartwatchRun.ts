@@ -469,6 +469,11 @@ export function useSmartwatchRun(bodyWeightKg: number = 72) {
   }, [stopGpsWatch]);
 
   const finishRun = useCallback((): SavedRunSession | null => {
+    const distanceKm = Number(run.distanceKm.toFixed(2));
+    if (distanceKm <= 0) {
+      return null;
+    }
+
     stopGpsWatch();
     let totalSec = accumulatedSecRef.current;
     if (run.status === 'running' && segmentStartMsRef.current !== null) {
@@ -476,11 +481,6 @@ export function useSmartwatchRun(bodyWeightKg: number = 72) {
         0,
         Math.floor((Date.now() - segmentStartMsRef.current) / 1000)
       );
-    }
-    const distanceKm = Number(run.distanceKm.toFixed(2));
-    if (totalSec < 5 && distanceKm < 0.02) {
-      discardRun();
-      return null;
     }
 
     const avgHeartRateBpm =

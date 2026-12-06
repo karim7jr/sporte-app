@@ -17,6 +17,7 @@ import {
   WeightEntry,
   WeightUnit,
 } from '../domain/types';
+import { MAX_DAILY_WATER_ML } from '../domain/nutrition';
 import { clearOfflineCacheStorage } from '../offline/offlineCacheService';
 import { invalidateCachePrefix } from './smartCache';
 
@@ -242,7 +243,15 @@ export function loadAppData(): AppPersistedData {
       runHistory: Array.isArray(parsed.runHistory) ? parsed.runHistory : [],
       recoveryCheckIns: Array.isArray(parsed.recoveryCheckIns) ? parsed.recoveryCheckIns : [],
       dailyActivity: Array.isArray(parsed.dailyActivity) ? parsed.dailyActivity : [],
-      waterIntake: Array.isArray(parsed.waterIntake) ? parsed.waterIntake : [],
+      waterIntake: Array.isArray(parsed.waterIntake)
+        ? parsed.waterIntake.map((entry) => ({
+            ...entry,
+            ml: Math.min(
+              MAX_DAILY_WATER_ML,
+              Math.max(0, Math.round(Number(entry.ml) || 0))
+            ),
+          }))
+        : [],
       dailyWaterGoalMl,
       reminderSettings: sanitizeReminderSettings(parsed.reminderSettings),
       dailyStepsGoal,

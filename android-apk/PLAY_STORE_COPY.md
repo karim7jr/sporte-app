@@ -6,7 +6,7 @@
 - **Short Description EN (<= 80 chars):**
   `Gym & home workouts, weight-loss, disc rehab, nutrition, GPS run & coach sync.`
 - **App Category:** `Health & Fitness`
-- **Contact Email:** `abdulkarimkhatib042@gmail.com`
+- **Contact Email:** `support@strengthandfitness.app`
 - **Website:** `https://ais-pre-7e2sgssjjkgmcy7cowr4ne-708842245069.europe-west3.run.app/download`
 - **Privacy Policy URL:** `https://ais-pre-7e2sgssjjkgmcy7cowr4ne-708842245069.europe-west3.run.app/privacy-policy`
 - **Account Deletion URL:** `https://ais-pre-7e2sgssjjkgmcy7cowr4ne-708842245069.europe-west3.run.app/delete-account`

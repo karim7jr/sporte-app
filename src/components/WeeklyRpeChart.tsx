@@ -129,7 +129,7 @@ export function WeeklyRpeChart({
         </div>
 
         <div className="text-end">
-          <p className="font-mono text-base sm:text-lg font-bold tabular-nums text-slate-900 dark:text-slate-50">
+          <p className="text-base sm:text-lg font-bold tabular-nums text-slate-900 dark:text-slate-50">
             {monthlyAvgRpe !== null ? t.avgLabel(monthlyAvgRpe) : t.noDataBadge}
           </p>
           {effortStatus && (
@@ -203,8 +203,11 @@ export function WeeklyRpeChart({
                       <p className="text-slate-500 dark:text-slate-400">
                         {item.fullDate}
                       </p>
-                      <p className="font-mono font-bold tabular-nums text-sky-700 dark:text-sky-300">
-                        {t.rpeValue}: {item.avgRpe.toFixed(1)} / 10
+                      <p className="font-bold tabular-nums text-sky-700 dark:text-sky-300">
+                        {t.rpeValue}:{' '}
+                        <span className="font-mono tabular-nums" dir="ltr">
+                          {item.avgRpe.toFixed(1)} / 10
+                        </span>
                       </p>
                       <p className="text-slate-500 dark:text-slate-400">
                         {t.setsLogged(item.setsCount)}

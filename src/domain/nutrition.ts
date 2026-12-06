@@ -62,30 +62,25 @@ export interface MacroAutoSuggestion extends Macros {
   };
 }
 
-const ACTIVITY_MACRO_RATIOS: Record<
-  ActivityLevel,
-  { proteinPct: number; carbsPct: number; fatPct: number }
-> = {
-  [ActivityLevel.SEDENTARY]: { proteinPct: 33, carbsPct: 35, fatPct: 32 },
-  [ActivityLevel.LIGHT]: { proteinPct: 32, carbsPct: 38, fatPct: 30 },
-  [ActivityLevel.MODERATE]: { proteinPct: 30, carbsPct: 42, fatPct: 28 },
-  [ActivityLevel.HIGH]: { proteinPct: 28, carbsPct: 47, fatPct: 25 },
-  [ActivityLevel.VERY_HIGH]: { proteinPct: 26, carbsPct: 52, fatPct: 22 },
-};
+export const MAX_MEAL_KCAL = 5000;
+export const MAX_MEAL_MACRO_G = 1000;
+export const MAX_DAILY_WATER_ML = 10000;
 
 export const MacroCalculator = {
   split(targetKcal: number, weightKg: number, goal: Goal): Macros {
+    const safeKcal = Math.max(800, Math.min(10000, Math.round(targetKcal) || 2000));
+    const safeWeightKg = Math.min(300, Math.max(30, Number.isFinite(weightKg) ? weightKg : 75));
     const proteinPerKg = goal === Goal.MUSCLE_GAIN ? 2.0 : 1.8;
-    const rawProtein = proteinPerKg * weightKg;
-    const rawFat = (targetKcal * 0.275) / 9.0;
+    const rawProtein = proteinPerKg * safeWeightKg;
+    const rawFat = (safeKcal * 0.275) / 9.0;
 
     // Prevent protein + fat from exceeding targetKcal on high body-weight / low-kcal targets
-    const maxProteinKcal = targetKcal * 0.65;
+    const maxProteinKcal = safeKcal * 0.65;
     const proteinG = Math.round(
       Math.min(rawProtein * 4, maxProteinKcal) / 4
     );
     const fatG = Math.round(rawFat);
-    const remainingKcal = Math.max(0, targetKcal - proteinG * 4 - fatG * 9);
+    const remainingKcal = Math.max(0, safeKcal - proteinG * 4 - fatG * 9);
     const carbsG = Math.round(remainingKcal / 4.0);
 
     return {
@@ -97,20 +92,28 @@ export const MacroCalculator = {
 
   suggestFromTarget(
     targetKcal: number,
-    activity: ActivityLevel
+    _activity: ActivityLevel,
+    weightKg: number = 75,
+    goal: Goal = Goal.MAINTAIN
   ): MacroAutoSuggestion {
-    const safeKcal = Math.max(800, Math.min(10000, Math.round(targetKcal) || 2000));
-    const ratios = ACTIVITY_MACRO_RATIOS[activity];
-    const proteinG = Math.round((safeKcal * (ratios.proteinPct / 100)) / 4);
-    const fatG = Math.round((safeKcal * (ratios.fatPct / 100)) / 9);
-    const remainingKcal = Math.max(0, safeKcal - proteinG * 4 - fatG * 9);
-    const carbsG = Math.round(remainingKcal / 4);
+    const macros = this.split(targetKcal, weightKg, goal);
+    const totalMacroKcal = Math.max(
+      1,
+      macros.proteinG * 4 + macros.carbsG * 4 + macros.fatG * 9
+    );
+    const proteinPct = Math.round(((macros.proteinG * 4) / totalMacroKcal) * 100);
+    const fatPct = Math.round(((macros.fatG * 9) / totalMacroKcal) * 100);
+    const carbsPct = Math.max(0, 100 - proteinPct - fatPct);
 
     return {
-      proteinG,
-      carbsG,
-      fatG,
-      ratios,
+      proteinG: macros.proteinG,
+      carbsG: macros.carbsG,
+      fatG: macros.fatG,
+      ratios: {
+        proteinPct,
+        carbsPct,
+        fatPct,
+      },
     };
   },
 };

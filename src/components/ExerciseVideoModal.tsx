@@ -49,8 +49,14 @@ export function ExerciseVideoModal({
     EXERCISE_CATALOG.find((item) => item.id === exercise.id)?.videoId ||
     '';
 
-  const embedUrl = `https://www.youtube-nocookie.com/embed/${videoId}?rel=0&modestbranding=1&playsinline=1`;
-  const watchUrl = `https://www.youtube.com/watch?v=${videoId}`;
+  const embedUrl = videoId
+    ? `https://www.youtube-nocookie.com/embed/${videoId}?rel=0&modestbranding=1&playsinline=1`
+    : '';
+  const watchUrl = videoId
+    ? `https://www.youtube.com/watch?v=${videoId}`
+    : `https://www.youtube.com/results?search_query=${encodeURIComponent(
+        `${exercise.name.en} proper form`
+      )}`;
 
   return (
     <div
@@ -133,17 +139,15 @@ export function ExerciseVideoModal({
           </div>
 
           <div className="pt-2 border-t border-slate-100 dm-divider flex flex-wrap items-center justify-between gap-3">
-            {videoId && (
-              <a
-                href={watchUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="min-h-[44px] px-4 py-2 rounded-xl border border-slate-200 dm-btn-secondary text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
-              >
-                <ExternalLink className="w-4 h-4" />
-                <span>{t.openOnYoutube}</span>
-              </a>
-            )}
+            <a
+              href={watchUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="min-h-[44px] px-4 py-2 rounded-xl border border-slate-200 dm-btn-secondary text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
+            >
+              <ExternalLink className="w-4 h-4" />
+              <span>{t.openOnYoutube}</span>
+            </a>
 
             <button
               type="button"

@@ -60,7 +60,9 @@ export function getSupportContactConfig(): SupportContactConfig {
       ? import.meta.env
       : ({} as Record<string, string | undefined>);
   return {
-    email: 'abdulkarimkhatib042@gmail.com',
+    email:
+      (env.VITE_SUPPORT_EMAIL ?? '').trim() ||
+      'support@strengthandfitness.app',
     phone: (env.VITE_SUPPORT_PHONE ?? '').trim(),
     whatsapp: (env.VITE_SUPPORT_WHATSAPP ?? '').trim().replace(/[^0-9+]/g, ''),
   };

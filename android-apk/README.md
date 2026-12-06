@@ -53,7 +53,7 @@ When **Play App Signing** is enabled in Google Play Console:
 - **Feature Graphic (1024 × 500 PNG):** `public/play-store-feature.png`
 - **Privacy Policy URL:** `<your-domain>/privacy-policy`
 - **Account Deletion URL (Data Safety form):** `<your-domain>/delete-account`
-- **Support Email:** `abdulkarimkhatib042@gmail.com`
+- **Support Email:** `support@strengthandfitness.app`
 - **App Category:** Health & Fitness
 - **Data Safety Disclosures:**
   - Personal info (Name & verified Email via optional Google Sign-In)

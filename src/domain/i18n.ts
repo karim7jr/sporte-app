@@ -9,6 +9,7 @@ export const STRINGS = {
       catalog: 'التمارين',
       profile: 'التغذية',
       coach: 'المدرب والحساب',
+      coachShort: 'المدرب',
     },
     nav: {
       switchLang: 'English',
@@ -45,6 +46,10 @@ export const STRINGS = {
       apkCheckBtn: 'البحث عن تحديث APK',
       apkAvailableTitle: (v: string, sizeText: string) =>
         `تحديث APK متوفر (${v})${sizeText ? ` · ${sizeText}` : ''}`,
+      apkHostedCurrentTitle: (v: string, sizeText: string) =>
+        `حزمة أندرويد APK المتوفرة للتحميل (${v})${sizeText ? ` · ${sizeText}` : ''}`,
+      apkOlderThanWebNote: (currentV: string, apkV: string) =>
+        `نسختك الحالية (${currentV}) أحدث من حزمة APK المستضافة حالياً (${apkV}). لا يوجد تحديث مطلوب الآن.`,
       apkDownloadBtn: 'تحميل وتثبيت تحديث APK الأحدث',
       apkNotHostedTitle: 'تعمل نسختك بالمزامنة الفورية المباشرة (TWA / PWA)',
       apkNotHostedDesc:
@@ -166,13 +171,13 @@ export const STRINGS = {
       discountLineLabel: 'الخصم المطبّق',
       totalDueLabel: 'الإجمالي المستحق الآن',
       promoLabel: 'كود اشتراك مجاني أو كود خصم',
-      promoPlaceholder: 'أدخل الكود الذي حصلت عليه من المطور أو كود خصم (مثال: AZM20)',
+      promoPlaceholder: 'أدخل الكود الذي حصلت عليه من المطور أو كود خصم (مثال: FIT20)',
       promoApplyBtn: 'تطبيق',
       promoAppliedMsg: (code: string, pct: number) =>
         `تم تطبيق كود ${code} بخصم ${pct}% بنجاح.`,
       promoFreeAppliedMsg: (code: string) =>
         `تم تفعيل كود الاشتراك المجاني (${code}) — الإجمالي الآن $0.00!`,
-      promoInvalidMsg: 'الكود غير صالح أو غير مفعّل. تأكد من كتابته أو جرّب AZM20 لخصم 20%.',
+      promoInvalidMsg: 'الكود غير صالح أو غير مفعّل. تأكد من كتابته أو جرّب FIT20 لخصم 20%.',
       giftCodeSignInPrompt: 'سجّل الدخول بحساب Google للتحقق من صلاحية كود المطور وتفعيله مجاناً على حسابك.',
       giftCodeSignInBtn: 'تسجيل الدخول لتفعيل الكود',
       giftCodeWrongPlan: 'هذا الكود مخصص لخطة أخرى (أعضاء أو مدربين). بدّل الخطة المختارة وحاول مجدداً.',
@@ -243,6 +248,7 @@ export const STRINGS = {
       },
       title: 'ملخص اليوم',
       caloriesTitle: 'السعرات الحرارية',
+      calorieUnit: 'سعرة',
       calorieProgress: (consumed: number, target: number) => `${consumed} / ${target} سعرة`,
       remaining: (kcal: number) => (kcal >= 0 ? `متبقي ${kcal} سعرة` : `تجاوزت بـ ${Math.abs(kcal)} سعرة`),
       setupProfilePrompt: 'أكمل ملفك الشخصي لحساب السعرات والماكروز اليومية.',
@@ -260,9 +266,14 @@ export const STRINGS = {
       mealCarbsPlaceholder: 'كارب غ (اختياري)',
       mealFatPlaceholder: 'دهون غ (اختياري)',
       addMealBtn: 'تسجيل الوجبة',
-      mealErrorEmpty: 'أدخل اسم الوجبة وسعرات أكبر من صفر',
+      mealErrorEmpty: 'أدخل اسم الوجبة وسعرات حرارية صحيحة',
+      mealErrorKcalRange: 'يجب أن تكون السعرات بين 1 و 5,000 سعرة للوجبة الواحدة',
+      mealErrorMacrosRange: 'يجب أن تكون قيم البروتين والكربوهيدرات والدهون بين 0 و 1,000 غ',
       mealsToday: 'وجبات اليوم',
       noMeals: 'لم تسجل أي وجبة اليوم بعد.',
+      editMeal: 'تعديل الوجبة',
+      saveMealChanges: 'حفظ',
+      cancelEditMeal: 'إلغاء',
       deleteMeal: 'حذف',
       browseRecipesBtn: 'وصفات أكلات صحية',
       quickShortcutsTitle: 'الأقسام الجديدة والوصول السريع',
@@ -466,6 +477,7 @@ export const STRINGS = {
         resetToday: 'تصفير اليوم',
         cupsLabel: (cups: number, goalCups: number) =>
           `${cups} من ${goalCups} أكواب (250 مل)`,
+        maxReachedNote: 'تم الوصول للحد الأقصى اليومي لشرب الماء (10 لتر)',
         openGuideBtn: 'عرض دليل التوازن',
       },
       reminders: {
@@ -512,9 +524,9 @@ export const STRINGS = {
       },
       workspace: {
         tabs: {
-          daily: 'يومي السريع',
-          progress: 'التحليلات والتعافي',
-          tools: 'التذكيرات والمزامنة',
+          daily: 'اليوم',
+          progress: 'التحليلات',
+          tools: 'التذكيرات',
         },
         pulse: {
           calories: 'السعرات اليوم',
@@ -530,10 +542,10 @@ export const STRINGS = {
     workout: {
       title: 'جلسة التمرين المباشرة',
       modeGym: 'تمارين الجيم',
-      modeHome: 'بالمنزل (بدون معدات)',
+      modeHome: 'تمارين المنزل',
       modeWeightLoss: 'برامج التنحيف',
-      modeRehab: 'الحالات الجسدية والديسك',
-      modeRun: 'الركض والساعة الذكية',
+      modeRehab: 'التأهيل والديسك',
+      modeRun: 'الركض والساعة',
       activeSessionReturnBtn: 'العودة إلى الجلسة الجارية',
       homeTemplatesTitle: 'برامج منزلية بدون معدات',
       homeTemplatesSubtitle: 'تمارين فعّالة بوزن الجسم فقط في المنزل دون الحاجة لأي أدوات.',
@@ -548,8 +560,14 @@ export const STRINGS = {
       deloadBody: 'انخفض حجم تدريبك ثلاث جلسات متتالية أو ارتفع الإجهاد. قد يساعد التخفيف أو الراحة الإضافية على التعافي.',
       dismiss: 'إخفاء',
       setsCompleted: (done: number, total: number) => `${done} / ${total} مجموعات مكتملة`,
+      liveVolumeBadge: (v: number, unitLabel: string) =>
+        `حجم التمرين: ${Math.round(v).toLocaleString('en-US')} ${unitLabel}`,
+      bodyweightSetsSummary: (reps: number) =>
+        `وزن الجسم · ${reps.toLocaleString('en-US')} تكرار`,
+      bodyweightNoAddedWeight: 'وزن الجسم (بدون وزن مضاف)',
       setLabel: 'مجموعة',
       weightCol: (unitLabel: string) => `الوزن (${unitLabel})`,
+      addedWeightCol: (unitLabel: string) => `وزن مضاف (${unitLabel})`,
       reps: 'التكرارات',
       rpe: 'RPE',
       addSet: 'إضافة مجموعة',
@@ -558,6 +576,15 @@ export const STRINGS = {
       exerciseNotesPlaceholder: 'أضف ملاحظة أو تعليقاً حول الأداء أو الإجهاد لهذا التمرين...',
       finishSession: 'إنهاء وحفظ الجلسة',
       clearSession: 'إلغاء الجلسة',
+      confirmFinishTitle: 'تأكيد إنهاء وحفظ الجلسة',
+      confirmFinishBody: (doneSets: number, exercisesCount: number, volumeText: string) =>
+        `هل تريد إنهاء وحفظ هذه الجلسة الآن؟ تم إكمال ${doneSets} مجموعات في ${exercisesCount} تمارين (${volumeText}).`,
+      confirmFinishBtn: 'نعم، إنهاء وحفظ الجلسة',
+      confirmDiscardTitle: 'تأكيد إلغاء الجلسة',
+      confirmDiscardBody:
+        'هل أنت متأكد من إلغاء الجلسة الحالية؟ سيتم حذف جميع المجموعات والأوزان المسجلة في هذه الجلسة دون حفظ.',
+      confirmDiscardBtn: 'نعم، إلغاء الجلسة',
+      cancelModalBtn: 'العودة للجلسة',
       sessionSaved: 'تم حفظ الجلسة بنجاح',
       needDoneSet: 'أكمل مجموعة واحدة على الأقل قبل الحفظ',
       suggestion: {
@@ -572,7 +599,7 @@ export const STRINGS = {
       },
       historyTitle: 'سجل الجلسات السابقة',
       noHistory: 'لا توجد جلسات مكتملة بعد.',
-      volumeLabel: (v: number, unitLabel: string) => `الحجم: ${Math.round(v)} ${unitLabel}`,
+      volumeLabel: (v: number, unitLabel: string) => `الحجم: ${Math.round(v).toLocaleString('en-US')} ${unitLabel}`,
       warmup: {
         title: 'قسم الإحماء والمرونة',
         subtitle: (muscleName: string, count: number) =>
@@ -596,8 +623,25 @@ export const STRINGS = {
       chronicNoticeTitle: 'مسار مخصص ومراعي للأمراض المزمنة',
       chronicNoticeBody:
         'تم تصميم هذه الجداول بشدة مضبوطة دون قفز أو إجهاد مفاجئ للضغط والسكر والتنفس. يرجى مراجعة طبيبك المعالج لتأكيد ملاءمة التوقيت والأدوية.',
-      weeksDaysMeta: (weeks: number, days: number) =>
-        `${weeks} أسبوعاً · ${days} أيام / أسبوع`,
+      weeksDaysMeta: (weeks: number, days: number) => {
+        const weeksLabel =
+          weeks === 1
+            ? 'أسبوع واحد'
+            : weeks === 2
+            ? 'أسبوعان'
+            : weeks <= 10
+            ? `${weeks} أسابيع`
+            : `${weeks} أسبوعاً`;
+        const daysLabel =
+          days === 1
+            ? 'يوم واحد'
+            : days === 2
+            ? 'يومان'
+            : days <= 10
+            ? `${days} أيام`
+            : `${days} يوماً`;
+        return `${weeksLabel} · ${daysLabel} / أسبوع`;
+      },
       nutritionPlanLabel: 'التوجيه الغذائي والسعرات',
       weeklyScheduleLabel: 'الخطة الأسبوعية المقترحة',
       safetyLabel: 'تنبيه السلامة',
@@ -715,7 +759,7 @@ export const STRINGS = {
       },
       macroAuto: {
         title: 'حاسبة الماكروز التلقائية',
-        subtitle: 'تقترح أهداف البروتين والكربوهيدرات والدهون تلقائياً بناءً على السعرات ومستوى النشاط.',
+        subtitle: 'تحسب أهداف البروتين والكربوهيدرات والدهون بنفس المعادلة الدقيقة بناءً على الوزن والهدف والسعرات.',
         caloriesInputLabel: 'هدف السعرات اليومي (سعرة)',
         activityInputLabel: 'مستوى النشاط',
         kcalUnit: 'سعرة',
@@ -825,7 +869,9 @@ export const STRINGS = {
       manualDurationLabel: 'المدة (دقيقة)',
       manualHrLabel: 'متوسط النبض (اختياري)',
       saveManualRunBtn: 'حفظ جلسة الركض',
-      manualRunError: 'أدخل مسافة أو مدة صالحة أكبر من صفر.',
+      manualRunError: 'أدخل مسافة ومدة صالحتين أكبر من صفر (لا يمكن حفظ مسافة 0.00 كم).',
+      zeroDistanceWarning:
+        'لم يتم قطع أي مسافة كافية للحفظ (المسافة 0.00 كم). تحرك بالـ GPS حتى تتسجل مسافة فعلية ثم أعد المحاولة، أو اضغط إلغاء.',
       runSavedNotice: 'تم حفظ جلسة الركض وإضافتها لنشاط اليوم.',
       historyTitle: 'سجل جلسات الركض',
       noRunsYet: 'لم تسجل أي جلسة ركض بعد.',
@@ -1284,6 +1330,7 @@ export const STRINGS = {
       catalog: 'Exercises',
       profile: 'Nutrition',
       coach: 'Coach',
+      coachShort: 'Coach',
     },
     nav: {
       switchLang: 'العربية',
@@ -1320,6 +1367,10 @@ export const STRINGS = {
       apkCheckBtn: 'Check APK Update',
       apkAvailableTitle: (v: string, sizeText: string) =>
         `APK Update Ready (${v})${sizeText ? ` · ${sizeText}` : ''}`,
+      apkHostedCurrentTitle: (v: string, sizeText: string) =>
+        `Hosted Android APK (${v})${sizeText ? ` · ${sizeText}` : ''}`,
+      apkOlderThanWebNote: (currentV: string, apkV: string) =>
+        `Your running version (${currentV}) is already newer than the hosted APK (${apkV}). No update is needed.`,
       apkDownloadBtn: 'Download & Install Latest APK',
       apkNotHostedTitle: 'Live TWA / Home-Screen Sync Active',
       apkNotHostedDesc:
@@ -1441,13 +1492,13 @@ export const STRINGS = {
       discountLineLabel: 'Discount Applied',
       totalDueLabel: 'Total Due Today',
       promoLabel: 'Free Access Code or Promo Code',
-      promoPlaceholder: 'Enter developer code or promo code (e.g. AZM20)',
+      promoPlaceholder: 'Enter developer code or promo code (e.g. FIT20)',
       promoApplyBtn: 'Apply',
       promoAppliedMsg: (code: string, pct: number) =>
         `Code ${code} applied (${pct}% off).`,
       promoFreeAppliedMsg: (code: string) =>
         `Free access code (${code}) applied — Total due is now $0.00!`,
-      promoInvalidMsg: 'Invalid or inactive code. Check spelling or try AZM20 for 20% off.',
+      promoInvalidMsg: 'Invalid or inactive code. Check spelling or try FIT20 for 20% off.',
       giftCodeSignInPrompt: 'Sign in with Google to verify and redeem a developer free access code on your account.',
       giftCodeSignInBtn: 'Sign in to Redeem Code',
       giftCodeWrongPlan: 'This code is scoped to a different tier (Athlete vs Coach). Switch plan and try again.',
@@ -1518,6 +1569,7 @@ export const STRINGS = {
       },
       title: 'Daily Overview',
       caloriesTitle: 'Calorie Target',
+      calorieUnit: 'kcal',
       calorieProgress: (consumed: number, target: number) => `${consumed} / ${target} kcal`,
       remaining: (kcal: number) => (kcal >= 0 ? `${kcal} kcal remaining` : `${Math.abs(kcal)} kcal over target`),
       setupProfilePrompt: 'Set up your profile to calculate daily calories and macros.',
@@ -1535,9 +1587,14 @@ export const STRINGS = {
       mealCarbsPlaceholder: 'Carbs g (opt)',
       mealFatPlaceholder: 'Fat g (opt)',
       addMealBtn: 'Add Meal',
-      mealErrorEmpty: 'Enter a meal name and calories greater than 0',
+      mealErrorEmpty: 'Enter a meal name and valid calories',
+      mealErrorKcalRange: 'Calories per meal must be between 1 and 5,000 kcal',
+      mealErrorMacrosRange: 'Protein, carbs, and fat must be between 0 and 1,000 g',
       mealsToday: "Today's Meals",
       noMeals: 'No meals logged today yet.',
+      editMeal: 'Edit meal',
+      saveMealChanges: 'Save',
+      cancelEditMeal: 'Cancel',
       deleteMeal: 'Remove',
       browseRecipesBtn: 'Healthy Recipes',
       quickShortcutsTitle: 'New Sections & Quick Launch',
@@ -1732,6 +1789,7 @@ export const STRINGS = {
         resetToday: 'Reset',
         cupsLabel: (cups: number, goalCups: number) =>
           `${cups} of ${goalCups} cups (250 ml)`,
+        maxReachedNote: 'Daily water cap reached (10 L maximum)',
         openGuideBtn: 'Balance Guide',
       },
       reminders: {
@@ -1778,9 +1836,9 @@ export const STRINGS = {
       },
       workspace: {
         tabs: {
-          daily: 'Daily Log',
-          progress: 'Progress & Recovery',
-          tools: 'Reminders & Sync',
+          daily: 'Daily',
+          progress: 'Analytics',
+          tools: 'Reminders',
         },
         pulse: {
           calories: 'Calories Today',
@@ -1796,10 +1854,10 @@ export const STRINGS = {
     workout: {
       title: 'Live Workout Session',
       modeGym: 'Gym Workouts',
-      modeHome: 'Home (No Equipment)',
-      modeWeightLoss: 'Weight-Loss Programs',
-      modeRehab: 'Disc & Physical Rehab',
-      modeRun: 'Run & Smartwatch',
+      modeHome: 'Home Workouts',
+      modeWeightLoss: 'Weight Loss',
+      modeRehab: 'Disc & Rehab',
+      modeRun: 'Run & Watch',
       activeSessionReturnBtn: 'Return to Active Session',
       homeTemplatesTitle: 'No-Equipment Home Routines',
       homeTemplatesSubtitle: 'Effective bodyweight workouts built for home with zero equipment.',
@@ -1814,8 +1872,14 @@ export const STRINGS = {
       deloadBody: 'Your training volume has dropped for three sessions in a row or fatigue is high. A deload or extra rest may help recovery.',
       dismiss: 'Dismiss',
       setsCompleted: (done: number, total: number) => `${done} / ${total} sets completed`,
+      liveVolumeBadge: (v: number, unitLabel: string) =>
+        `Volume: ${Math.round(v).toLocaleString('en-US')} ${unitLabel}`,
+      bodyweightSetsSummary: (reps: number) =>
+        `Bodyweight · ${reps.toLocaleString('en-US')} reps`,
+      bodyweightNoAddedWeight: 'Bodyweight (no added weight)',
       setLabel: 'Set',
       weightCol: (unitLabel: string) => `Weight (${unitLabel})`,
+      addedWeightCol: (unitLabel: string) => `Added Wt (${unitLabel})`,
       reps: 'Reps',
       rpe: 'RPE',
       addSet: 'Add Set',
@@ -1824,6 +1888,15 @@ export const STRINGS = {
       exerciseNotesPlaceholder: 'Add form cues, grip notes, or observations for this exercise...',
       finishSession: 'Finish & Save Session',
       clearSession: 'Discard',
+      confirmFinishTitle: 'Finish & Save Workout?',
+      confirmFinishBody: (doneSets: number, exercisesCount: number, volumeText: string) =>
+        `Save this workout session now? You completed ${doneSets} sets across ${exercisesCount} exercises (${volumeText}).`,
+      confirmFinishBtn: 'Yes, Finish & Save',
+      confirmDiscardTitle: 'Discard Active Session?',
+      confirmDiscardBody:
+        'Are you sure you want to discard this active workout? All logged sets and weights in this session will be lost.',
+      confirmDiscardBtn: 'Yes, Discard Session',
+      cancelModalBtn: 'Back to Workout',
       sessionSaved: 'Workout session saved',
       needDoneSet: 'Complete at least one set before saving',
       suggestion: {
@@ -1838,7 +1911,7 @@ export const STRINGS = {
       },
       historyTitle: 'Session History',
       noHistory: 'No completed sessions yet.',
-      volumeLabel: (v: number, unitLabel: string) => `Volume: ${Math.round(v)} ${unitLabel}`,
+      volumeLabel: (v: number, unitLabel: string) => `Volume: ${Math.round(v).toLocaleString('en-US')} ${unitLabel}`,
       warmup: {
         title: 'Dynamic Warmup',
         subtitle: (muscleName: string, count: number) =>
@@ -1981,7 +2054,7 @@ export const STRINGS = {
       },
       macroAuto: {
         title: 'Macro Auto-Calculator',
-        subtitle: 'Automatically suggests daily protein, carb, and fat targets from your calorie goal and activity level.',
+        subtitle: 'Computes daily protein, carb, and fat targets with the same unified formula from your weight, goal, and calorie target.',
         caloriesInputLabel: 'Total Calorie Target (kcal)',
         activityInputLabel: 'Activity Level',
         kcalUnit: 'kcal',
@@ -2091,7 +2164,9 @@ export const STRINGS = {
       manualDurationLabel: 'Duration (min)',
       manualHrLabel: 'Avg HR bpm (optional)',
       saveManualRunBtn: 'Save Run Session',
-      manualRunError: 'Enter a valid distance or duration greater than zero.',
+      manualRunError: 'Enter a valid distance and duration greater than zero (0.00 km cannot be saved).',
+      zeroDistanceWarning:
+        'No sufficient distance covered to save (0.00 km). Move with GPS active to record distance first, or tap Discard.',
       runSavedNotice: "Run session saved and synced to today's activity.",
       historyTitle: 'Run History',
       noRunsYet: 'No run sessions recorded yet.',

@@ -246,8 +246,11 @@ export function AndroidHealthCard({
             </span>
           </div>
 
-          <p className="text-2xl sm:text-3xl font-bold font-mono tabular-nums text-slate-900 dark:text-slate-50">
-            {t.stepsOfGoal(currentSteps, dailyStepsGoal)}
+          <p className="text-2xl sm:text-3xl font-bold text-slate-900 dark:text-slate-50">
+            <span className="font-mono tabular-nums" dir="ltr">
+              {currentSteps.toLocaleString('en-US')} / {dailyStepsGoal.toLocaleString('en-US')}
+            </span>{' '}
+            <span>{lang === 'ar' ? 'خطوة' : 'steps'}</span>
           </p>
 
           <div className="h-2.5 w-full rounded-full bg-slate-100 dark:bg-[#1a2435] overflow-hidden">
@@ -264,8 +267,11 @@ export function AndroidHealthCard({
               <Flame className="w-3.5 h-3.5 text-amber-500 dark:text-amber-400 shrink-0" />
               <span>{t.activeBurnLabel}</span>
             </div>
-            <p className="mt-1 text-xl font-bold font-mono tabular-nums text-slate-900 dark:text-slate-50">
-              {t.activeBurnValue(currentCalories)}
+            <p className="mt-1 text-xl font-bold text-slate-900 dark:text-slate-50">
+              <span className="font-mono tabular-nums">
+                {currentCalories.toLocaleString('en-US')}
+              </span>{' '}
+              <span>{lang === 'ar' ? 'سعرة' : 'kcal'}</span>
             </p>
           </div>
 
@@ -307,14 +313,14 @@ export function AndroidHealthCard({
         <button
           type="button"
           onClick={() => handleQuickAddSteps(1000)}
-          className="min-h-[44px] px-4 py-2 rounded-xl border border-slate-200 dm-btn-secondary text-xs font-semibold font-mono tabular-nums text-slate-700 dark:text-slate-200 hover:bg-slate-50 whitespace-nowrap transition-colors"
+          className="min-h-[44px] px-4 py-2 rounded-xl border border-slate-200 dm-btn-secondary text-xs font-semibold tabular-nums text-slate-700 dark:text-slate-200 hover:bg-slate-50 whitespace-nowrap transition-colors"
         >
           {t.quickAdd1k}
         </button>
         <button
           type="button"
           onClick={() => handleQuickAddSteps(2500)}
-          className="min-h-[44px] px-4 py-2 rounded-xl border border-slate-200 dm-btn-secondary text-xs font-semibold font-mono tabular-nums text-slate-700 dark:text-slate-200 hover:bg-slate-50 whitespace-nowrap transition-colors"
+          className="min-h-[44px] px-4 py-2 rounded-xl border border-slate-200 dm-btn-secondary text-xs font-semibold tabular-nums text-slate-700 dark:text-slate-200 hover:bg-slate-50 whitespace-nowrap transition-colors"
         >
           {t.quickAdd2500}
         </button>

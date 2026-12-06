@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   getRedirectResult,
   GoogleAuthProvider,
@@ -22,22 +22,86 @@ import {
   User as UserIcon,
   Users,
 } from 'lucide-react';
-import { ApkAuthScreen } from './components/ApkAuthScreen';
-import { AppUpdateModal } from './components/AppUpdateModal';
-import { CatalogTab } from './components/CatalogTab';
-import { CoachTab } from './components/CoachTab';
-import { DeleteAccountPage, PrivacyPolicyPage } from './components/CompliancePages';
-import { DownloadWebsitePage } from './components/DownloadWebsitePage';
-import { ExerciseVideoModal } from './components/ExerciseVideoModal';
 import { OfflineSyncBanner } from './components/OfflineSyncBanner';
-import { ProfileSectionMode, ProfileTab } from './components/ProfileTab';
-import { ProMembershipModal } from './components/ProMembershipModal';
+import type { ProfileSectionMode } from './components/ProfileTab';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { RestTimerBar } from './components/RestTimerBar';
-import { SmartAssistantDrawer } from './components/SmartAssistantDrawer';
-import { SupportModal } from './components/SupportModal';
-import { TodayTab } from './components/TodayTab';
-import { WorkoutTab, WorkoutWorkspaceMode } from './components/WorkoutTab';
+import type { WorkoutWorkspaceMode } from './components/WorkoutTab';
+
+const ApkAuthScreen = lazy(() =>
+  import('./components/ApkAuthScreen').then((m) => ({ default: m.ApkAuthScreen }))
+);
+const AppUpdateModal = lazy(() =>
+  import('./components/AppUpdateModal').then((m) => ({ default: m.AppUpdateModal }))
+);
+const CatalogTab = lazy(() =>
+  import('./components/CatalogTab').then((m) => ({ default: m.CatalogTab }))
+);
+const CoachTab = lazy(() =>
+  import('./components/CoachTab').then((m) => ({ default: m.CoachTab }))
+);
+const DeleteAccountPage = lazy(() =>
+  import('./components/CompliancePages').then((m) => ({
+    default: m.DeleteAccountPage,
+  }))
+);
+const DownloadWebsitePage = lazy(() =>
+  import('./components/DownloadWebsitePage').then((m) => ({
+    default: m.DownloadWebsitePage,
+  }))
+);
+const ExerciseVideoModal = lazy(() =>
+  import('./components/ExerciseVideoModal').then((m) => ({
+    default: m.ExerciseVideoModal,
+  }))
+);
+const PrivacyPolicyPage = lazy(() =>
+  import('./components/CompliancePages').then((m) => ({
+    default: m.PrivacyPolicyPage,
+  }))
+);
+const ProfileTab = lazy(() =>
+  import('./components/ProfileTab').then((m) => ({ default: m.ProfileTab }))
+);
+const ProMembershipModal = lazy(() =>
+  import('./components/ProMembershipModal').then((m) => ({
+    default: m.ProMembershipModal,
+  }))
+);
+const SmartAssistantDrawer = lazy(() =>
+  import('./components/SmartAssistantDrawer').then((m) => ({
+    default: m.SmartAssistantDrawer,
+  }))
+);
+const SupportModal = lazy(() =>
+  import('./components/SupportModal').then((m) => ({ default: m.SupportModal }))
+);
+const TodayTab = lazy(() =>
+  import('./components/TodayTab').then((m) => ({ default: m.TodayTab }))
+);
+const WorkoutTab = lazy(() =>
+  import('./components/WorkoutTab').then((m) => ({ default: m.WorkoutTab }))
+);
+
+function AppChunkFallback() {
+  return (
+    <div className="space-y-4 py-2">
+      <div className="h-32 rounded-2xl border border-slate-200 bg-white dm-card animate-pulse" />
+      <div className="h-56 rounded-2xl border border-slate-200 bg-white dm-card animate-pulse" />
+    </div>
+  );
+}
+
+function FullScreenRouteFallback() {
+  return (
+    <div className="min-h-screen bg-slate-50 dm-canvas flex items-center justify-center p-6">
+      <div className="w-full max-w-2xl space-y-4">
+        <div className="h-14 rounded-2xl border border-slate-200 bg-white dm-card animate-pulse" />
+        <div className="h-64 rounded-2xl border border-slate-200 bg-white dm-card animate-pulse" />
+      </div>
+    </div>
+  );
+}
 import { EXERCISE_CATALOG, WorkoutTemplate } from './domain/exerciseCatalog';
 import { ParsedHealthRecord } from './domain/healthImport';
 import { getStrings } from './domain/i18n';
@@ -46,7 +110,7 @@ import {
   SupportTicketCategory,
   verifyStripeCheckoutSession,
 } from './domain/monetization';
-import { getLocalEpochDay } from './domain/nutrition';
+import { getLocalEpochDay, MAX_DAILY_WATER_ML } from './domain/nutrition';
 import { ProgressionEngine } from './domain/progressionEngine';
 import {
   Exercise,
@@ -111,8 +175,27 @@ function detectAppRoute(): AppRoute {
 
 type TabKey = 'today' | 'workout' | 'catalog' | 'profile' | 'coach';
 
+const TAB_PATHS: Record<TabKey, string> = {
+  today: '/today',
+  workout: '/workout',
+  catalog: '/catalog',
+  profile: '/nutrition',
+  coach: '/coach',
+};
+
 function detectInitialTab(): TabKey {
   if (typeof window === 'undefined') return 'today';
+  const normalizedPath = window.location.pathname.replace(/\/+$/, '');
+  if (normalizedPath === '/today') return 'today';
+  if (normalizedPath === '/workout') return 'workout';
+  if (normalizedPath === '/catalog' || normalizedPath === '/exercises') {
+    return 'catalog';
+  }
+  if (normalizedPath === '/nutrition' || normalizedPath === '/profile') {
+    return 'profile';
+  }
+  if (normalizedPath === '/coach') return 'coach';
+
   const raw = new URLSearchParams(window.location.search).get('tab');
   if (
     raw === 'today' ||
@@ -140,8 +223,9 @@ function buildDefaultSets(
     unit
   );
   const weight =
-    suggestion?.recommendedWeightKg ??
-    (exercise.equipment === 'bodyweight' ? 0 : exercise.isCompound ? 40 : 12);
+    exercise.equipment === 'bodyweight'
+      ? 0
+      : (suggestion?.recommendedWeightKg ?? (exercise.isCompound ? 40 : 12));
   const reps = suggestion?.recommendedReps ?? exercise.repRangeMin;
 
   return Array.from({ length: exercise.defaultSets }, (_, i) => ({
@@ -395,7 +479,11 @@ export default function App() {
 
   useEffect(() => {
     const onPopState = () => {
-      setAppRoute(detectAppRoute());
+      const nextRoute = detectAppRoute();
+      setAppRoute(nextRoute);
+      if (nextRoute === 'app') {
+        setActiveTab(detectInitialTab());
+      }
     };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
@@ -403,10 +491,25 @@ export default function App() {
 
   const navigateRoute = useCallback((route: AppRoute, path: string) => {
     if (typeof window !== 'undefined') {
-      window.history.pushState(null, '', path);
+      const currentPath = window.location.pathname.replace(/\/+$/, '') || '/';
+      if (currentPath !== path) {
+        window.history.pushState(null, '', path);
+      }
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
     setAppRoute(route);
+  }, []);
+
+  const navigateToTab = useCallback((tab: TabKey) => {
+    setActiveTab(tab);
+    setAppRoute('app');
+    if (typeof window !== 'undefined') {
+      const targetPath = TAB_PATHS[tab];
+      const currentPath = window.location.pathname.replace(/\/+$/, '') || '/';
+      if (currentPath !== targetPath) {
+        window.history.pushState(null, '', targetPath);
+      }
+    }
   }, []);
 
   const openWebsiteView = useCallback(() => {
@@ -422,8 +525,8 @@ export default function App() {
   }, [navigateRoute]);
 
   const openWebAppView = useCallback(() => {
-    navigateRoute('app', '/');
-  }, [navigateRoute]);
+    navigateRoute('app', TAB_PATHS[activeTab]);
+  }, [navigateRoute, activeTab]);
 
   useEffect(() => {
     if (isApkAuthMode) {
@@ -488,6 +591,11 @@ export default function App() {
   useEffect(() => {
     if (isApkAuthMode || typeof window === 'undefined') return;
     const win = window as unknown as {
+      __strengthFitnessNativeGoogleToken?: (payload: {
+        idToken?: string | null;
+        accessToken?: string | null;
+      }) => void;
+      __strengthFitnessNativeGoogleCancelled?: () => void;
       __azmfitNativeGoogleToken?: (payload: {
         idToken?: string | null;
         accessToken?: string | null;
@@ -495,7 +603,10 @@ export default function App() {
       __azmfitNativeGoogleCancelled?: () => void;
     };
 
-    win.__azmfitNativeGoogleToken = (payload) => {
+    const handleToken = (payload: {
+      idToken?: string | null;
+      accessToken?: string | null;
+    }) => {
       const idToken = payload?.idToken || null;
       const accessToken = payload?.accessToken || null;
       if (!idToken && !accessToken) {
@@ -509,11 +620,19 @@ export default function App() {
       });
     };
 
-    win.__azmfitNativeGoogleCancelled = () => {
+    const handleCancelled = () => {
+      window.dispatchEvent(new CustomEvent('strength-fitness-native-auth-cancelled'));
       window.dispatchEvent(new CustomEvent('azmfit-native-auth-cancelled'));
     };
 
+    win.__strengthFitnessNativeGoogleToken = handleToken;
+    win.__strengthFitnessNativeGoogleCancelled = handleCancelled;
+    win.__azmfitNativeGoogleToken = handleToken;
+    win.__azmfitNativeGoogleCancelled = handleCancelled;
+
     return () => {
+      delete win.__strengthFitnessNativeGoogleToken;
+      delete win.__strengthFitnessNativeGoogleCancelled;
       delete win.__azmfitNativeGoogleToken;
       delete win.__azmfitNativeGoogleCancelled;
     };
@@ -800,6 +919,33 @@ export default function App() {
     }));
   };
 
+  const handleUpdateMeal = (
+    id: string,
+    patch: {
+      name: string;
+      kcal: number;
+      proteinG?: number;
+      carbsG?: number;
+      fatG?: number;
+    }
+  ) => {
+    setData((prev) => ({
+      ...prev,
+      meals: prev.meals.map((m) =>
+        m.id === id
+          ? {
+              ...m,
+              name: patch.name,
+              kcal: patch.kcal,
+              proteinG: patch.proteinG,
+              carbsG: patch.carbsG,
+              fatG: patch.fatG,
+            }
+          : m
+      ),
+    }));
+  };
+
   const handleLogWeight = (weightKg: number) => {
     const day = getLocalEpochDay();
     setTodayEpochDay(day);
@@ -847,7 +993,10 @@ export default function App() {
     setTodayEpochDay(day);
     setData((prev) => {
       const existing = prev.waterIntake.find((w) => w.dateEpochDay === day);
-      const nextMl = Math.min(10000, Math.max(0, (existing?.ml ?? 0) + deltaMl));
+      const nextMl = Math.min(
+        MAX_DAILY_WATER_ML,
+        Math.max(0, (existing?.ml ?? 0) + deltaMl)
+      );
       const others = prev.waterIntake.filter((w) => w.dateEpochDay !== day);
       return {
         ...prev,
@@ -1030,14 +1179,14 @@ export default function App() {
         (ex) => ex.exercise.equipment !== 'bodyweight'
       );
       setWorkoutMode(hasGymEquipment ? 'gym' : 'home');
-      setActiveTab('workout');
+      navigateToTab('workout');
     }
   };
 
   const handleStartHomeTemplateFromCatalog = (template: WorkoutTemplate) => {
     handleStartTemplate(template);
     setWorkoutMode('home');
-    setActiveTab('workout');
+    navigateToTab('workout');
   };
 
   const handleSaveRun = useCallback((run: SavedRunSession) => {
@@ -1100,7 +1249,7 @@ export default function App() {
     } else if (workoutMode !== 'gym') {
       setWorkoutMode('gym');
     }
-    setActiveTab('workout');
+    navigateToTab('workout');
   };
 
   const handleUpdateSet = (
@@ -1208,10 +1357,21 @@ export default function App() {
 
     if (exercisesWithDone.length === 0) return false;
 
-    const totalVolumeKg = exercisesWithDone.reduce(
-      (sum, ex) =>
-        sum + ex.sets.reduce((sSum, s) => sSum + s.weight * s.reps, 0),
-      0
+    const totalVolumeKg = Number(
+      exercisesWithDone
+        .reduce(
+          (sum, ex) =>
+            sum +
+            ex.sets.reduce(
+              (sSum, s) =>
+                sSum +
+                Math.max(0, Number(s.weight) || 0) *
+                  Math.max(0, Number(s.reps) || 0),
+              0
+            ),
+          0
+        )
+        .toFixed(2)
     );
 
     const saved: SavedWorkoutSession = {
@@ -1261,21 +1421,35 @@ export default function App() {
     setData((prev) => ({ ...prev, activeSession: null }));
   };
 
-  const navItems: { key: TabKey; label: string; icon: typeof CalendarDays }[] = [
+  const navItems: {
+    key: TabKey;
+    label: string;
+    mobileLabel?: string;
+    icon: typeof CalendarDays;
+  }[] = [
     { key: 'today', label: t.tabs.today, icon: CalendarDays },
     { key: 'workout', label: t.tabs.workout, icon: Dumbbell },
     { key: 'catalog', label: t.tabs.catalog, icon: BookOpen },
     { key: 'profile', label: t.tabs.profile, icon: UserIcon },
-    { key: 'coach', label: t.tabs.coach, icon: Users },
+    {
+      key: 'coach',
+      label: t.tabs.coach,
+      mobileLabel: t.tabs.coachShort,
+      icon: Users,
+    },
   ];
 
   if (isApkAuthMode) {
-    return <ApkAuthScreen lang={lang} />;
+    return (
+      <Suspense fallback={<FullScreenRouteFallback />}>
+        <ApkAuthScreen lang={lang} />
+      </Suspense>
+    );
   }
 
   if (appRoute === 'privacy') {
     return (
-      <>
+      <Suspense fallback={<FullScreenRouteFallback />}>
         <PrivacyPolicyPage
           lang={lang}
           theme={theme}
@@ -1286,20 +1460,24 @@ export default function App() {
           onNavigateDeleteAccount={openDeleteAccountView}
           onOpenSupport={() => openSupportModal('other')}
         />
-        <SupportModal
-          isOpen={showSupportModal}
-          lang={lang}
-          firebaseUser={firebaseUser}
-          defaultCategory={supportCategory}
-          onClose={() => setShowSupportModal(false)}
-        />
-      </>
+        {showSupportModal && (
+          <Suspense fallback={null}>
+            <SupportModal
+              isOpen={showSupportModal}
+              lang={lang}
+              firebaseUser={firebaseUser}
+              defaultCategory={supportCategory}
+              onClose={() => setShowSupportModal(false)}
+            />
+          </Suspense>
+        )}
+      </Suspense>
     );
   }
 
   if (appRoute === 'delete-account') {
     return (
-      <>
+      <Suspense fallback={<FullScreenRouteFallback />}>
         <DeleteAccountPage
           lang={lang}
           theme={theme}
@@ -1314,20 +1492,24 @@ export default function App() {
           onDeleteAccount={handleDeleteCloudAccount}
           onOpenSupport={() => openSupportModal('other')}
         />
-        <SupportModal
-          isOpen={showSupportModal}
-          lang={lang}
-          firebaseUser={firebaseUser}
-          defaultCategory={supportCategory}
-          onClose={() => setShowSupportModal(false)}
-        />
-      </>
+        {showSupportModal && (
+          <Suspense fallback={null}>
+            <SupportModal
+              isOpen={showSupportModal}
+              lang={lang}
+              firebaseUser={firebaseUser}
+              defaultCategory={supportCategory}
+              onClose={() => setShowSupportModal(false)}
+            />
+          </Suspense>
+        )}
+      </Suspense>
     );
   }
 
   if (appRoute === 'website' && !isNativeApk) {
     return (
-      <>
+      <Suspense fallback={<FullScreenRouteFallback />}>
         <DownloadWebsitePage
           lang={lang}
           theme={theme}
@@ -1346,14 +1528,18 @@ export default function App() {
           onOpenDeleteAccount={openDeleteAccountView}
           onOpenSupport={() => openSupportModal('billing')}
         />
-        <SupportModal
-          isOpen={showSupportModal}
-          lang={lang}
-          firebaseUser={firebaseUser}
-          defaultCategory={supportCategory}
-          onClose={() => setShowSupportModal(false)}
-        />
-      </>
+        {showSupportModal && (
+          <Suspense fallback={null}>
+            <SupportModal
+              isOpen={showSupportModal}
+              lang={lang}
+              firebaseUser={firebaseUser}
+              defaultCategory={supportCategory}
+              onClose={() => setShowSupportModal(false)}
+            />
+          </Suspense>
+        )}
+      </Suspense>
     );
   }
 
@@ -1364,7 +1550,7 @@ export default function App() {
         <div className="max-w-6xl mx-auto h-full px-3 sm:px-6 flex items-center justify-between gap-1.5 sm:gap-6">
           <button
             type="button"
-            onClick={() => setActiveTab('today')}
+            onClick={() => navigateToTab('today')}
             className="inline-flex items-center gap-1.5 sm:gap-2.5 min-w-0 text-[13px] sm:text-lg font-bold tracking-tight text-slate-900 dark:text-slate-50"
           >
             <picture className="shrink-0">
@@ -1389,7 +1575,7 @@ export default function App() {
                 <button
                   key={item.key}
                   type="button"
-                  onClick={() => setActiveTab(item.key)}
+                  onClick={() => navigateToTab(item.key)}
                   className={`py-1.5 text-sm font-medium whitespace-nowrap shrink-0 border-b-2 transition-colors ${
                     active
                       ? 'border-teal-600 dark:border-teal-400 text-teal-700 dark:text-teal-300'
@@ -1429,7 +1615,7 @@ export default function App() {
       </header>
 
       {/* Main Content */}
-      <main className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 pt-6 pb-24 md:pb-12">
+      <main className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 pt-6 pb-36 md:pb-24">
         <OfflineSyncBanner
           lang={lang}
           isOnline={offlineSync.isOnline}
@@ -1464,7 +1650,7 @@ export default function App() {
                   if (smartReminders.activeAlert?.type === 'water') {
                     handleAddWater(250);
                   } else {
-                    setActiveTab('workout');
+                    navigateToTab('workout');
                   }
                   smartReminders.dismissAlert();
                 }}
@@ -1508,6 +1694,7 @@ export default function App() {
           </div>
         )}
         <div key={activeTab} className="animate-view-enter">
+        <Suspense fallback={<AppChunkFallback />}>
         {activeTab === 'today' && (
           <TodayTab
             lang={lang}
@@ -1543,36 +1730,37 @@ export default function App() {
             }
             onSaveRecoveryCheckIn={handleSaveRecoveryCheckIn}
             onAddMeal={handleAddMeal}
+            onUpdateMeal={handleUpdateMeal}
             onDeleteMeal={handleDeleteMeal}
             onLogWeight={handleLogWeight}
             onNavigateToProfile={() => {
               setProfileSection('calculator');
-              setActiveTab('profile');
+              navigateToTab('profile');
             }}
-            onNavigateToWorkout={() => setActiveTab('workout')}
+            onNavigateToWorkout={() => navigateToTab('workout')}
             onNavigateToHomeWorkouts={() => {
               setWorkoutMode('home');
-              setActiveTab('workout');
+              navigateToTab('workout');
             }}
             onNavigateToWeightLoss={() => {
               setWorkoutMode('weight_loss');
-              setActiveTab('workout');
+              navigateToTab('workout');
             }}
             onNavigateToRehab={() => {
               setWorkoutMode('rehab');
-              setActiveTab('workout');
+              navigateToTab('workout');
             }}
             onNavigateToRecipes={() => {
               setProfileSection('recipes');
-              setActiveTab('profile');
+              navigateToTab('profile');
             }}
             onNavigateToNutritionGuide={() => {
               setProfileSection('guide');
-              setActiveTab('profile');
+              navigateToTab('profile');
             }}
             onNavigateToRunTracker={() => {
               setWorkoutMode('run');
-              setActiveTab('workout');
+              navigateToTab('workout');
             }}
             waterIntake={data.waterIntake}
             dailyWaterGoalMl={data.dailyWaterGoalMl}
@@ -1631,7 +1819,7 @@ export default function App() {
             onRemoveExercise={handleRemoveExercise}
             onFinishSession={handleFinishSession}
             onDiscardSession={handleDiscardSession}
-            onBrowseCatalog={() => setActiveTab('catalog')}
+            onBrowseCatalog={() => navigateToTab('catalog')}
             onWatchVideo={setVideoExercise}
           />
         )}
@@ -1699,6 +1887,7 @@ export default function App() {
             onError={handleAsyncError}
           />
         )}
+        </Suspense>
         </div>
         <footer className="mt-10 pt-5 border-t border-slate-200 dark:border-[#1d2738] flex flex-wrap items-center justify-between gap-3 text-xs text-slate-500 dark:text-slate-400">
           <span>{t.website.footerCopyright}</span>
@@ -1768,7 +1957,7 @@ export default function App() {
             <button
               key={item.key}
               type="button"
-              onClick={() => setActiveTab(item.key)}
+              onClick={() => navigateToTab(item.key)}
               className={`pressable min-h-[44px] h-full px-1 flex flex-col items-center justify-center gap-1 ${
                 active
                   ? 'text-teal-600 dark:text-teal-400'
@@ -1780,61 +1969,79 @@ export default function App() {
                   active ? 'scale-110' : ''
                 }`}
               />
-              <span className="text-[10px] font-medium whitespace-nowrap truncate max-w-full">
-                {item.label}
+              <span className="text-[10px] font-medium whitespace-nowrap">
+                {item.mobileLabel ?? item.label}
               </span>
             </button>
           );
         })}
       </nav>
 
-      <ExerciseVideoModal
-        exercise={videoExercise}
-        lang={lang}
-        onClose={() => setVideoExercise(null)}
-      />
+      {videoExercise && (
+        <Suspense fallback={null}>
+          <ExerciseVideoModal
+            exercise={videoExercise}
+            lang={lang}
+            onClose={() => setVideoExercise(null)}
+          />
+        </Suspense>
+      )}
 
-      <ProMembershipModal
-        isOpen={showProModal}
-        lang={lang}
-        planTier={planTier}
-        subscription={data.subscription}
-        initialPlan={proModalConfig.initialPlan}
-        initialStep={proModalConfig.initialStep}
-        defaultEmail={firebaseUser?.email ?? undefined}
-        firebaseUser={firebaseUser}
-        onSignIn={handleSignIn}
-        onOpenSupport={(cat) => openSupportModal(cat ?? 'billing')}
-        weightUnit={weightUnit}
-        workoutHistory={data.workoutHistory}
-        meals={data.meals}
-        onActivateSubscription={handleActivateSubscription}
-        onDowngradeToFree={handleDowngradeToFree}
-        onClose={() => setShowProModal(false)}
-      />
+      {showProModal && (
+        <Suspense fallback={null}>
+          <ProMembershipModal
+            isOpen={showProModal}
+            lang={lang}
+            planTier={planTier}
+            subscription={data.subscription}
+            initialPlan={proModalConfig.initialPlan}
+            initialStep={proModalConfig.initialStep}
+            defaultEmail={firebaseUser?.email ?? undefined}
+            firebaseUser={firebaseUser}
+            onSignIn={handleSignIn}
+            onOpenSupport={(cat) => openSupportModal(cat ?? 'billing')}
+            weightUnit={weightUnit}
+            workoutHistory={data.workoutHistory}
+            meals={data.meals}
+            onActivateSubscription={handleActivateSubscription}
+            onDowngradeToFree={handleDowngradeToFree}
+            onClose={() => setShowProModal(false)}
+          />
+        </Suspense>
+      )}
 
-      <SmartAssistantDrawer
-        lang={lang}
-        isOpen={showAssistant}
-        onOpen={() => setShowAssistant(true)}
-        onClose={() => setShowAssistant(false)}
-      />
+      <Suspense fallback={null}>
+        <SmartAssistantDrawer
+          lang={lang}
+          isOpen={showAssistant}
+          onOpen={() => setShowAssistant(true)}
+          onClose={() => setShowAssistant(false)}
+        />
+      </Suspense>
 
-      <AppUpdateModal
-        isOpen={showUpdateModal}
-        lang={lang}
-        isNativeApk={isNativeApk}
-        firebaseUser={firebaseUser}
-        onClose={() => setShowUpdateModal(false)}
-      />
+      {showUpdateModal && (
+        <Suspense fallback={null}>
+          <AppUpdateModal
+            isOpen={showUpdateModal}
+            lang={lang}
+            isNativeApk={isNativeApk}
+            firebaseUser={firebaseUser}
+            onClose={() => setShowUpdateModal(false)}
+          />
+        </Suspense>
+      )}
 
-      <SupportModal
-        isOpen={showSupportModal}
-        lang={lang}
-        firebaseUser={firebaseUser}
-        defaultCategory={supportCategory}
-        onClose={() => setShowSupportModal(false)}
-      />
+      {showSupportModal && (
+        <Suspense fallback={null}>
+          <SupportModal
+            isOpen={showSupportModal}
+            lang={lang}
+            firebaseUser={firebaseUser}
+            defaultCategory={supportCategory}
+            onClose={() => setShowSupportModal(false)}
+          />
+        </Suspense>
+      )}
     </div>
   );
 }

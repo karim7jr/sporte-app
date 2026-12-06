@@ -164,8 +164,10 @@ export function CoachTab({
         return false;
       });
     };
+    window.addEventListener('strength-fitness-native-auth-cancelled', handleCancelled);
     window.addEventListener('azmfit-native-auth-cancelled', handleCancelled);
     return () => {
+      window.removeEventListener('strength-fitness-native-auth-cancelled', handleCancelled);
       window.removeEventListener('azmfit-native-auth-cancelled', handleCancelled);
     };
   }, [isNativeApk, t.nativeApkCancelled]);
@@ -1502,11 +1504,20 @@ function CoachDashboardView({
                             {tr.completedWorkoutsThisWeek}/{tr.weeklyWorkoutGoal}
                           </span>
                         </div>
-                        <p className="mt-1 text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums">
-                          {tr.todayConsumedKcal} / {tr.targetKcal} kcal
-                          {tr.latestWeightKg > 0
-                            ? ` · ${formatWeightNumber(tr.latestWeightKg, weightUnit, 1)} ${unitLabel}`
-                            : ''}
+                        <p className="mt-1 text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+                          <span className="font-mono" dir="ltr">
+                            {tr.todayConsumedKcal} / {tr.targetKcal} kcal
+                          </span>
+                          {tr.latestWeightKg > 0 ? (
+                            <>
+                              {' '}
+                              ·{' '}
+                              <span className="font-mono" dir="ltr">
+                                {formatWeightNumber(tr.latestWeightKg, weightUnit, 1)}
+                              </span>{' '}
+                              <span>{unitLabel}</span>
+                            </>
+                          ) : null}
                         </p>
                         {tr.deloadSuggested && (
                           <p className="mt-1 text-xs font-medium text-amber-700 dark:text-amber-400 flex items-center gap-1">
@@ -1638,10 +1649,17 @@ function CoachDashboardView({
                       <Scale className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400" />
                       <span>{t.latestWeight}</span>
                     </div>
-                    <p className="mt-1 font-mono text-base font-bold tabular-nums text-slate-900 dark:text-slate-100">
-                      {selectedTrainee.latestWeightKg > 0
-                        ? `${formatWeightNumber(selectedTrainee.latestWeightKg, weightUnit, 1)} ${unitLabel}`
-                        : '—'}
+                    <p className="mt-1 text-base font-bold tabular-nums text-slate-900 dark:text-slate-100">
+                      {selectedTrainee.latestWeightKg > 0 ? (
+                        <>
+                          <span className="font-mono">
+                            {formatWeightNumber(selectedTrainee.latestWeightKg, weightUnit, 1)}
+                          </span>{' '}
+                          <span>{unitLabel}</span>
+                        </>
+                      ) : (
+                        <span className="font-mono">—</span>
+                      )}
                     </p>
                   </div>
                 </div>
@@ -1691,8 +1709,11 @@ function CoachDashboardView({
                               · {s.exerciseCount} ex · {s.setCount} sets
                             </p>
                           </div>
-                          <span className="font-mono text-sm font-semibold tabular-nums text-teal-700 dark:text-teal-400">
-                            {toDisplayVolume(s.totalVolumeKg, weightUnit)} {unitLabel}
+                          <span className="text-sm font-semibold tabular-nums text-teal-700 dark:text-teal-400">
+                            <span className="font-mono">
+                              {toDisplayVolume(s.totalVolumeKg, weightUnit)}
+                            </span>{' '}
+                            <span>{unitLabel}</span>
                           </span>
                         </li>
                       ))}

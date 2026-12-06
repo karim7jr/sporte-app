@@ -1,6 +1,7 @@
 import { ChangeEvent, FormEvent, useEffect, useRef, useState } from 'react';
 import {
   Activity,
+  AlertTriangle,
   BatteryCharging,
   Bluetooth,
   BluetoothOff,
@@ -59,6 +60,7 @@ export function RunTrackerSection({
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const noticeTimerRef = useRef<number | null>(null);
+  const warningTimerRef = useRef<number | null>(null);
 
   const [showManualForm, setShowManualForm] = useState(false);
   const [manualDistKm, setManualDistKm] = useState('');
@@ -67,26 +69,53 @@ export function RunTrackerSection({
   const [manualError, setManualError] = useState<string | null>(null);
   const [importError, setImportError] = useState<string | null>(null);
   const [savedNotice, setSavedNotice] = useState(false);
+  const [runWarning, setRunWarning] = useState<string | null>(null);
 
   useEffect(() => {
     return () => {
       if (noticeTimerRef.current !== null) {
         window.clearTimeout(noticeTimerRef.current);
       }
+      if (warningTimerRef.current !== null) {
+        window.clearTimeout(warningTimerRef.current);
+      }
     };
   }, []);
 
+  useEffect(() => {
+    if (Number(run.distanceKm.toFixed(2)) > 0) {
+      setRunWarning(null);
+    }
+  }, [run.distanceKm]);
+
   const flashSaved = () => {
     setSavedNotice(true);
+    setRunWarning(null);
     if (noticeTimerRef.current !== null) {
       window.clearTimeout(noticeTimerRef.current);
     }
     noticeTimerRef.current = window.setTimeout(() => setSavedNotice(false), 3500);
   };
 
+  const showZeroDistanceWarning = () => {
+    setRunWarning(t.zeroDistanceWarning);
+    if (warningTimerRef.current !== null) {
+      window.clearTimeout(warningTimerRef.current);
+    }
+    warningTimerRef.current = window.setTimeout(() => setRunWarning(null), 5000);
+  };
+
   const handleFinishAndSave = () => {
+    if (Number(run.distanceKm.toFixed(2)) <= 0) {
+      showZeroDistanceWarning();
+      return;
+    }
     const saved = finishRun();
-    if (!saved) return;
+    if (!saved) {
+      showZeroDistanceWarning();
+      return;
+    }
+    setRunWarning(null);
     onSaveRun(saved);
     flashSaved();
   };
@@ -119,7 +148,7 @@ export function RunTrackerSection({
     const safeSec =
       Number.isFinite(mins) && mins > 0 ? Math.round(mins * 60) : 0;
 
-    if (safeDist <= 0 && safeSec <= 0) {
+    if (Number(safeDist.toFixed(2)) <= 0 || safeSec <= 0) {
       setManualError(t.manualRunError);
       return;
     }
@@ -265,10 +294,17 @@ export function RunTrackerSection({
               <HeartPulse className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400 shrink-0" />
               <span className="truncate">{t.liveBpmLabel}</span>
             </div>
-            <p className="mt-1 text-lg sm:text-xl font-bold font-mono tabular-nums text-slate-900 dark:text-slate-100">
-              {watch.liveHeartRateBpm !== null
-                ? `${watch.liveHeartRateBpm} ${t.bpmUnit}`
-                : '—'}
+            <p className="mt-1 text-lg sm:text-xl font-bold text-slate-900 dark:text-slate-100">
+              {watch.liveHeartRateBpm !== null ? (
+                <>
+                  <span className="font-mono tabular-nums">
+                    {watch.liveHeartRateBpm}
+                  </span>{' '}
+                  <span className="text-sm font-semibold">{t.bpmUnit}</span>
+                </>
+              ) : (
+                <span className="font-mono">—</span>
+              )}
             </p>
           </div>
 
@@ -277,10 +313,17 @@ export function RunTrackerSection({
               <Footprints className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400 shrink-0" />
               <span className="truncate">{t.liveCadenceLabel}</span>
             </div>
-            <p className="mt-1 text-lg sm:text-xl font-bold font-mono tabular-nums text-slate-900 dark:text-slate-100">
-              {watch.liveCadenceSpm !== null
-                ? `${watch.liveCadenceSpm} ${t.spmUnit}`
-                : '—'}
+            <p className="mt-1 text-lg sm:text-xl font-bold text-slate-900 dark:text-slate-100">
+              {watch.liveCadenceSpm !== null ? (
+                <>
+                  <span className="font-mono tabular-nums">
+                    {watch.liveCadenceSpm}
+                  </span>{' '}
+                  <span className="text-sm font-semibold">{t.spmUnit}</span>
+                </>
+              ) : (
+                <span className="font-mono">—</span>
+              )}
             </p>
           </div>
 
@@ -334,8 +377,11 @@ export function RunTrackerSection({
             <p className="text-xs text-slate-500 dark:text-slate-400">
               {t.distanceLabel}
             </p>
-            <p className="mt-1 text-xl font-bold font-mono tabular-nums text-teal-700 dark:text-teal-400">
-              {run.distanceKm.toFixed(2)} {t.kmUnit}
+            <p className="mt-1 text-xl font-bold text-teal-700 dark:text-teal-400">
+              <span className="font-mono tabular-nums" dir="ltr">
+                {run.distanceKm.toFixed(2)}
+              </span>{' '}
+              <span>{t.kmUnit}</span>
             </p>
           </div>
 
@@ -384,12 +430,25 @@ export function RunTrackerSection({
           </div>
         )}
 
+        {runWarning && (
+          <div
+            role="alert"
+            className="flex items-center gap-2 rounded-xl border border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/40 px-4 py-2.5 text-xs sm:text-sm font-medium text-amber-800 dark:text-amber-200"
+          >
+            <AlertTriangle className="w-4 h-4 shrink-0 text-amber-600 dark:text-amber-400" />
+            <span>{runWarning}</span>
+          </div>
+        )}
+
         {/* Run Controls */}
         <div className="flex flex-wrap items-center gap-2.5">
           {run.status === 'idle' && (
             <button
               type="button"
-              onClick={startRun}
+              onClick={() => {
+                setRunWarning(null);
+                startRun();
+              }}
               className="min-h-[48px] px-6 py-3 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-sm font-semibold inline-flex items-center gap-2 transition-colors"
             >
               <Play className="w-4 h-4" />
@@ -432,7 +491,10 @@ export function RunTrackerSection({
 
               <button
                 type="button"
-                onClick={discardRun}
+                onClick={() => {
+                  setRunWarning(null);
+                  discardRun();
+                }}
                 className="min-h-[48px] px-4 py-3 rounded-xl text-sm font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 inline-flex items-center gap-1.5 transition-colors"
               >
                 <RotateCcw className="w-4 h-4" />
@@ -545,16 +607,20 @@ export function RunTrackerSection({
                 >
                   <div className="min-w-0 flex-1 space-y-1">
                     <div className="flex flex-wrap items-center gap-1.5 text-sm font-semibold text-slate-900 dark:text-slate-100">
-                      <span className="font-mono tabular-nums text-teal-700 dark:text-teal-400">
-                        {entry.distanceKm.toFixed(2)} {t.kmUnit}
+                      <span className="text-teal-700 dark:text-teal-400">
+                        <span className="font-mono tabular-nums" dir="ltr">
+                          {entry.distanceKm.toFixed(2)}
+                        </span>{' '}
+                        <span>{t.kmUnit}</span>
                       </span>
                       <span className="text-slate-400">·</span>
                       <span className="font-mono tabular-nums">
                         {formatRunDuration(entry.durationSec)}
                       </span>
                       <span className="text-slate-400">·</span>
-                      <span className="font-mono tabular-nums text-xs text-slate-600 dark:text-slate-300">
-                        {pace} / {t.kmUnit}
+                      <span className="text-xs text-slate-600 dark:text-slate-300">
+                        <span className="font-mono tabular-nums" dir="ltr">{pace}</span>{' '}
+                        <span>/ {t.kmUnit}</span>
                       </span>
                     </div>
 
@@ -578,9 +644,12 @@ export function RunTrackerSection({
                       {entry.avgHeartRateBpm !== undefined && (
                         <>
                           <span>·</span>
-                          <span className="inline-flex items-center gap-1 font-mono tabular-nums">
+                          <span className="inline-flex items-center gap-1">
                             <HeartPulse className="w-3.5 h-3.5 text-rose-500" />
-                            {entry.avgHeartRateBpm} {t.bpmUnit}
+                            <span className="font-mono tabular-nums">
+                              {entry.avgHeartRateBpm}
+                            </span>{' '}
+                            <span>{t.bpmUnit}</span>
                           </span>
                         </>
                       )}

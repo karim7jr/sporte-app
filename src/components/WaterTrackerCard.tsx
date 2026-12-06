@@ -1,5 +1,6 @@
 import { Bell, BookOpenCheck, Droplets, Minus, Plus, RotateCcw } from 'lucide-react';
 import { getStrings } from '../domain/i18n';
+import { MAX_DAILY_WATER_ML } from '../domain/nutrition';
 import { Language } from '../domain/types';
 
 interface WaterTrackerCardProps {
@@ -32,6 +33,7 @@ export function WaterTrackerCard({
   const pct = Math.round(progressRatio * 100);
   const leftMl = Math.max(0, dailyWaterGoalMl - todayWaterMl);
   const goalReached = todayWaterMl >= dailyWaterGoalMl;
+  const maxReached = todayWaterMl >= MAX_DAILY_WATER_ML;
   const cupsLogged = Math.floor(todayWaterMl / 250);
   const goalCups = Math.max(1, Math.round(dailyWaterGoalMl / 250));
 
@@ -63,9 +65,11 @@ export function WaterTrackerCard({
             >
               <Minus className="w-3.5 h-3.5" />
             </button>
-            <span className="min-w-[68px] text-center text-xs font-semibold font-mono tabular-nums text-slate-800 dark:text-slate-200">
-              {(dailyWaterGoalMl / 1000).toFixed(2).replace(/\.?0+$/, '')}{' '}
-              {lang === 'ar' ? 'لتر' : 'L'}
+            <span className="min-w-[68px] text-center text-xs font-semibold text-slate-800 dark:text-slate-200">
+              <span className="font-mono tabular-nums" dir="ltr">
+                {(dailyWaterGoalMl / 1000).toFixed(2).replace(/\.?0+$/, '')}
+              </span>{' '}
+              <span>{lang === 'ar' ? 'لتر' : 'L'}</span>
             </span>
             <button
               type="button"
@@ -82,8 +86,12 @@ export function WaterTrackerCard({
         {/* Progress Number & Bar */}
         <div>
           <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <p className="text-2xl sm:text-3xl font-bold font-mono tabular-nums text-slate-900 dark:text-slate-50">
-              {t.progressValue(todayWaterMl, dailyWaterGoalMl)}
+            <p className="text-2xl sm:text-3xl font-bold text-slate-900 dark:text-slate-50">
+              <span className="font-mono tabular-nums" dir="ltr">
+                {(todayWaterMl / 1000).toFixed(2).replace(/\.?0+$/, '')} /{' '}
+                {(dailyWaterGoalMl / 1000).toFixed(2).replace(/\.?0+$/, '')}
+              </span>{' '}
+              <span>{lang === 'ar' ? 'لتر' : 'L'}</span>
             </p>
             <span
               className={`text-xs sm:text-sm font-semibold tabular-nums ${
@@ -96,10 +104,10 @@ export function WaterTrackerCard({
             </span>
           </div>
 
-          <div className="mt-1.5 flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums">
+          <div className="mt-1.5 flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400 tabular-nums">
             <span>{t.progressMl(todayWaterMl, dailyWaterGoalMl)}</span>
             <span aria-hidden="true">·</span>
-            <span>{pct}%</span>
+            <span className="font-mono tabular-nums">{pct}%</span>
             <span aria-hidden="true">·</span>
             <span>{t.cupsLabel(cupsLogged, goalCups)}</span>
           </div>
@@ -153,29 +161,37 @@ export function WaterTrackerCard({
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
           <button
             type="button"
+            disabled={maxReached}
             onClick={() => onAddWater(250)}
-            className="pressable min-h-[44px] px-3.5 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5"
+            className="pressable min-h-[44px] px-3.5 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 disabled:opacity-40 disabled:cursor-not-allowed text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5"
           >
             <Plus className="w-4 h-4 shrink-0" />
             <span>{t.add250}</span>
           </button>
           <button
             type="button"
+            disabled={maxReached}
             onClick={() => onAddWater(500)}
-            className="pressable min-h-[44px] px-3.5 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5"
+            className="pressable min-h-[44px] px-3.5 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 disabled:opacity-40 disabled:cursor-not-allowed text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5"
           >
             <Plus className="w-4 h-4 shrink-0" />
             <span>{t.add500}</span>
           </button>
           <button
             type="button"
+            disabled={maxReached}
             onClick={() => onAddWater(750)}
-            className="pressable min-h-[44px] px-3.5 py-2 rounded-xl border border-slate-200 dm-btn-secondary text-slate-800 dark:text-slate-100 hover:bg-slate-50 text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5"
+            className="pressable min-h-[44px] px-3.5 py-2 rounded-xl border border-slate-200 dm-btn-secondary text-slate-800 dark:text-slate-100 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5"
           >
             <Plus className="w-4 h-4 shrink-0" />
             <span>{t.add750}</span>
           </button>
         </div>
+        {maxReached && (
+          <p className="text-xs font-medium text-amber-700 dark:text-amber-300">
+            {t.maxReachedNote}
+          </p>
+        )}
 
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
