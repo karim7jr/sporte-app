@@ -17,7 +17,16 @@ import {
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT) || 3000;
-const IS_PROD = process.env.NODE_ENV === 'production';
+const distDir = path.resolve(__dirname, 'dist');
+const distIndexPath = path.join(distDir, 'index.html');
+const isDevLifecycle =
+  process.env.npm_lifecycle_event === 'dev' ||
+  process.execArgv.some((arg) => arg.includes('tsx'));
+const IS_PROD =
+  process.env.NODE_ENV === 'production' ||
+  Boolean(process.env.K_SERVICE) ||
+  Boolean(process.env.K_REVISION) ||
+  (!isDevLifecycle && fs.existsSync(distIndexPath));
 
 function readFirebaseAuthDomain(): string {
   try {
@@ -132,9 +141,16 @@ async function startServer() {
     }
   });
 
-  app.use('/api', (_req, res, next) => {
+  app.use('/api', (req, res, next) => {
     res.setHeader('Content-Type', 'application/json; charset=utf-8');
     res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+    if (req.method === 'OPTIONS') {
+      res.status(204).end();
+      return;
+    }
     next();
   });
 
@@ -209,17 +225,6 @@ async function startServer() {
     res.json(statements);
   });
 
-  app.use('/api', (req, res, next) => {
-    res.setHeader('Access-Control-Allow-Origin', '*');
-    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
-    if (req.method === 'OPTIONS') {
-      res.status(204).end();
-      return;
-    }
-    next();
-  });
-
   app.get('/api/health', (_req, res) => {
     res.json({ ok: true });
   });
@@ -244,14 +249,18 @@ async function startServer() {
   });
 
   app.post('/api/payments/create-checkout-session', async (req, res) => {
-    const protoHeader = req.headers['x-forwarded-proto'];
-    const baseUrl = resolveSafeBaseUrl(
-      req.get('host'),
-      typeof protoHeader === 'string' ? protoHeader : req.protocol,
-      PORT
-    );
-    const result = await createCheckoutSessionPayload(req.body, baseUrl);
-    res.status(result.status).json(result.body);
+    try {
+      const protoHeader = req.headers['x-forwarded-proto'];
+      const baseUrl = resolveSafeBaseUrl(
+        req.get('host'),
+        typeof protoHeader === 'string' ? protoHeader : req.protocol,
+        PORT
+      );
+      const result = await createCheckoutSessionPayload(req.body, baseUrl);
+      res.status(result.status).json(result.body);
+    } catch {
+      res.status(500).json({ error: 'Unable to create checkout session.' });
+    }
   });
 
   app.post('/api/support/ticket', (req, res) => {
@@ -260,13 +269,24 @@ async function startServer() {
   });
 
   app.post('/api/payments/verify-session', async (req, res) => {
-    const result = await verifyStripeSessionPayload(req.body);
-    res.status(result.status).json(result.body);
+    try {
+      const result = await verifyStripeSessionPayload(req.body);
+      res.status(result.status).json(result.body);
+    } catch {
+      res.status(500).json({ error: 'Unable to verify payment session.' });
+    }
   });
 
   app.post('/api/assistant/chat', async (req, res) => {
-    const result = await generateAssistantChatPayload(req.body);
-    res.status(result.status).json(result.body);
+    try {
+      const result = await generateAssistantChatPayload(req.body);
+      res.status(result.status).json(result.body);
+    } catch {
+      res.status(500).json({
+        errorCode: 'INTERNAL_ERROR',
+        error: 'Unexpected server error while contacting Smart Assistant.',
+      });
+    }
   });
 
   // Catch-all for unmatched /api/* routes so Express/Vite never return HTML on API paths
@@ -344,20 +364,43 @@ async function startServer() {
   }
 
   if (!useViteDev) {
-    const distDir = path.resolve(__dirname, 'dist');
     app.use(express.static(distDir, { index: false, dotfiles: 'allow' }));
     app.get('*', (req, res, next) => {
       if (req.path === '/api' || req.path.startsWith('/api/')) {
         next();
         return;
       }
-      res.sendFile(path.join(distDir, 'index.html'));
+      if (!fs.existsSync(distIndexPath)) {
+        res.status(503).type('text/plain').send('Application build not ready.');
+        return;
+      }
+      res.sendFile(distIndexPath);
     });
   }
 
-  app.listen(PORT, '0.0.0.0', () => {
-    console.log(`Server listening on http://0.0.0.0:${PORT}`);
+  const server = app.listen(PORT, '0.0.0.0', () => {
+    console.log(
+      `Server listening on http://0.0.0.0:${PORT} (${useViteDev ? 'vite-dev' : 'production'})`
+    );
   });
+
+  server.on('error', (err) => {
+    console.error('HTTP server failed to bind:', err);
+    process.exit(1);
+  });
+
+  const shutdown = () => {
+    server.close(() => {
+      process.exit(0);
+    });
+    setTimeout(() => process.exit(0), 4000).unref();
+  };
+
+  process.on('SIGTERM', shutdown);
+  process.on('SIGINT', shutdown);
 }
 
-void startServer();
+startServer().catch((err) => {
+  console.error('Fatal server startup error:', err);
+  process.exit(1);
+});
