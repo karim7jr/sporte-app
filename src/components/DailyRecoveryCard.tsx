@@ -164,10 +164,10 @@ export function DailyRecoveryCard({
           </div>
 
           <div className="min-w-0 space-y-1">
-            <div className="flex items-center gap-2 text-xs font-medium text-slate-500 dark:text-slate-400">
+            <div className="flex items-center gap-2 text-xs font-medium text-slate-600 dark:text-slate-300">
               <HeartPulse className="w-4 h-4 text-teal-600 dark:text-teal-400 shrink-0" />
               <span>{t.title}</span>
-              <span className="text-slate-300 dark:text-slate-700">·</span>
+              <span className="text-slate-400 dark:text-slate-600">·</span>
               <span className={analysis.hasTodayCheckIn ? 'text-teal-700 dark:text-teal-300' : ''}>
                 {analysis.hasTodayCheckIn ? t.checkInSaved : t.checkInPrompt}
               </span>
@@ -177,7 +177,7 @@ export function DailyRecoveryCard({
               {rec.headline}
             </h3>
 
-            <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400 leading-relaxed max-w-2xl">
+            <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed max-w-2xl">
               {rec.detail}
             </p>
           </div>
@@ -196,7 +196,7 @@ export function DailyRecoveryCard({
           <button
             type="button"
             onClick={onStartWorkout}
-            className="min-h-[44px] px-4 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
+            className="min-h-[44px] px-4 py-2.5 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
           >
             <Zap className="w-4 h-4 shrink-0" />
             <span>{rec.cta}</span>
@@ -246,7 +246,7 @@ export function DailyRecoveryCard({
                 <span className="font-semibold text-slate-700 dark:text-slate-300">
                   {t.sleepQualityLabel}
                 </span>
-                <span className="text-slate-500 dark:text-slate-400">
+                <span className="text-slate-600 dark:text-slate-300">
                   {t.sleepQualities[sleepQuality - 1]}
                 </span>
               </div>
@@ -260,7 +260,7 @@ export function DailyRecoveryCard({
                       onClick={() => setSleepQuality(val)}
                       className={`min-h-[44px] rounded-xl border font-mono text-sm font-semibold tabular-nums transition-colors ${
                         active
-                          ? 'border-teal-600 bg-teal-600 text-white'
+                          ? 'border-teal-700 bg-teal-700 text-white'
                           : 'border-slate-200 bg-white dm-well text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#1a2538]'
                       }`}
                     >
@@ -274,10 +274,10 @@ export function DailyRecoveryCard({
             {/* Muscle Soreness 1..5 */}
             <div className="space-y-2">
               <div className="flex items-center justify-between text-xs">
-                <span className="font-semibold text-slate-700 dark:text-slate-300">
+                <span className="font-semibold text-slate-700 dark:text-slate-200">
                   {t.sorenessLabel}
                 </span>
-                <span className="text-slate-500 dark:text-slate-400">
+                <span className="text-slate-600 dark:text-slate-300">
                   {t.sorenessLevels[sorenessLevel - 1]}
                 </span>
               </div>
@@ -307,7 +307,7 @@ export function DailyRecoveryCard({
             <button
               type="button"
               onClick={handleSave}
-              className="min-h-[44px] px-5 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
+              className="min-h-[44px] px-5 py-2 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
             >
               <Check className="w-4 h-4" />
               <span>{t.saveCheckInBtn}</span>
@@ -320,7 +320,7 @@ export function DailyRecoveryCard({
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-4 border-t border-slate-100 dm-divider">
         <div className="rounded-xl border border-slate-200/70 bg-slate-50 dm-block p-3.5 flex items-center justify-between gap-3">
           <div className="min-w-0 space-y-0.5">
-            <div className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
+            <div className="flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-300">
               <Moon className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400 shrink-0" />
               <span>{t.pillars.sleepTitle}</span>
             </div>
@@ -336,7 +336,7 @@ export function DailyRecoveryCard({
 
         <div className="rounded-xl border border-slate-200/70 bg-slate-50 dm-block p-3.5 flex items-center justify-between gap-3">
           <div className="min-w-0 space-y-0.5">
-            <div className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
+            <div className="flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-300">
               <Activity className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400 shrink-0" />
               <span>{t.pillars.sorenessTitle}</span>
             </div>
@@ -352,7 +352,7 @@ export function DailyRecoveryCard({
 
         <div className="rounded-xl border border-slate-200/70 bg-slate-50 dm-block p-3.5 flex items-center justify-between gap-3">
           <div className="min-w-0 space-y-0.5">
-            <div className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
+            <div className="flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-300">
               <Zap className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400 shrink-0" />
               <span>{t.pillars.intensityTitle}</span>
             </div>

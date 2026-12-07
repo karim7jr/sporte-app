@@ -312,7 +312,7 @@ export function WorkoutTab({
                 <button
                   type="button"
                   onClick={() => onChangeWorkoutMode('home')}
-                  className="min-h-[40px] px-4 py-1.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold transition-colors"
+                  className="min-h-[40px] px-4 py-1.5 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-xs font-semibold transition-colors"
                 >
                   {t.activeSessionReturnBtn}
                 </button>
@@ -335,7 +335,7 @@ export function WorkoutTab({
                 <button
                   type="button"
                   onClick={() => onChangeWorkoutMode('home')}
-                  className="min-h-[40px] px-4 py-1.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold transition-colors"
+                  className="min-h-[40px] px-4 py-1.5 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-xs font-semibold transition-colors"
                 >
                   {t.activeSessionReturnBtn}
                 </button>
@@ -439,7 +439,7 @@ export function WorkoutTab({
                     <button
                       type="button"
                       onClick={() => onStartTemplate(tpl)}
-                      className="pressable min-h-[44px] w-full px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold"
+                      className="pressable min-h-[44px] w-full px-4 py-2 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-xs font-semibold"
                     >
                       {t.startTemplate}
                     </button>
@@ -461,7 +461,14 @@ export function WorkoutTab({
           ) : (
             <div className="space-y-5">
               {/* Session progress bar */}
-              <div className="h-2 w-full rounded-full bg-slate-200 dark:bg-[#1a2435] overflow-hidden">
+              <div
+                role="progressbar"
+                aria-label={t.setsCompleted(doneSets, totalSets)}
+                aria-valuenow={Math.round(progress * 100)}
+                aria-valuemin={0}
+                aria-valuemax={100}
+                className="h-2 w-full rounded-full bg-slate-200 dark:bg-[#1a2435] overflow-hidden"
+              >
                 <div
                   className="h-full bg-teal-600 dark:bg-teal-400 transition-[width] duration-200"
                   style={{ width: `${Math.round(progress * 100)}%` }}
@@ -862,7 +869,7 @@ export function WorkoutTab({
                 className={`min-h-[44px] px-5 py-2 rounded-xl text-white text-sm font-bold inline-flex items-center gap-2 transition-colors ${
                   confirmModal === 'discard'
                     ? 'bg-rose-600 hover:bg-rose-700'
-                    : 'bg-teal-600 hover:bg-teal-700'
+                    : 'bg-teal-700 hover:bg-teal-800'
                 }`}
               >
                 <span>

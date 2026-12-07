@@ -288,7 +288,7 @@ export function ProfileTab({
           className={`pressable min-h-[44px] px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2 ${
             currentSection === 'calculator'
               ? 'bg-white text-slate-900 shadow-sm dm-thumb dark:text-slate-50'
-              : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+              : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-slate-100'
           }`}
         >
           <Calculator className="w-4 h-4 shrink-0 text-teal-600 dark:text-teal-400" />
@@ -301,7 +301,7 @@ export function ProfileTab({
           className={`pressable min-h-[44px] px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2 ${
             currentSection === 'guide'
               ? 'bg-white text-slate-900 shadow-sm dm-thumb dark:text-slate-50'
-              : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+              : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-slate-100'
           }`}
         >
           <BookOpenCheck className="w-4 h-4 shrink-0 text-teal-600 dark:text-teal-400" />
@@ -314,7 +314,7 @@ export function ProfileTab({
           className={`pressable min-h-[44px] px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2 ${
             currentSection === 'recipes'
               ? 'bg-white text-slate-900 shadow-sm dm-thumb dark:text-slate-50'
-              : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+              : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-slate-100'
           }`}
         >
           <ChefHat className="w-4 h-4 shrink-0 text-teal-600 dark:text-teal-400" />
@@ -351,7 +351,7 @@ export function ProfileTab({
                   className={`min-h-[44px] rounded-lg text-sm font-semibold transition-colors ${
                     gender === g
                       ? 'bg-white text-slate-900 shadow-sm dm-thumb dark:text-slate-50'
-                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+                      : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-slate-100'
                   }`}
                 >
                   {t.genders[g]}
@@ -466,7 +466,7 @@ export function ProfileTab({
 
           <button
             type="submit"
-            className="min-h-[48px] w-full sm:w-auto px-6 py-3 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors"
+            className="min-h-[48px] w-full sm:w-auto px-6 py-3 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors"
           >
             <Calculator className="w-4 h-4" />
             <span>{t.saveBtn}</span>
@@ -491,7 +491,7 @@ export function ProfileTab({
 
               <div className="grid grid-cols-2 gap-3">
                 <div className="rounded-xl border border-slate-200 bg-slate-50/70 dm-block p-3.5">
-                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                  <p className="text-xs text-slate-600 dark:text-slate-300">
                     {t.bmrLabel}
                   </p>
                   <p className="mt-1 text-lg font-bold font-mono tabular-nums text-slate-900 dark:text-slate-100">
@@ -499,7 +499,7 @@ export function ProfileTab({
                   </p>
                 </div>
                 <div className="rounded-xl border border-slate-200 bg-slate-50/70 dm-block p-3.5">
-                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                  <p className="text-xs text-slate-600 dark:text-slate-300">
                     {t.tdeeLabel}
                   </p>
                   <p className="mt-1 text-lg font-bold font-mono tabular-nums text-slate-900 dark:text-slate-100">
@@ -510,7 +510,7 @@ export function ProfileTab({
 
               <div className="grid grid-cols-3 gap-3 pt-2 border-t border-slate-100 dm-divider">
                 <div>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                  <p className="text-xs text-slate-600 dark:text-slate-300">
                     {macroLabels.protein}
                   </p>
                   <p className="mt-0.5 text-lg font-bold text-slate-900 dark:text-slate-100">
@@ -519,7 +519,7 @@ export function ProfileTab({
                   </p>
                 </div>
                 <div>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                  <p className="text-xs text-slate-600 dark:text-slate-300">
                     {macroLabels.carbs}
                   </p>
                   <p className="mt-0.5 text-lg font-bold text-slate-900 dark:text-slate-100">
@@ -528,7 +528,7 @@ export function ProfileTab({
                   </p>
                 </div>
                 <div>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                  <p className="text-xs text-slate-600 dark:text-slate-300">
                     {macroLabels.fat}
                   </p>
                   <p className="mt-0.5 text-lg font-bold text-slate-900 dark:text-slate-100">
@@ -539,7 +539,7 @@ export function ProfileTab({
               </div>
             </div>
           ) : (
-            <p className="text-sm text-slate-500 dark:text-slate-400">
+            <p className="text-sm text-slate-600 dark:text-slate-300">
               {getStrings(lang).today.setupProfilePrompt}
             </p>
           )}
@@ -554,11 +554,11 @@ export function ProfileTab({
               <SlidersHorizontal className="w-4 h-4 text-teal-600 dark:text-teal-400 shrink-0" />
               <h3>{t.macroAuto.title}</h3>
             </div>
-            <p className="mt-1 text-xs sm:text-sm text-slate-500 dark:text-slate-400">
+            <p className="mt-1 text-xs sm:text-sm text-slate-600 dark:text-slate-300">
               {t.macroAuto.subtitle}
             </p>
           </div>
-          <span className="text-xs font-medium text-teal-700 dark:text-teal-400">
+          <span className="text-xs font-medium text-teal-700 dark:text-teal-300">
             {t.macroAuto.strategyHints[autoActivity]}
           </span>
         </div>
@@ -633,8 +633,8 @@ export function ProfileTab({
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div className="rounded-xl border border-slate-200 bg-slate-50/70 dm-block p-4">
-              <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
-                <span className="font-medium text-teal-700 dark:text-teal-400">
+              <div className="flex items-center justify-between text-xs text-slate-600 dark:text-slate-300">
+                <span className="font-medium text-teal-700 dark:text-teal-300">
                   {macroLabels.protein}
                 </span>
                 <span className="font-mono tabular-nums">
@@ -645,15 +645,15 @@ export function ProfileTab({
                 <span className="font-mono tabular-nums">{autoSuggestion.proteinG}</span>{' '}
                 <span>{macroLabels.gramUnit}</span>
               </p>
-              <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+              <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-300">
                 <span className="font-mono tabular-nums">{autoSuggestion.proteinG * 4}</span>{' '}
                 <span>{t.macroAuto.kcalUnit}</span>
               </p>
             </div>
 
             <div className="rounded-xl border border-slate-200 bg-slate-50/70 dm-block p-4">
-              <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
-                <span className="font-medium text-sky-700 dark:text-sky-400">
+              <div className="flex items-center justify-between text-xs text-slate-600 dark:text-slate-300">
+                <span className="font-medium text-sky-700 dark:text-sky-300">
                   {macroLabels.carbs}
                 </span>
                 <span className="font-mono tabular-nums">
@@ -664,15 +664,15 @@ export function ProfileTab({
                 <span className="font-mono tabular-nums">{autoSuggestion.carbsG}</span>{' '}
                 <span>{macroLabels.gramUnit}</span>
               </p>
-              <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+              <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-300">
                 <span className="font-mono tabular-nums">{autoSuggestion.carbsG * 4}</span>{' '}
                 <span>{t.macroAuto.kcalUnit}</span>
               </p>
             </div>
 
             <div className="rounded-xl border border-slate-200 bg-slate-50/70 dm-block p-4">
-              <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
-                <span className="font-medium text-amber-700 dark:text-amber-400">
+              <div className="flex items-center justify-between text-xs text-slate-600 dark:text-slate-300">
+                <span className="font-medium text-amber-700 dark:text-amber-300">
                   {macroLabels.fat}
                 </span>
                 <span className="font-mono tabular-nums">
@@ -683,7 +683,7 @@ export function ProfileTab({
                 <span className="font-mono tabular-nums">{autoSuggestion.fatG}</span>{' '}
                 <span>{macroLabels.gramUnit}</span>
               </p>
-              <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+              <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-300">
                 <span className="font-mono tabular-nums">{autoSuggestion.fatG * 9}</span>{' '}
                 <span>{t.macroAuto.kcalUnit}</span>
               </p>

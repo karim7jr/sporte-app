@@ -169,14 +169,14 @@ export function WeeklyFrequencyCard({
                 <Flame className="w-5 h-5" />
               </div>
               <div className="min-w-0">
-                <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                <p className="text-xs font-medium text-slate-600 dark:text-slate-300">
                   {t.streakTitle}
                 </p>
                 <p
                   className={`text-lg sm:text-xl font-bold tabular-nums ${
                     streak > 0
                       ? 'text-slate-900 dark:text-slate-50'
-                      : 'text-slate-500 dark:text-slate-400'
+                      : 'text-slate-600 dark:text-slate-300'
                   }`}
                 >
                   {t.streakWeeks(streak)}
@@ -184,7 +184,7 @@ export function WeeklyFrequencyCard({
                 <p
                   className={`text-xs font-medium ${
                     streak > 0
-                      ? 'text-amber-700 dark:text-amber-400'
+                      ? 'text-amber-700 dark:text-amber-300'
                       : 'text-slate-600 dark:text-slate-300'
                   }`}
                 >
@@ -197,7 +197,7 @@ export function WeeklyFrequencyCard({
           <div className="hidden sm:block h-12 w-px bg-slate-200 dark:bg-[#1d2738] shrink-0" aria-hidden="true" />
 
           <div className="min-w-0">
-            <div className="flex items-center gap-2 text-sm font-medium text-slate-600 dark:text-slate-400">
+            <div className="flex items-center gap-2 text-sm font-medium text-slate-600 dark:text-slate-300">
               <Dumbbell className="w-4 h-4 text-teal-600 dark:text-teal-400 shrink-0" />
               <span>{t.title}</span>
             </div>
@@ -207,8 +207,8 @@ export function WeeklyFrequencyCard({
             <p
               className={`mt-0.5 text-xs sm:text-sm font-medium ${
                 goalReached
-                  ? 'text-teal-700 dark:text-teal-400'
-                  : 'text-slate-500 dark:text-slate-400'
+                  ? 'text-teal-700 dark:text-teal-300'
+                  : 'text-slate-600 dark:text-slate-300'
               }`}
             >
               {goalReached ? t.goalReached : t.remaining(remaining)}
@@ -219,7 +219,7 @@ export function WeeklyFrequencyCard({
         {/* Goal Stepper + Action */}
         <div className="flex flex-wrap items-center justify-between lg:justify-end gap-3">
           <div className="flex items-center gap-1.5">
-            <span className="text-xs text-slate-500 dark:text-slate-400 me-1">
+            <span className="text-xs text-slate-600 dark:text-slate-300 me-1">
               {t.weeklyGoalLabel}
             </span>
             <button
@@ -249,7 +249,7 @@ export function WeeklyFrequencyCard({
             <button
               type="button"
               onClick={onStartWorkout}
-              className="min-h-[44px] px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold whitespace-nowrap shrink-0 transition-colors"
+              className="min-h-[44px] px-4 py-2 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-xs font-semibold whitespace-nowrap shrink-0 transition-colors"
             >
               {t.startWorkout}
             </button>
@@ -268,7 +268,7 @@ export function WeeklyFrequencyCard({
                 className={`text-xs font-medium ${
                   isToday
                     ? 'text-teal-700 dark:text-teal-300 font-semibold'
-                    : 'text-slate-500 dark:text-slate-400'
+                    : 'text-slate-600 dark:text-slate-300'
                 }`}
               >
                 {t.daysShort[idx]}
@@ -276,10 +276,10 @@ export function WeeklyFrequencyCard({
               <div
                 className={`w-8 h-8 rounded-full flex items-center justify-center transition-colors ${
                   done
-                    ? 'bg-teal-600 dark:bg-teal-500 text-white'
+                    ? 'bg-teal-700 text-white'
                     : isToday
                     ? 'border-2 border-teal-600 dark:border-teal-400 text-teal-700 dark:text-teal-300'
-                    : 'bg-slate-100 dark:bg-[#1a2435] border border-transparent dark:border-[#27354b] text-slate-400 dark:text-slate-500'
+                    : 'bg-slate-100 dark:bg-[#1a2435] border border-transparent dark:border-[#27354b] text-slate-500 dark:text-slate-400'
                 }`}
               >
                 {done ? (

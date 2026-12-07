@@ -151,21 +151,21 @@ export function AndroidHealthCard({
     >
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div className="min-w-0 space-y-1">
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-medium text-slate-500 dark:text-slate-400">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-medium text-slate-600 dark:text-slate-300">
             <Smartphone className="w-4 h-4 text-teal-600 dark:text-teal-400 shrink-0" />
-            <span className="text-slate-700 dark:text-slate-300">{t.title}</span>
+            <span className="text-slate-700 dark:text-slate-200">{t.title}</span>
             <span aria-hidden="true">·</span>
             <span
               className={
                 source === 'health_connect'
                   ? 'text-teal-700 dark:text-teal-300'
-                  : 'text-slate-500 dark:text-slate-400'
+                  : 'text-slate-600 dark:text-slate-300'
               }
             >
               {t.sourceLabels[source]}
             </span>
           </div>
-          <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400">
+          <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300">
             {t.subtitle}
           </p>
         </div>
@@ -175,7 +175,7 @@ export function AndroidHealthCard({
             <button
               type="button"
               onClick={handleNativeSync}
-              className="min-h-[44px] px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 sm:whitespace-nowrap text-start transition-colors"
+              className="min-h-[44px] px-4 py-2 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-xs font-semibold inline-flex items-center gap-1.5 sm:whitespace-nowrap text-start transition-colors"
             >
               <RefreshCw className="w-4 h-4 shrink-0" />
               <span>{t.nativeSyncBtn}</span>
@@ -231,15 +231,15 @@ export function AndroidHealthCard({
       <div className="grid grid-cols-1 md:grid-cols-12 gap-5 items-center pt-1">
         <div className="md:col-span-8 space-y-2.5">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <div className="flex items-center gap-2 text-xs font-medium text-slate-500 dark:text-slate-400">
+            <div className="flex items-center gap-2 text-xs font-medium text-slate-600 dark:text-slate-300">
               <Footprints className="w-4 h-4 text-teal-600 dark:text-teal-400 shrink-0" />
               <span>{t.stepsLabel}</span>
             </div>
             <span
               className={`text-xs font-medium tabular-nums ${
                 goalReached
-                  ? 'text-teal-700 dark:text-teal-400'
-                  : 'text-slate-500 dark:text-slate-400'
+                  ? 'text-teal-700 dark:text-teal-300'
+                  : 'text-slate-600 dark:text-slate-300'
               }`}
             >
               {goalReached ? t.goalReached : t.remainingSteps(remaining)}
@@ -253,7 +253,14 @@ export function AndroidHealthCard({
             <span>{lang === 'ar' ? 'خطوة' : 'steps'}</span>
           </p>
 
-          <div className="h-2.5 w-full rounded-full bg-slate-100 dark:bg-[#1a2435] overflow-hidden">
+          <div
+            role="progressbar"
+            aria-label={t.stepsLabel}
+            aria-valuenow={Math.round(progress * 100)}
+            aria-valuemin={0}
+            aria-valuemax={100}
+            className="h-2.5 w-full rounded-full bg-slate-100 dark:bg-[#1a2435] overflow-hidden"
+          >
             <div
               className="h-full bg-teal-600 dark:bg-teal-400 transition-[width] duration-200"
               style={{ width: `${Math.round(progress * 100)}%` }}
@@ -263,8 +270,8 @@ export function AndroidHealthCard({
 
         <div className="md:col-span-4 flex flex-col sm:flex-row md:flex-col justify-between gap-3 md:border-s md:border-slate-100 md:dark:border-[#1d2738] md:ps-5">
           <div>
-            <div className="flex items-center gap-1.5 text-xs font-medium text-slate-500 dark:text-slate-400">
-              <Flame className="w-3.5 h-3.5 text-amber-500 dark:text-amber-400 shrink-0" />
+            <div className="flex items-center gap-1.5 text-xs font-medium text-slate-600 dark:text-slate-300">
+              <Flame className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
               <span>{t.activeBurnLabel}</span>
             </div>
             <p className="mt-1 text-xl font-bold text-slate-900 dark:text-slate-50">
@@ -276,7 +283,7 @@ export function AndroidHealthCard({
           </div>
 
           <div className="flex items-center gap-1.5">
-            <span className="text-xs text-slate-500 dark:text-slate-400 me-1">
+            <span className="text-xs text-slate-600 dark:text-slate-300 me-1">
               {t.stepsGoalLabel}
             </span>
             <button

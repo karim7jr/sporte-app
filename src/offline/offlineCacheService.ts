@@ -1,4 +1,4 @@
-import { EXERCISE_CATALOG, WORKOUT_TEMPLATES, WorkoutTemplate } from '../domain/exerciseCatalog';
+import type { WorkoutTemplate } from '../domain/exerciseCatalog';
 import { Exercise, SavedWorkoutSession } from '../domain/types';
 import type { TraineeProgressDoc } from '../firebase/coachService';
 import { isOfflineOrNetworkError } from '../firebase/networkErrors';
@@ -46,7 +46,10 @@ function hasCacheStorage(): boolean {
 export async function syncCatalogToServiceWorkerCache(): Promise<boolean> {
   if (!hasCacheStorage()) return false;
   try {
-    const cache = await caches.open(CATALOG_CACHE_NAME);
+    const [{ EXERCISE_CATALOG, WORKOUT_TEMPLATES }, cache] = await Promise.all([
+      import('../domain/exerciseCatalog'),
+      caches.open(CATALOG_CACHE_NAME),
+    ]);
     const body: CachedCatalogPayload = {
       exercises: EXERCISE_CATALOG,
       templates: WORKOUT_TEMPLATES,

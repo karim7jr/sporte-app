@@ -245,6 +245,11 @@ export function TodayTab({
   const unitLabel = getUnitLabel(weightUnit, lang);
 
   const [workspaceView, setWorkspaceView] = useState<TodayWorkspaceView>('daily');
+  const [hasAnimatedWorkspace, setHasAnimatedWorkspace] = useState(false);
+  const switchWorkspaceView = (nextView: TodayWorkspaceView) => {
+    setHasAnimatedWorkspace(true);
+    setWorkspaceView(nextView);
+  };
 
   const [mealName, setMealName] = useState('');
   const [mealKcal, setMealKcal] = useState('');
@@ -493,7 +498,7 @@ export function TodayTab({
         <button
           type="button"
           onClick={() =>
-            profile ? setWorkspaceView('daily') : onNavigateToProfile()
+            profile ? switchWorkspaceView('daily') : onNavigateToProfile()
           }
           className="card-hover pressable text-start rounded-2xl border border-slate-200 bg-white dm-card p-4 flex flex-col justify-between gap-2 hover:border-teal-400 dark:hover:border-teal-600"
         >
@@ -514,7 +519,7 @@ export function TodayTab({
 
         <button
           type="button"
-          onClick={() => setWorkspaceView('daily')}
+          onClick={() => switchWorkspaceView('daily')}
           className="card-hover pressable text-start rounded-2xl border border-slate-200 bg-white dm-card p-4 flex flex-col justify-between gap-2 hover:border-sky-400 dark:hover:border-sky-600"
         >
           <div className="flex items-center justify-between gap-2 text-xs font-medium text-slate-600 dark:text-slate-300">
@@ -531,7 +536,7 @@ export function TodayTab({
 
         <button
           type="button"
-          onClick={() => setWorkspaceView('progress')}
+          onClick={() => switchWorkspaceView('progress')}
           className="card-hover pressable text-start rounded-2xl border border-slate-200 bg-white dm-card p-4 flex flex-col justify-between gap-2 hover:border-teal-400 dark:hover:border-teal-600"
         >
           <div className="flex items-center justify-between gap-2 text-xs font-medium text-slate-600 dark:text-slate-300">
@@ -545,7 +550,7 @@ export function TodayTab({
 
         <button
           type="button"
-          onClick={() => setWorkspaceView('tools')}
+          onClick={() => switchWorkspaceView('tools')}
           className="card-hover pressable text-start rounded-2xl border border-slate-200 bg-white dm-card p-4 flex flex-col justify-between gap-2 hover:border-teal-400 dark:hover:border-teal-600"
         >
           <div className="flex items-center justify-between gap-2 text-xs font-medium text-slate-600 dark:text-slate-300">
@@ -632,10 +637,10 @@ export function TodayTab({
           const Icon = tab.icon;
           const active = workspaceView === tab.key;
           return (
-            <button
+              <button
               key={tab.key}
               type="button"
-              onClick={() => setWorkspaceView(tab.key)}
+              onClick={() => switchWorkspaceView(tab.key)}
               className={`pressable min-h-[44px] px-2 sm:px-4 py-2 rounded-xl text-[11px] sm:text-sm font-semibold inline-flex items-center justify-center gap-1 sm:gap-2 whitespace-nowrap ${
                 active
                   ? 'bg-white text-slate-900 shadow-sm dm-thumb dark:text-slate-50'
@@ -650,7 +655,10 @@ export function TodayTab({
       </div>
 
       {/* Active Workspace Content */}
-      <div key={workspaceView} className="animate-view-enter space-y-6">
+      <div
+        key={workspaceView}
+        className={hasAnimatedWorkspace ? 'animate-view-enter space-y-6' : 'space-y-6'}
+      >
         {workspaceView === 'daily' && (
           <>
             {/* 1. Calories + Water Side-by-Side */}
@@ -661,7 +669,7 @@ export function TodayTab({
                     <div>
                       <div className="flex flex-wrap items-start justify-between gap-4">
                         <div>
-                          <div className="flex items-center gap-2 text-sm font-medium text-slate-600 dark:text-slate-400">
+                          <div className="flex items-center gap-2 text-sm font-medium text-slate-600 dark:text-slate-300">
                             <Flame className="w-4 h-4 text-teal-600 dark:text-teal-400" />
                             <span>{t.caloriesTitle}</span>
                           </div>
@@ -675,15 +683,22 @@ export function TodayTab({
                         <span
                           className={`text-sm font-medium tabular-nums ${
                             isOverTarget
-                              ? 'text-amber-700 dark:text-amber-400'
-                              : 'text-teal-700 dark:text-teal-400'
+                              ? 'text-amber-700 dark:text-amber-300'
+                              : 'text-teal-700 dark:text-teal-300'
                           }`}
                         >
                           {t.remaining(targetKcal - consumedKcal)}
                         </span>
                       </div>
 
-                      <div className="mt-4 h-2.5 w-full rounded-full bg-slate-100 dark:bg-[#1a2435] overflow-hidden">
+                      <div
+                        role="progressbar"
+                        aria-label={t.caloriesTitle}
+                        aria-valuenow={Math.round(progress * 100)}
+                        aria-valuemin={0}
+                        aria-valuemax={100}
+                        className="mt-4 h-2.5 w-full rounded-full bg-slate-100 dark:bg-[#1a2435] overflow-hidden"
+                      >
                         <div
                           className={`h-full transition-[width] duration-300 ease-out ${
                             isOverTarget
@@ -722,7 +737,7 @@ export function TodayTab({
                 ) : (
                   <div className="flex flex-col justify-between gap-4 h-full">
                     <div className="space-y-2">
-                      <div className="flex items-center gap-2 text-sm font-medium text-slate-600 dark:text-slate-400">
+                      <div className="flex items-center gap-2 text-sm font-medium text-slate-600 dark:text-slate-300">
                         <Flame className="w-4 h-4 text-teal-600 dark:text-teal-400" />
                         <span>{t.caloriesTitle}</span>
                       </div>
@@ -749,7 +764,7 @@ export function TodayTab({
                 onResetWater={onResetWater}
                 onUpdateWaterGoal={onUpdateWaterGoal}
                 onNavigateToGuide={onNavigateToNutritionGuide}
-                onOpenReminders={() => setWorkspaceView('tools')}
+                onOpenReminders={() => switchWorkspaceView('tools')}
               />
             </div>
 
@@ -1407,15 +1422,22 @@ function MacroItem({
   return (
     <div>
       <div className="flex items-baseline justify-between text-xs mb-1.5">
-        <span className="font-medium text-slate-700 dark:text-slate-300">{label}</span>
-        <span className="text-slate-600 dark:text-slate-400">
+        <span className="font-medium text-slate-700 dark:text-slate-200">{label}</span>
+        <span className="text-slate-600 dark:text-slate-300">
           <span className="font-mono tabular-nums" dir="ltr">
             {consumed} / {target}
           </span>{' '}
           <span>{unit}</span>
         </span>
       </div>
-      <div className="h-1.5 w-full rounded-full bg-slate-100 dark:bg-[#1a2435] overflow-hidden">
+      <div
+        role="progressbar"
+        aria-label={label}
+        aria-valuenow={pct}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        className="h-1.5 w-full rounded-full bg-slate-100 dark:bg-[#1a2435] overflow-hidden"
+      >
         <div
           className={`h-full transition-[width] duration-300 ease-out ${barColor}`}
           style={{ width: `${pct}%` }}

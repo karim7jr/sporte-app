@@ -494,7 +494,7 @@ export function DeleteAccountPage({
                 type="button"
                 disabled={isSigningIn}
                 onClick={() => void handleSignInClick()}
-                className="min-h-[48px] px-6 py-3 rounded-xl bg-teal-600 hover:bg-teal-700 disabled:opacity-60 text-white text-sm font-semibold inline-flex items-center gap-2 transition-colors"
+                className="min-h-[48px] px-6 py-3 rounded-xl bg-teal-700 hover:bg-teal-800 disabled:opacity-60 text-white text-sm font-semibold inline-flex items-center gap-2 transition-colors"
               >
                 <LogIn className="w-4 h-4 shrink-0" />
                 <span>

@@ -364,7 +364,7 @@ export function SupportModal({
                   href={`mailto:${contactCfg.email}?subject=${encodeURIComponent(
                     'Strength and fitness — Support'
                   )}`}
-                  className="pressable min-h-[40px] px-4 py-1.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold inline-flex items-center gap-1.5"
+                  className="pressable min-h-[40px] px-4 py-1.5 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-xs font-semibold inline-flex items-center gap-1.5"
                 >
                   <Mail className="w-3.5 h-3.5 shrink-0" />
                   <span>{s.openMailAppBtn}</span>
@@ -383,7 +383,7 @@ export function SupportModal({
                     href={`https://wa.me/${whatsappDigits}`}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="pressable min-h-[40px] px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold inline-flex items-center gap-1.5"
+                    className="pressable min-h-[40px] px-3.5 py-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold inline-flex items-center gap-1.5"
                   >
                     <MessageCircle className="w-3.5 h-3.5 shrink-0" />
                     <span>{s.whatsappBtn}</span>
@@ -414,7 +414,7 @@ export function SupportModal({
               <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1">
                 <a
                   href={buildMailtoHref(submittedTicket)}
-                  className="pressable min-h-[44px] px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-2"
+                  className="pressable min-h-[44px] px-4 py-2 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-2"
                 >
                   <Mail className="w-4 h-4 shrink-0" />
                   <span>{s.sendCopyViaEmailBtn}</span>
@@ -546,7 +546,7 @@ export function SupportModal({
               <button
                 type="submit"
                 disabled={isSubmitting}
-                className="pressable min-h-[44px] w-full sm:w-auto px-5 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 disabled:opacity-60 text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2"
+                className="pressable min-h-[44px] w-full sm:w-auto px-5 py-2.5 rounded-xl bg-teal-700 hover:bg-teal-800 disabled:opacity-60 text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2"
               >
                 <Send className="w-4 h-4 shrink-0" />
                 <span>{isSubmitting ? s.submittingBtn : s.submitBtn}</span>
@@ -651,7 +651,7 @@ export function SupportModal({
                             <span className="font-bold text-slate-900 dark:text-slate-100">
                               {ticket.subject}
                             </span>
-                            <span className="mx-1.5 text-slate-400">·</span>
+                            <span className="mx-1.5 text-slate-500 dark:text-slate-400">·</span>
                             <span className="text-slate-600 dark:text-slate-300">
                               {s.categories[ticket.category]}
                             </span>
@@ -711,7 +711,7 @@ export function SupportModal({
                                 ticket.status === 'resolved' ? 'open' : 'resolved'
                               )
                             }
-                            className="pressable min-h-[40px] px-3.5 py-1.5 rounded-xl bg-teal-600 hover:bg-teal-700 disabled:opacity-60 text-white text-xs font-semibold whitespace-nowrap shrink-0"
+                            className="pressable min-h-[40px] px-3.5 py-1.5 rounded-xl bg-teal-700 hover:bg-teal-800 disabled:opacity-60 text-white text-xs font-semibold whitespace-nowrap shrink-0"
                           >
                             {ticket.status === 'resolved'
                               ? s.adminReopenBtn

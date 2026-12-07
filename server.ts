@@ -458,7 +458,27 @@ async function startServer() {
   }
 
   if (!useViteDev) {
-    app.use(express.static(distDir, { index: false, dotfiles: 'allow' }));
+    app.use(
+      express.static(distDir, {
+        index: false,
+        dotfiles: 'allow',
+        setHeaders(res, filePath) {
+          const normalized = filePath.replace(/\\/g, '/');
+          if (normalized.includes('/assets/') && !normalized.includes('/assets/aistudio/')) {
+            res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+          } else if (/\.(webp|png|jpg|jpeg|svg|ico|woff2)$/i.test(normalized)) {
+            res.setHeader(
+              'Cache-Control',
+              'public, max-age=2592000, stale-while-revalidate=86400'
+            );
+          } else if (/(sw\.js|manifest\.webmanifest|\.html)$/i.test(normalized)) {
+            res.setHeader('Cache-Control', 'no-cache, must-revalidate');
+          } else if (/(sitemap\.xml|robots\.txt)$/i.test(normalized)) {
+            res.setHeader('Cache-Control', 'public, max-age=3600');
+          }
+        },
+      })
+    );
     let cachedIndexHtml: string | null = null;
     app.get('*', (req, res, next) => {
       if (req.path === '/api' || req.path.startsWith('/api/')) {
@@ -487,6 +507,7 @@ async function startServer() {
         .replace(`property="og:url" content="${defaultOrigin}/"`, `property="og:url" content="${pageUrl}"`)
         .replace(`name="twitter:url" content="${defaultOrigin}/"`, `name="twitter:url" content="${pageUrl}"`)
         .replaceAll(defaultOrigin, baseUrl);
+      res.setHeader('Cache-Control', 'no-cache, must-revalidate');
       res.type('text/html; charset=utf-8').send(htmlWithAbsMeta);
     });
   }

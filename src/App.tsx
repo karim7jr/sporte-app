@@ -16,8 +16,11 @@ import {
 import { OfflineSyncBanner } from './components/OfflineSyncBanner';
 import type { ProfileSectionMode } from './components/ProfileTab';
 import { PWAInstallButton } from './components/PWAInstallButton';
-import { RestTimerBar } from './components/RestTimerBar';
 import type { WorkoutWorkspaceMode } from './components/WorkoutTab';
+
+const RestTimerBar = lazy(() =>
+  import('./components/RestTimerBar').then((m) => ({ default: m.RestTimerBar }))
+);
 
 const ApkAuthScreen = lazy(() =>
   import('./components/ApkAuthScreen').then((m) => ({ default: m.ApkAuthScreen }))
@@ -93,16 +96,15 @@ function FullScreenRouteFallback() {
     </div>
   );
 }
-import { EXERCISE_CATALOG, WorkoutTemplate } from './domain/exerciseCatalog';
+import type { WorkoutTemplate } from './domain/exerciseCatalog';
 import { ParsedHealthRecord } from './domain/healthImport';
-import { getStrings } from './domain/i18n';
+import { ensureLanguageStrings, getStrings } from './domain/i18n';
 import {
   PaidPlanTier,
   SupportTicketCategory,
   verifyStripeCheckoutSession,
 } from './domain/monetization';
 import { getLocalEpochDay, MAX_DAILY_WATER_ML } from './domain/nutrition';
-import { ProgressionEngine } from './domain/progressionEngine';
 import {
   Exercise,
   HealthSyncSource,
@@ -194,11 +196,12 @@ function detectInitialTab(): TabKey {
   return 'today';
 }
 
-function buildDefaultSets(
+async function buildDefaultSets(
   exercise: Exercise,
   history: SavedWorkoutSession[],
   unit: WeightUnit
-): SetLog[] {
+): Promise<SetLog[]> {
+  const { ProgressionEngine } = await import('./domain/progressionEngine');
   const recent = getRecentSessionsForExercise(history, exercise.id, 4);
   const deload = ProgressionEngine.needsDeload(recent);
   const suggestion = ProgressionEngine.suggestNextTarget(
@@ -759,6 +762,30 @@ export default function App() {
     };
   }, [firebaseUser, handleAsyncError, accountRetryNonce, isApkAuthMode]);
 
+  const [deloadSuggested, setDeloadSuggested] = useState(false);
+
+  useEffect(() => {
+    if (account?.accountType !== 'trainee' || data.workoutHistory.length === 0) {
+      setDeloadSuggested(false);
+      return;
+    }
+    let cancelled = false;
+    void Promise.all([
+      import('./domain/exerciseCatalog'),
+      import('./domain/progressionEngine'),
+    ]).then(([{ EXERCISE_CATALOG }, { ProgressionEngine }]) => {
+      if (cancelled) return;
+      const suggested = EXERCISE_CATALOG.some((ex) => {
+        const recent = getRecentSessionsForExercise(data.workoutHistory, ex.id, 4);
+        return ProgressionEngine.needsDeload(recent);
+      });
+      setDeloadSuggested(suggested);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [account?.accountType, data.workoutHistory]);
+
   const progressPayload: Omit<
     TraineeProgressDoc,
     'traineeId' | 'coachId' | 'displayName'
@@ -777,11 +804,6 @@ export default function App() {
       (a, b) => b.startedAt - a.startedAt
     );
     const latestSession = sortedHistory[0];
-
-    const deloadSuggested = EXERCISE_CATALOG.some((ex) => {
-      const recent = getRecentSessionsForExercise(data.workoutHistory, ex.id, 4);
-      return ProgressionEngine.needsDeload(recent);
-    });
 
     const todayMeals = data.meals.filter(
       (m) => m.dateEpochDay === todayEpochDay
@@ -813,6 +835,7 @@ export default function App() {
     data.weeklyWorkoutGoal,
     data.weights,
     data.workoutHistory,
+    deloadSuggested,
     lang,
     todayEpochDay,
   ]);
@@ -979,10 +1002,12 @@ export default function App() {
     [firebaseUser, account, lang, theme]
   );
 
-  const toggleLanguage = () => {
+  const toggleLanguage = async () => {
+    const nextLang = data.language === 'ar' ? 'en' : 'ar';
+    await ensureLanguageStrings(nextLang);
     setData((prev) => ({
       ...prev,
-      language: prev.language === 'ar' ? 'en' : 'ar',
+      language: nextLang,
     }));
   };
 
@@ -1279,14 +1304,18 @@ export default function App() {
     handleImportHealthRecords(records);
   });
 
-  const handleStartTemplate = (template: WorkoutTemplate) => {
-    const exercises: SessionExercise[] = template.exerciseIds
+  const handleStartTemplate = async (template: WorkoutTemplate) => {
+    const { EXERCISE_CATALOG } = await import('./domain/exerciseCatalog');
+    const matchedExercises = template.exerciseIds
       .map((id) => EXERCISE_CATALOG.find((e) => e.id === id))
-      .filter((e): e is Exercise => Boolean(e))
-      .map((exercise) => ({
+      .filter((e): e is Exercise => Boolean(e));
+
+    const exercises: SessionExercise[] = await Promise.all(
+      matchedExercises.map(async (exercise) => ({
         exercise,
-        sets: buildDefaultSets(exercise, data.workoutHistory, weightUnit),
-      }));
+        sets: await buildDefaultSets(exercise, data.workoutHistory, weightUnit),
+      }))
+    );
 
     if (exercises.length === 0) return;
 
@@ -1310,8 +1339,8 @@ export default function App() {
     }
   };
 
-  const handleStartHomeTemplateFromCatalog = (template: WorkoutTemplate) => {
-    handleStartTemplate(template);
+  const handleStartHomeTemplateFromCatalog = async (template: WorkoutTemplate) => {
+    await handleStartTemplate(template);
     setWorkoutMode('home');
     navigateToTab('workout');
   };
@@ -1354,7 +1383,12 @@ export default function App() {
     }));
   }, []);
 
-  const handleAddExerciseToSession = (exercise: Exercise) => {
+  const handleAddExerciseToSession = async (exercise: Exercise) => {
+    const defaultSets = await buildDefaultSets(
+      exercise,
+      data.workoutHistory,
+      data.weightUnit
+    );
     setData((prev) => {
       const current = prev.activeSession;
       if (current && current.exercises.some((e) => e.exercise.id === exercise.id)) {
@@ -1362,7 +1396,7 @@ export default function App() {
       }
       const newEx: SessionExercise = {
         exercise,
-        sets: buildDefaultSets(exercise, prev.workoutHistory, prev.weightUnit),
+        sets: defaultSets,
       };
       return {
         ...prev,
@@ -1712,7 +1746,7 @@ export default function App() {
                   className={`py-1.5 text-sm font-medium whitespace-nowrap shrink-0 border-b-2 transition-colors ${
                     active
                       ? 'border-teal-600 dark:border-teal-400 text-teal-700 dark:text-teal-300'
-                      : 'border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+                      : 'border-transparent text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-slate-100'
                   }`}
                 >
                   {item.label}
@@ -1930,20 +1964,22 @@ export default function App() {
             activeSession={data.activeSession}
             workoutHistory={data.workoutHistory}
             restTimerNode={
-              <RestTimerBar
-                lang={lang}
-                durationSec={restTimer.durationSec}
-                remainingSec={restTimer.remainingSec}
-                isRunning={restTimer.isRunning}
-                isPaused={restTimer.isPaused}
-                justFinished={restTimer.justFinished}
-                notificationPermission={restTimer.notificationPermission}
-                onStart={restTimer.start}
-                onPause={restTimer.pause}
-                onReset={restTimer.reset}
-                onAdjust={restTimer.adjust}
-                onRequestNotifications={restTimer.requestNotificationPermission}
-              />
+              <Suspense fallback={null}>
+                <RestTimerBar
+                  lang={lang}
+                  durationSec={restTimer.durationSec}
+                  remainingSec={restTimer.remainingSec}
+                  isRunning={restTimer.isRunning}
+                  isPaused={restTimer.isPaused}
+                  justFinished={restTimer.justFinished}
+                  notificationPermission={restTimer.notificationPermission}
+                  onStart={restTimer.start}
+                  onPause={restTimer.pause}
+                  onReset={restTimer.reset}
+                  onAdjust={restTimer.adjust}
+                  onRequestNotifications={restTimer.requestNotificationPermission}
+                />
+              </Suspense>
             }
             onStartTemplate={handleStartTemplate}
             onUpdateSet={handleUpdateSet}

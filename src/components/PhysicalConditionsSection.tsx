@@ -51,7 +51,7 @@ export function PhysicalConditionsSection({
             {t.sectionTitle}
           </h3>
         </div>
-        <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed max-w-3xl">
+        <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed max-w-3xl">
           {t.sectionSubtitle}
         </p>
       </div>
@@ -79,7 +79,7 @@ export function PhysicalConditionsSection({
               onClick={() => setSelectedCondition(filterKey)}
               className={`min-h-[44px] px-4 py-2 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
                 active
-                  ? 'bg-teal-600 text-white'
+                  ? 'bg-teal-700 text-white'
                   : 'bg-white border border-slate-200 dm-btn-secondary text-slate-700 dark:text-slate-200 hover:bg-slate-50'
               }`}
             >
@@ -141,7 +141,7 @@ export function PhysicalConditionsSection({
                   </div>
                 </div>
 
-                <div className="pt-3 border-t border-slate-100 dm-divider flex items-start gap-2 text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+                <div className="pt-3 border-t border-slate-100 dm-divider flex items-start gap-2 text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
                   <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
                   <span>{program.precautions[lang]}</span>
                 </div>
@@ -151,7 +151,7 @@ export function PhysicalConditionsSection({
                 <button
                   type="button"
                   onClick={() => onStartTemplate(matchedTemplate)}
-                  className="min-h-[44px] w-full px-4 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors"
+                  className="min-h-[44px] w-full px-4 py-2.5 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors"
                 >
                   <Play className="w-4 h-4 shrink-0" />
                   <span>{t.startSafeRoutineBtn}</span>

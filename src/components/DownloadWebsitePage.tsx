@@ -247,25 +247,25 @@ export function DownloadWebsitePage({
           >
             <a
               href="#whats-new"
-              className="hover:text-teal-600 dark:hover:text-teal-400 transition-colors whitespace-nowrap"
+              className="hover:text-teal-700 dark:hover:text-teal-300 transition-colors whitespace-nowrap"
             >
               {w.navWhatsNew}
             </a>
             <a
               href="#plans"
-              className="hover:text-teal-600 dark:hover:text-teal-400 transition-colors whitespace-nowrap"
+              className="hover:text-teal-700 dark:hover:text-teal-300 transition-colors whitespace-nowrap"
             >
               {w.navPlans}
             </a>
             <a
               href="#features"
-              className="hover:text-teal-600 dark:hover:text-teal-400 transition-colors whitespace-nowrap"
+              className="hover:text-teal-700 dark:hover:text-teal-300 transition-colors whitespace-nowrap"
             >
               {w.navFeatures}
             </a>
             <a
               href="#install"
-              className="hover:text-teal-600 dark:hover:text-teal-400 transition-colors whitespace-nowrap"
+              className="hover:text-teal-700 dark:hover:text-teal-300 transition-colors whitespace-nowrap"
             >
               {w.navInstall}
             </a>
@@ -499,7 +499,7 @@ export function DownloadWebsitePage({
                   <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">
                     {item.title}
                   </h3>
-                  <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
+                  <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
                     {item.desc}
                   </p>
                 </article>
@@ -514,7 +514,7 @@ export function DownloadWebsitePage({
             <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-slate-50">
               {w.plansTitle}
             </h2>
-            <p className="text-sm sm:text-base text-slate-600 dark:text-slate-400 leading-relaxed">
+            <p className="text-sm sm:text-base text-slate-600 dark:text-slate-300 leading-relaxed">
               {w.plansSubtitle}
             </p>
           </div>
@@ -557,7 +557,7 @@ export function DownloadWebsitePage({
                         <span className="text-3xl font-bold font-mono tabular-nums text-slate-900 dark:text-slate-50">
                           {plan.price}
                         </span>
-                        <span className="text-xs text-slate-600 dark:text-slate-400">
+                        <span className="text-xs text-slate-600 dark:text-slate-300">
                           {plan.cadence}
                         </span>
                       </div>
@@ -614,7 +614,7 @@ export function DownloadWebsitePage({
             <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-slate-50">
               {w.featuresTitle}
             </h2>
-            <p className="text-sm sm:text-base text-slate-600 dark:text-slate-400 leading-relaxed">
+            <p className="text-sm sm:text-base text-slate-600 dark:text-slate-300 leading-relaxed">
               {w.featuresSubtitle}
             </p>
           </div>
@@ -633,7 +633,7 @@ export function DownloadWebsitePage({
                   <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">
                     {feat.title}
                   </h3>
-                  <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
+                  <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
                     {feat.desc}
                   </p>
                 </article>
@@ -652,7 +652,7 @@ export function DownloadWebsitePage({
               <h2 className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-slate-50">
                 {w.installTitle}
               </h2>
-              <p className="text-sm text-slate-600 dark:text-slate-400">
+              <p className="text-sm text-slate-600 dark:text-slate-300">
                 {w.installSubtitle}
               </p>
             </div>
@@ -690,7 +690,7 @@ export function DownloadWebsitePage({
                 <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">
                   {item.title}
                 </h3>
-                <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
+                <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
                   {item.desc}
                 </p>
               </div>
@@ -701,7 +701,7 @@ export function DownloadWebsitePage({
 
       {/* Quiet Footer */}
       <footer className="border-t border-slate-200 dark:border-[#1d2738] bg-white/70 dm-card-muted">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 py-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs sm:text-sm text-slate-600 dark:text-slate-400">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 py-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs sm:text-sm text-slate-600 dark:text-slate-300">
           <div className="flex flex-wrap items-center justify-center sm:justify-start gap-4">
             <p>{w.footerCopyright}</p>
             <a

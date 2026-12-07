@@ -124,7 +124,7 @@ export function ApkAuthScreen({ lang }: ApkAuthScreenProps) {
           <h1 className="text-xl font-bold text-slate-900 dark:text-slate-50">
             {t.apkAuthTitle}
           </h1>
-          <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
+          <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
             {t.apkAuthSubtitle}
           </p>
         </div>
@@ -150,7 +150,7 @@ export function ApkAuthScreen({ lang }: ApkAuthScreenProps) {
               type="button"
               disabled={status === 'signing'}
               onClick={() => void handleContinue()}
-              className="min-h-[48px] w-full px-6 py-3 rounded-xl bg-teal-600 hover:bg-teal-700 disabled:opacity-60 text-white text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors"
+              className="min-h-[48px] w-full px-6 py-3 rounded-xl bg-teal-700 hover:bg-teal-800 disabled:opacity-60 text-white text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors"
             >
               <LogIn className="w-4 h-4" />
               <span>

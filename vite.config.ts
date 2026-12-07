@@ -70,9 +70,17 @@ export default defineConfig(() => {
         ],
         manifest: pwaManifest,
         workbox: {
-          maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
-          globPatterns: ['**/*.{js,css,html,ico,png,jpg,jpeg,webp,svg,woff,woff2,json}'],
-          globIgnores: ['**/dev-sw.js', 'downloads/**'],
+          maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
+          globPatterns: ['**/*.{css,html,ico,webp,svg,woff2}'],
+          globIgnores: [
+            '**/dev-sw.js',
+            'downloads/**',
+            'og-cover.jpg',
+            'play-store-feature.png',
+            'app-logo.png',
+            'assets/aistudio/**',
+            'google*.html',
+          ],
           navigateFallback: '/index.html',
           navigateFallbackDenylist: [
             /^\/__/,
@@ -84,6 +92,34 @@ export default defineConfig(() => {
             /^\/\.well-known\//,
           ],
           runtimeCaching: [
+            {
+              urlPattern: /\/assets\/.*\.(?:js|css)$/i,
+              handler: 'CacheFirst',
+              options: {
+                cacheName: 'strength-fitness-hashed-assets',
+                expiration: {
+                  maxEntries: 80,
+                  maxAgeSeconds: 60 * 60 * 24 * 365,
+                },
+                cacheableResponse: {
+                  statuses: [0, 200],
+                },
+              },
+            },
+            {
+              urlPattern: /\.(?:webp|png|jpg|jpeg|svg|woff2)$/i,
+              handler: 'StaleWhileRevalidate',
+              options: {
+                cacheName: 'strength-fitness-static-media',
+                expiration: {
+                  maxEntries: 40,
+                  maxAgeSeconds: 60 * 60 * 24 * 30,
+                },
+                cacheableResponse: {
+                  statuses: [0, 200],
+                },
+              },
+            },
             {
               urlPattern: /\/offline-api\/catalog(\.json)?$/i,
               handler: 'StaleWhileRevalidate',
@@ -235,6 +271,21 @@ export default defineConfig(() => {
       alias: {
         '@': path.resolve(rootDir, '.'),
       },
+      dedupe: ['react', 'react-dom', 'react/jsx-runtime', 'react/jsx-dev-runtime'],
+    },
+    optimizeDeps: {
+      include: [
+        'react',
+        'react-dom',
+        'react-dom/client',
+        'react/jsx-runtime',
+        'react/jsx-dev-runtime',
+        'lucide-react',
+        'recharts',
+        'firebase/app',
+        'firebase/auth',
+        'firebase/firestore',
+      ],
     },
     build: {
       rolldownOptions: {

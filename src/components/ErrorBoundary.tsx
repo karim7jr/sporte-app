@@ -34,13 +34,13 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
             <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">
               حدث خطأ غير متوقع / Something went wrong
             </h2>
-            <p className="text-xs text-slate-600 dark:text-slate-400 break-words">
+            <p className="text-xs text-slate-600 dark:text-slate-300 break-words">
               {this.state.message}
             </p>
             <button
               type="button"
               onClick={() => window.location.reload()}
-              className="min-h-[44px] px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-sm font-semibold transition-colors"
+              className="min-h-[44px] px-4 py-2 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-sm font-semibold transition-colors"
             >
               إعادة التحميل / Reload
             </button>
