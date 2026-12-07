@@ -1,9 +1,9 @@
-import { verifyStripeSessionPayload } from '../_lib/backendCore';
+import { verifyStripeSessionPayload } from '../_lib/backendCore.js';
 import {
   corsPreflightResponse,
   jsonResponse,
   readJsonBody,
-} from '../_lib/http';
+} from '../_lib/http.js';
 
 export function OPTIONS() {
   return corsPreflightResponse();
@@ -17,7 +17,16 @@ export async function POST(request: Request) {
     }
     const result = await verifyStripeSessionPayload(parsed.data);
     return jsonResponse(result.body, result.status);
-  } catch {
-    return jsonResponse({ error: 'Unable to verify payment session.' }, 500);
+  } catch (err) {
+    return jsonResponse(
+      {
+        errorCode: 'INTERNAL_ERROR',
+        error:
+          err instanceof Error
+            ? err.message
+            : 'Unable to verify payment session.',
+      },
+      500
+    );
   }
 }

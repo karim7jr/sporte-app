@@ -2,21 +2,123 @@ import { GoogleGenAI, ThinkingLevel } from '@google/genai';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import {
-  APP_BUILD_CODE,
-  APP_RELEASE_DATE,
-  APP_RELEASE_HIGHLIGHTS,
-  APP_VERSION,
-  DEFAULT_ANDROID_APK_URL,
-  DEFAULT_ANDROID_APK_VERSION,
-} from '../../src/domain/appVersion.ts';
-import {
-  computeOrderSummary,
-  type OrderSummaryBreakdown,
-  type PaidPlanTier,
-  PLAN_CATALOG,
-} from '../../src/domain/planCatalog.ts';
-import type { PaymentMethodId, SubscriptionRecord } from '../../src/domain/types.ts';
+
+export const APP_VERSION = '2.1.0';
+export const APP_BUILD_CODE = 210;
+export const APP_RELEASE_DATE = '2026-12-05';
+export const DEFAULT_ANDROID_APK_URL =
+  'https://github.com/karim7jr/sporte-app/releases/download/v2.0.1/Strength.and.fitness.apk';
+export const DEFAULT_ANDROID_APK_VERSION = '2.0.1';
+
+export const APP_RELEASE_HIGHLIGHTS = {
+  ar: [
+    'أكواد اشتراك مجاني 100% ($0.00) يُنشئها المطور لتفعيل باقات Pro والمدرب مجاناً للمشتركين',
+    'مركز الدعم الفني والتواصل المباشر (إيميل، اتصال/واتساب، وتذاكر أعطال ومشاكل العملات والدفع)',
+    'باقات Pro مع تجربة مجانية شهر كامل للمدربين ($4.49/شهرياً بدون إعلانات) والرياضيين ($2.99/شهرياً أو $24.99/سنوياً)',
+    'برامج التنحيف (للأصحاء والأمراض المزمنة) + تدريب الديسك والإصابات الجسدية + 41 وصفة صحية',
+    'مركز التحديثات الفوري للتطبيق و APK، المساعد الذكي الشامل، التمارين المنزلية، والساعة الذكية والركض GPS',
+  ],
+  en: [
+    'Developer-issued 100% Free Access Codes ($0.00) to unlock Athlete Pro or Coach Pro for subscribers',
+    'Support & Help Center with direct email, phone/WhatsApp links, and bug/currency/billing ticket tracking',
+    '1-month free trials for Coach Pro ($4.49/mo, ad-free) and Athlete Pro ($2.99/mo or $24.99/yr)',
+    'Weight-Loss tracks (Healthy & Chronic Care), Disc & Physical Rehab, and 41 macro-balanced healthy recipes',
+    'Instant App & Android APK Update Center, Smart AI Assistant, home workouts, and smartwatch & GPS runs',
+  ],
+} as const;
+
+export type PaidPlanTier = 'pro_monthly' | 'pro_annual' | 'coach_monthly';
+export type PlanTier = 'free' | PaidPlanTier;
+export type PaymentMethodId = 'card' | 'wallet' | 'instant';
+
+export interface SubscriptionRecord {
+  tier: PlanTier;
+  status: 'active' | 'cancelled';
+  billingCycle: 'monthly' | 'annual' | 'free';
+  activatedAt: number;
+  nextBillingAt: number | null;
+  amountPaidUsd: number;
+  currency: 'USD';
+  paymentMethodLabel: string;
+  receiptId: string;
+  billingEmail?: string;
+  promoCode?: string;
+}
+
+export interface PlanPricingSpec {
+  tier: PaidPlanTier;
+  billingCycle: 'monthly' | 'annual';
+  priceCents: number;
+  baseMonthlyEquivalentCents: number;
+  priceUsd: number;
+  intervalDays: number;
+}
+
+export const PLAN_CATALOG: Record<PaidPlanTier, PlanPricingSpec> = {
+  pro_monthly: {
+    tier: 'pro_monthly',
+    billingCycle: 'monthly',
+    priceCents: 299,
+    baseMonthlyEquivalentCents: 299,
+    priceUsd: 2.99,
+    intervalDays: 30,
+  },
+  pro_annual: {
+    tier: 'pro_annual',
+    billingCycle: 'annual',
+    priceCents: 2499,
+    baseMonthlyEquivalentCents: 208,
+    priceUsd: 24.99,
+    intervalDays: 365,
+  },
+  coach_monthly: {
+    tier: 'coach_monthly',
+    billingCycle: 'monthly',
+    priceCents: 449,
+    baseMonthlyEquivalentCents: 449,
+    priceUsd: 4.49,
+    intervalDays: 30,
+  },
+};
+
+export interface OrderSummaryBreakdown {
+  tier: PaidPlanTier;
+  baseCents: number;
+  discountCents: number;
+  totalCents: number;
+  baseUsd: number;
+  discountUsd: number;
+  totalUsd: number;
+  promoCode: string | null;
+  discountPercent: number;
+}
+
+export function computeOrderSummary(
+  tier: PaidPlanTier,
+  discountPercent: number = 0,
+  promoCode: string | null = null
+): OrderSummaryBreakdown {
+  const spec = PLAN_CATALOG[tier];
+  const clampedPct = Math.min(100, Math.max(0, Math.round(discountPercent)));
+  const isFullFree = clampedPct >= 100;
+  const discountCents = isFullFree
+    ? spec.priceCents
+    : Math.round((spec.priceCents * clampedPct) / 100);
+  const totalCents = isFullFree
+    ? 0
+    : Math.max(50, spec.priceCents - discountCents);
+  return {
+    tier,
+    baseCents: spec.priceCents,
+    discountCents,
+    totalCents,
+    baseUsd: Number((spec.priceCents / 100).toFixed(2)),
+    discountUsd: Number((discountCents / 100).toFixed(2)),
+    totalUsd: Number((totalCents / 100).toFixed(2)),
+    promoCode: clampedPct > 0 ? promoCode : null,
+    discountPercent: clampedPct,
+  };
+}
 
 export interface BackendResult<T = unknown> {
   status: number;
@@ -336,10 +438,15 @@ export function getPaymentsConfigPayload() {
     (process.env.VITE_STRIPE_MONTHLY_URL ?? '').trim() ||
       (process.env.VITE_STRIPE_ANNUAL_URL ?? '').trim()
   );
+  const missingEnvVars: string[] = [];
+  if (!stripeConfigured) {
+    missingEnvVars.push('STRIPE_SECRET_KEY');
+  }
   return {
     stripeConfigured,
     paymentLinkConfigured,
     availableMethods: ['card', 'wallet', 'instant'] as PaymentMethodId[],
+    ...(missingEnvVars.length > 0 ? { missingEnvVars } : {}),
   };
 }
 
@@ -421,6 +528,8 @@ export async function createCheckoutSessionPayload(
     sessionId?: string;
     subscription?: SubscriptionRecord;
     orderSummary?: OrderSummaryBreakdown;
+    errorCode?: string;
+    missingEnvVar?: string;
     error?: string;
   }>
 > {
@@ -429,6 +538,7 @@ export async function createCheckoutSessionPayload(
     paymentMethod?: unknown;
     billingEmail?: unknown;
     promoCode?: unknown;
+    requireStripe?: unknown;
   };
 
   const tier = parsePaidTier(body.planTier);
@@ -465,6 +575,23 @@ export async function createCheckoutSessionPayload(
   const stripeSecret = getStripeSecretKey();
   const isFreeAccessCode =
     orderSummary.totalCents === 0 && Boolean(orderSummary.promoCode);
+
+  if (
+    !stripeSecret &&
+    body.requireStripe === true &&
+    paymentMethod !== 'instant' &&
+    orderSummary.totalCents > 0
+  ) {
+    return {
+      status: 503,
+      body: {
+        errorCode: 'MISSING_ENV_VAR',
+        missingEnvVar: 'STRIPE_SECRET_KEY',
+        error:
+          'Missing required server environment variable: STRIPE_SECRET_KEY. Please configure STRIPE_SECRET_KEY in Vercel Environment Variables.',
+      },
+    };
+  }
 
   if (stripeSecret && paymentMethod !== 'instant' && orderSummary.totalCents > 0) {
     try {
@@ -626,6 +753,9 @@ export async function createCheckoutSessionPayload(
       mode: 'direct',
       subscription,
       orderSummary: effectiveSummary,
+      ...(!stripeSecret && paymentMethod !== 'instant' && orderSummary.totalCents > 0
+        ? { missingEnvVar: 'STRIPE_SECRET_KEY' }
+        : {}),
     },
   };
 }
@@ -636,6 +766,8 @@ export async function verifyStripeSessionPayload(
   BackendResult<{
     verified?: boolean;
     subscription?: SubscriptionRecord;
+    errorCode?: string;
+    missingEnvVar?: string;
     error?: string;
   }>
 > {
@@ -645,7 +777,10 @@ export async function verifyStripeSessionPayload(
   if (!/^cs_(test|live)_[a-zA-Z0-9]+$/.test(sessionId)) {
     return {
       status: 400,
-      body: { error: 'Invalid checkout session identifier.' },
+      body: {
+        errorCode: 'INVALID_SESSION_ID',
+        error: 'Invalid checkout session identifier.',
+      },
     };
   }
 
@@ -653,7 +788,12 @@ export async function verifyStripeSessionPayload(
   if (!stripeSecret) {
     return {
       status: 503,
-      body: { error: 'Stripe verification is not enabled on server.' },
+      body: {
+        errorCode: 'MISSING_ENV_VAR',
+        missingEnvVar: 'STRIPE_SECRET_KEY',
+        error:
+          'Missing required server environment variable: STRIPE_SECRET_KEY. Please configure STRIPE_SECRET_KEY in Vercel Environment Variables.',
+      },
     };
   }
 
@@ -818,6 +958,7 @@ export async function generateAssistantChatPayload(
     sources?: GroundingSource[];
     webSearchFallback?: boolean;
     errorCode?: string;
+    missingEnvVar?: string;
     error?: string;
   }>
 > {
@@ -850,13 +991,20 @@ export async function generateAssistantChatPayload(
     };
   }
 
-  const ai = createGeminiClient();
+  let ai: GoogleGenAI | null = null;
+  try {
+    ai = createGeminiClient();
+  } catch {
+    ai = null;
+  }
   if (!ai) {
     return {
       status: 503,
       body: {
         errorCode: 'MISSING_API_KEY',
-        error: 'GEMINI_API_KEY is not configured on the server.',
+        missingEnvVar: 'GEMINI_API_KEY',
+        error:
+          'Missing required server environment variable: GEMINI_API_KEY. Please configure GEMINI_API_KEY in Vercel Environment Variables.',
       },
     };
   }

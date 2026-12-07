@@ -226,26 +226,80 @@ async function startServer() {
   });
 
   app.get('/api/health', (_req, res) => {
-    res.json({ ok: true });
+    try {
+      const geminiConfigured = Boolean(
+        process.env.GEMINI_API_KEY?.trim() &&
+          process.env.GEMINI_API_KEY.trim() !== 'MY_GEMINI_API_KEY'
+      );
+      const stripeConfigured = Boolean(
+        process.env.STRIPE_SECRET_KEY?.trim().startsWith('sk_')
+      );
+      res.json({
+        ok: true,
+        env: {
+          GEMINI_API_KEY: geminiConfigured,
+          STRIPE_SECRET_KEY: stripeConfigured,
+        },
+      });
+    } catch (err) {
+      res.status(500).json({
+        ok: false,
+        errorCode: 'INTERNAL_ERROR',
+        error: err instanceof Error ? err.message : 'Health check failed.',
+      });
+    }
   });
 
   app.get('/api/apk-status', (_req, res) => {
-    res.json(getApkStatusPayload(__dirname));
+    try {
+      res.json(getApkStatusPayload(__dirname));
+    } catch (err) {
+      res.status(500).json({
+        errorCode: 'INTERNAL_ERROR',
+        error: err instanceof Error ? err.message : 'Unable to check APK status.',
+      });
+    }
   });
 
   app.get('/api/app-version', (_req, res) => {
-    res.setHeader('Cache-Control', 'no-store');
-    res.json(getAppVersionPayload(__dirname));
+    try {
+      res.setHeader('Cache-Control', 'no-store');
+      res.json(getAppVersionPayload(__dirname));
+    } catch (err) {
+      res.status(500).json({
+        errorCode: 'INTERNAL_ERROR',
+        error:
+          err instanceof Error ? err.message : 'Unable to retrieve app version.',
+      });
+    }
   });
 
   app.get('/api/payments/config', (_req, res) => {
-    res.setHeader('Cache-Control', 'no-store');
-    res.json(getPaymentsConfigPayload());
+    try {
+      res.setHeader('Cache-Control', 'no-store');
+      res.json(getPaymentsConfigPayload());
+    } catch (err) {
+      res.status(500).json({
+        errorCode: 'INTERNAL_ERROR',
+        error:
+          err instanceof Error
+            ? err.message
+            : 'Unable to load payment configuration.',
+      });
+    }
   });
 
   app.post('/api/payments/validate-promo', (req, res) => {
-    const result = validatePromoPayload(req.body);
-    res.status(result.status).json(result.body);
+    try {
+      const result = validatePromoPayload(req.body);
+      res.status(result.status).json(result.body);
+    } catch (err) {
+      res.status(500).json({
+        errorCode: 'INTERNAL_ERROR',
+        error:
+          err instanceof Error ? err.message : 'Unable to validate promo code.',
+      });
+    }
   });
 
   app.post('/api/payments/create-checkout-session', async (req, res) => {
@@ -258,22 +312,42 @@ async function startServer() {
       );
       const result = await createCheckoutSessionPayload(req.body, baseUrl);
       res.status(result.status).json(result.body);
-    } catch {
-      res.status(500).json({ error: 'Unable to create checkout session.' });
+    } catch (err) {
+      res.status(500).json({
+        errorCode: 'INTERNAL_ERROR',
+        error:
+          err instanceof Error
+            ? err.message
+            : 'Unable to create checkout session.',
+      });
     }
   });
 
   app.post('/api/support/ticket', (req, res) => {
-    const result = createSupportTicketPayload(req.body);
-    res.status(result.status).json(result.body);
+    try {
+      const result = createSupportTicketPayload(req.body);
+      res.status(result.status).json(result.body);
+    } catch (err) {
+      res.status(500).json({
+        errorCode: 'INTERNAL_ERROR',
+        error:
+          err instanceof Error ? err.message : 'Unable to create support ticket.',
+      });
+    }
   });
 
   app.post('/api/payments/verify-session', async (req, res) => {
     try {
       const result = await verifyStripeSessionPayload(req.body);
       res.status(result.status).json(result.body);
-    } catch {
-      res.status(500).json({ error: 'Unable to verify payment session.' });
+    } catch (err) {
+      res.status(500).json({
+        errorCode: 'INTERNAL_ERROR',
+        error:
+          err instanceof Error
+            ? err.message
+            : 'Unable to verify payment session.',
+      });
     }
   });
 
@@ -281,10 +355,13 @@ async function startServer() {
     try {
       const result = await generateAssistantChatPayload(req.body);
       res.status(result.status).json(result.body);
-    } catch {
+    } catch (err) {
       res.status(500).json({
         errorCode: 'INTERNAL_ERROR',
-        error: 'Unexpected server error while contacting Smart Assistant.',
+        error:
+          err instanceof Error
+            ? err.message
+            : 'Unexpected server error while contacting Smart Assistant.',
       });
     }
   });
@@ -365,6 +442,7 @@ async function startServer() {
 
   if (!useViteDev) {
     app.use(express.static(distDir, { index: false, dotfiles: 'allow' }));
+    let cachedIndexHtml: string | null = null;
     app.get('*', (req, res, next) => {
       if (req.path === '/api' || req.path.startsWith('/api/')) {
         next();
@@ -374,7 +452,25 @@ async function startServer() {
         res.status(503).type('text/plain').send('Application build not ready.');
         return;
       }
-      res.sendFile(distIndexPath);
+      if (!cachedIndexHtml) {
+        cachedIndexHtml = fs.readFileSync(distIndexPath, 'utf8');
+      }
+      const protoHeader = req.headers['x-forwarded-proto'];
+      const baseUrl = resolveSafeBaseUrl(
+        req.get('host'),
+        typeof protoHeader === 'string' ? protoHeader : req.protocol,
+        PORT
+      );
+      const safePath = req.path.replace(/[^a-zA-Z0-9/._-]/g, '') || '/';
+      const pageUrl = `${baseUrl}${safePath.startsWith('/') ? safePath : `/${safePath}`}`;
+      const defaultOrigin =
+        'https://ais-pre-7e2sgssjjkgmcy7cowr4ne-708842245069.europe-west3.run.app';
+      const htmlWithAbsMeta = cachedIndexHtml
+        .replace(`<link rel="canonical" href="${defaultOrigin}/"`, `<link rel="canonical" href="${pageUrl}"`)
+        .replace(`property="og:url" content="${defaultOrigin}/"`, `property="og:url" content="${pageUrl}"`)
+        .replace(`name="twitter:url" content="${defaultOrigin}/"`, `name="twitter:url" content="${pageUrl}"`)
+        .replaceAll(defaultOrigin, baseUrl);
+      res.type('text/html; charset=utf-8').send(htmlWithAbsMeta);
     });
   }
 

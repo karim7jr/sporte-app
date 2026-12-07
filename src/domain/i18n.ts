@@ -477,7 +477,7 @@ export const STRINGS = {
         resetToday: 'تصفير اليوم',
         cupsLabel: (cups: number, goalCups: number) =>
           `${cups} من ${goalCups} أكواب (250 مل)`,
-        maxReachedNote: 'تم الوصول للحد الأقصى اليومي لشرب الماء (10 لتر)',
+        maxReachedNote: 'تم الوصول للحد الأقصى اليومي لشرب الماء (5 لترات)',
         openGuideBtn: 'عرض دليل التوازن',
       },
       reminders: {
@@ -587,15 +587,24 @@ export const STRINGS = {
       cancelModalBtn: 'العودة للجلسة',
       sessionSaved: 'تم حفظ الجلسة بنجاح',
       needDoneSet: 'أكمل مجموعة واحدة على الأقل قبل الحفظ',
+      emptySessionCancelled: 'تم إلغاء الجلسة لعدم تسجيل أي تمارين',
       suggestion: {
-        increase_weight: (w: number, r: number, unitLabel: string) =>
-          `الهدف المقترح: ارفع إلى ${w} ${unitLabel} × ${r} تكرار`,
-        add_rep: (w: number, r: number, unitLabel: string) =>
-          `الهدف المقترح: ${w} ${unitLabel} × ${r} تكرار (+1 تكرار)`,
-        deload_recover: (w: number, r: number, unitLabel: string) =>
-          `أسبوع تخفيف مقترح: ${w} ${unitLabel} × ${r} تكرار`,
-        maintain_base: (w: number, r: number, unitLabel: string) =>
-          `حافظ على: ${w} ${unitLabel} × ${r} تكرار`,
+        increase_weight: (w: number, r: number, unitLabel: string) => {
+          const load = w <= 0 && unitLabel === 'وزن الجسم' ? unitLabel : `${w} ${unitLabel}`;
+          return `الهدف المقترح: ارفع إلى ${load} × ${r} تكرار`;
+        },
+        add_rep: (w: number, r: number, unitLabel: string) => {
+          const load = w <= 0 && unitLabel === 'وزن الجسم' ? unitLabel : `${w} ${unitLabel}`;
+          return `الهدف المقترح: ${load} × ${r} تكرار (+1 تكرار)`;
+        },
+        deload_recover: (w: number, r: number, unitLabel: string) => {
+          const load = w <= 0 && unitLabel === 'وزن الجسم' ? unitLabel : `${w} ${unitLabel}`;
+          return `أسبوع تخفيف مقترح: ${load} × ${r} تكرار`;
+        },
+        maintain_base: (w: number, r: number, unitLabel: string) => {
+          const load = w <= 0 && unitLabel === 'وزن الجسم' ? unitLabel : `${w} ${unitLabel}`;
+          return `حافظ على: ${load} × ${r} تكرار`;
+        },
       },
       historyTitle: 'سجل الجلسات السابقة',
       noHistory: 'لا توجد جلسات مكتملة بعد.',
@@ -1812,7 +1821,7 @@ export const STRINGS = {
         resetToday: 'Reset',
         cupsLabel: (cups: number, goalCups: number) =>
           `${cups} of ${goalCups} cups (250 ml)`,
-        maxReachedNote: 'Daily water cap reached (10 L maximum)',
+        maxReachedNote: 'Daily water cap reached (5 L maximum)',
         openGuideBtn: 'Balance Guide',
       },
       reminders: {
@@ -1922,15 +1931,24 @@ export const STRINGS = {
       cancelModalBtn: 'Back to Workout',
       sessionSaved: 'Workout session saved',
       needDoneSet: 'Complete at least one set before saving',
+      emptySessionCancelled: 'Session cancelled because no exercises were logged',
       suggestion: {
-        increase_weight: (w: number, r: number, unitLabel: string) =>
-          `Suggested target: bump to ${w} ${unitLabel} × ${r} reps`,
-        add_rep: (w: number, r: number, unitLabel: string) =>
-          `Suggested target: ${w} ${unitLabel} × ${r} reps (+1 rep)`,
-        deload_recover: (w: number, r: number, unitLabel: string) =>
-          `Deload target: ${w} ${unitLabel} × ${r} reps`,
-        maintain_base: (w: number, r: number, unitLabel: string) =>
-          `Hold steady: ${w} ${unitLabel} × ${r} reps`,
+        increase_weight: (w: number, r: number, unitLabel: string) => {
+          const load = w <= 0 && unitLabel === 'Bodyweight' ? unitLabel : `${w} ${unitLabel}`;
+          return `Suggested target: bump to ${load} × ${r} reps`;
+        },
+        add_rep: (w: number, r: number, unitLabel: string) => {
+          const load = w <= 0 && unitLabel === 'Bodyweight' ? unitLabel : `${w} ${unitLabel}`;
+          return `Suggested target: ${load} × ${r} reps (+1 rep)`;
+        },
+        deload_recover: (w: number, r: number, unitLabel: string) => {
+          const load = w <= 0 && unitLabel === 'Bodyweight' ? unitLabel : `${w} ${unitLabel}`;
+          return `Deload target: ${load} × ${r} reps`;
+        },
+        maintain_base: (w: number, r: number, unitLabel: string) => {
+          const load = w <= 0 && unitLabel === 'Bodyweight' ? unitLabel : `${w} ${unitLabel}`;
+          return `Hold steady: ${load} × ${r} reps`;
+        },
       },
       historyTitle: 'Session History',
       noHistory: 'No completed sessions yet.',

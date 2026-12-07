@@ -185,13 +185,18 @@ export function WorkoutTab({
     return WORKOUT_TEMPLATES.filter((tpl) => tpl.category === category);
   }, [workoutMode]);
 
+  const showToast = (message: string, variant: 'success' | 'warning') => {
+    if (feedbackTimerRef.current !== null) {
+      window.clearTimeout(feedbackTimerRef.current);
+    }
+    setFeedback({ message, variant });
+    feedbackTimerRef.current = window.setTimeout(() => setFeedback(null), 4500);
+  };
+
   const requestFinishConfirmation = () => {
     if (doneSets === 0) {
-      if (feedbackTimerRef.current !== null) {
-        window.clearTimeout(feedbackTimerRef.current);
-      }
-      setFeedback({ message: t.needDoneSet, variant: 'warning' });
-      feedbackTimerRef.current = window.setTimeout(() => setFeedback(null), 3500);
+      onDiscardSession();
+      showToast(t.emptySessionCancelled, 'warning');
       return;
     }
     setConfirmModal('finish');
@@ -200,22 +205,29 @@ export function WorkoutTab({
   const handleConfirmFinish = () => {
     setConfirmModal(null);
     const ok = onFinishSession(deloadSuggested);
-    if (feedbackTimerRef.current !== null) {
-      window.clearTimeout(feedbackTimerRef.current);
-    }
     if (!ok) {
-      setFeedback({ message: t.needDoneSet, variant: 'warning' });
-      feedbackTimerRef.current = window.setTimeout(() => setFeedback(null), 3500);
+      onDiscardSession();
+      showToast(t.emptySessionCancelled, 'warning');
       return;
     }
-    setFeedback({ message: t.sessionSaved, variant: 'success' });
+    showToast(t.sessionSaved, 'success');
     setDismissedDeload(false);
-    feedbackTimerRef.current = window.setTimeout(() => setFeedback(null), 3500);
   };
 
   const handleConfirmDiscard = () => {
     setConfirmModal(null);
     onDiscardSession();
+    if (doneSets === 0) {
+      showToast(t.emptySessionCancelled, 'warning');
+    }
+  };
+
+  const handleRemoveExerciseClick = (exerciseId: string) => {
+    const isLastAndEmpty = exercises.length <= 1 && doneSets === 0;
+    onRemoveExercise(exerciseId);
+    if (isLastAndEmpty) {
+      showToast(t.emptySessionCancelled, 'warning');
+    }
   };
 
   const liveVolumeDisplayText =
@@ -343,13 +355,29 @@ export function WorkoutTab({
           {feedback && (
             <div
               role="status"
-              className={`rounded-xl border px-4 py-3 text-sm font-medium ${
+              aria-live="polite"
+              className={`rounded-xl border px-4 py-3 text-sm font-medium flex items-center justify-between gap-3 ${
                 feedback.variant === 'warning'
                   ? 'border-amber-200 dark:border-amber-800/70 bg-amber-50 dark:bg-amber-950/40 text-amber-900 dark:text-amber-200'
                   : 'border-teal-200 dark:border-teal-800 bg-teal-50 dark:bg-teal-950/50 text-teal-800 dark:text-teal-200'
               }`}
             >
-              {feedback.message}
+              <div className="flex items-center gap-2 min-w-0">
+                {feedback.variant === 'warning' ? (
+                  <AlertTriangle className="w-4 h-4 shrink-0 text-amber-600 dark:text-amber-400" />
+                ) : (
+                  <Check className="w-4 h-4 shrink-0 text-teal-600 dark:text-teal-400" />
+                )}
+                <span>{feedback.message}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setFeedback(null)}
+                aria-label={t.dismiss}
+                className="p-1 rounded-lg opacity-70 hover:opacity-100 shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
             </div>
           )}
 
@@ -513,7 +541,7 @@ export function WorkoutTab({
                     </button>
                     <button
                       type="button"
-                      onClick={() => onRemoveExercise(sessionEx.exercise.id)}
+                      onClick={() => handleRemoveExerciseClick(sessionEx.exercise.id)}
                       aria-label={t.removeExercise}
                       className="min-h-[44px] min-w-[44px] rounded-xl text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-slate-50 dark:hover:bg-[#1e293c] flex items-center justify-center transition-colors"
                     >
@@ -844,6 +872,35 @@ export function WorkoutTab({
               </button>
             </div>
           </div>
+        </div>
+      )}
+      {/* Floating Toast Notification */}
+      {feedback && (
+        <div
+          role="status"
+          aria-live="polite"
+          className={`fixed bottom-20 md:bottom-6 inset-x-4 sm:inset-x-auto sm:end-6 z-50 max-w-md rounded-2xl border px-4 py-3.5 text-sm font-semibold shadow-2xl flex items-center justify-between gap-3 ${
+            feedback.variant === 'warning'
+              ? 'border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-[#2a1f0e] text-amber-950 dark:text-amber-100'
+              : 'border-teal-300 dark:border-teal-700 bg-teal-50 dark:bg-[#0e2624] text-teal-950 dark:text-teal-100'
+          }`}
+        >
+          <div className="flex items-center gap-2.5 min-w-0">
+            {feedback.variant === 'warning' ? (
+              <AlertTriangle className="w-5 h-5 shrink-0 text-amber-600 dark:text-amber-400" />
+            ) : (
+              <Check className="w-5 h-5 shrink-0 text-teal-600 dark:text-teal-400" />
+            )}
+            <span>{feedback.message}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setFeedback(null)}
+            aria-label={t.dismiss}
+            className="p-1 rounded-lg opacity-70 hover:opacity-100 shrink-0"
+          >
+            <X className="w-4 h-4" />
+          </button>
         </div>
       )}
     </div>

@@ -1,12 +1,12 @@
 import {
   createCheckoutSessionPayload,
   resolveSafeBaseUrl,
-} from '../_lib/backendCore';
+} from '../_lib/backendCore.js';
 import {
   corsPreflightResponse,
   jsonResponse,
   readJsonBody,
-} from '../_lib/http';
+} from '../_lib/http.js';
 
 export function OPTIONS() {
   return corsPreflightResponse();
@@ -18,7 +18,7 @@ export async function POST(request: Request) {
     if (parsed.ok === false) {
       return parsed.response;
     }
-    const reqUrl = new URL(request.url);
+    const reqUrl = new URL(request.url, 'https://localhost');
     const host =
       request.headers.get('x-forwarded-host') ||
       request.headers.get('host') ||
@@ -29,7 +29,16 @@ export async function POST(request: Request) {
     const baseUrl = resolveSafeBaseUrl(host, proto);
     const result = await createCheckoutSessionPayload(parsed.data, baseUrl);
     return jsonResponse(result.body, result.status);
-  } catch {
-    return jsonResponse({ error: 'Unable to create checkout session.' }, 500);
+  } catch (err) {
+    return jsonResponse(
+      {
+        errorCode: 'INTERNAL_ERROR',
+        error:
+          err instanceof Error
+            ? err.message
+            : 'Unable to create checkout session.',
+      },
+      500
+    );
   }
 }

@@ -1,10 +1,23 @@
-import { getPaymentsConfigPayload } from '../_lib/backendCore';
-import { corsPreflightResponse, jsonResponse } from '../_lib/http';
+import { getPaymentsConfigPayload } from '../_lib/backendCore.js';
+import { corsPreflightResponse, jsonResponse } from '../_lib/http.js';
 
 export function OPTIONS() {
   return corsPreflightResponse();
 }
 
 export function GET() {
-  return jsonResponse(getPaymentsConfigPayload());
+  try {
+    return jsonResponse(getPaymentsConfigPayload());
+  } catch (err) {
+    return jsonResponse(
+      {
+        errorCode: 'INTERNAL_ERROR',
+        error:
+          err instanceof Error
+            ? err.message
+            : 'Unable to load payment gateway configuration.',
+      },
+      500
+    );
+  }
 }

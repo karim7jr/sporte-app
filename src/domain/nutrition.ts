@@ -64,7 +64,7 @@ export interface MacroAutoSuggestion extends Macros {
 
 export const MAX_MEAL_KCAL = 5000;
 export const MAX_MEAL_MACRO_G = 1000;
-export const MAX_DAILY_WATER_ML = 10000;
+export const MAX_DAILY_WATER_ML = 5000;
 
 export const MacroCalculator = {
   split(targetKcal: number, weightKg: number, goal: Goal): Macros {

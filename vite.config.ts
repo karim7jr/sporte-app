@@ -245,6 +245,16 @@ export default defineConfig(() => {
                 priority: 30,
               },
               {
+                name: 'firebase-auth',
+                test: /[\\/]node_modules[\\/](@firebase[\\/]auth|firebase[\\/]auth)[\\/]/,
+                priority: 28,
+              },
+              {
+                name: 'firebase-firestore',
+                test: /[\\/]node_modules[\\/](@firebase[\\/]firestore|firebase[\\/]firestore)[\\/]/,
+                priority: 27,
+              },
+              {
                 name: 'firebase-vendor',
                 test: /[\\/]node_modules[\\/](firebase|@firebase)[\\/]/,
                 priority: 25,
@@ -253,6 +263,11 @@ export default defineConfig(() => {
                 name: 'charts-vendor',
                 test: /[\\/]node_modules[\\/](recharts|d3-.*|victory-vendor)[\\/]/,
                 priority: 20,
+              },
+              {
+                name: 'firebase-helpers',
+                test: /[\\/]src[\\/]firebase[\\/](authErrors|firebase)\.ts$/,
+                priority: 15,
               },
             ],
           },

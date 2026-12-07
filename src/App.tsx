@@ -421,6 +421,17 @@ export default function App() {
   }, [theme]);
 
   useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const canonicalUrl = `${window.location.origin}${window.location.pathname}`;
+    const canonicalEl = document.querySelector('link[rel="canonical"]');
+    if (canonicalEl) canonicalEl.setAttribute('href', canonicalUrl);
+    const ogUrlEl = document.querySelector('meta[property="og:url"]');
+    if (ogUrlEl) ogUrlEl.setAttribute('content', canonicalUrl);
+    const twitterUrlEl = document.querySelector('meta[name="twitter:url"]');
+    if (twitterUrlEl) twitterUrlEl.setAttribute('content', canonicalUrl);
+  }, [appRoute, activeTab]);
+
+  useEffect(() => {
     const syncDay = () => {
       const current = getLocalEpochDay();
       setTodayEpochDay((prev) => (prev === current ? prev : current));

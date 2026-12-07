@@ -1,9 +1,9 @@
-import { generateAssistantChatPayload } from '../_lib/backendCore';
+import { generateAssistantChatPayload } from '../_lib/backendCore.js';
 import {
   corsPreflightResponse,
   jsonResponse,
   readJsonBody,
-} from '../_lib/http';
+} from '../_lib/http.js';
 
 export function OPTIONS() {
   return corsPreflightResponse();

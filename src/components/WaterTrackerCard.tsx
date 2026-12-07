@@ -162,6 +162,7 @@ export function WaterTrackerCard({
           <button
             type="button"
             disabled={maxReached}
+            title={maxReached ? t.maxReachedNote : undefined}
             onClick={() => onAddWater(250)}
             className="pressable min-h-[44px] px-3.5 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 disabled:opacity-40 disabled:cursor-not-allowed text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5"
           >
@@ -171,6 +172,7 @@ export function WaterTrackerCard({
           <button
             type="button"
             disabled={maxReached}
+            title={maxReached ? t.maxReachedNote : undefined}
             onClick={() => onAddWater(500)}
             className="pressable min-h-[44px] px-3.5 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 disabled:opacity-40 disabled:cursor-not-allowed text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5"
           >
@@ -180,6 +182,7 @@ export function WaterTrackerCard({
           <button
             type="button"
             disabled={maxReached}
+            title={maxReached ? t.maxReachedNote : undefined}
             onClick={() => onAddWater(750)}
             className="pressable min-h-[44px] px-3.5 py-2 rounded-xl border border-slate-200 dm-btn-secondary text-slate-800 dark:text-slate-100 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5"
           >
@@ -188,7 +191,10 @@ export function WaterTrackerCard({
           </button>
         </div>
         {maxReached && (
-          <p className="text-xs font-medium text-amber-700 dark:text-amber-300">
+          <p
+            role="status"
+            className="text-xs font-medium text-amber-700 dark:text-amber-300"
+          >
             {t.maxReachedNote}
           </p>
         )}
