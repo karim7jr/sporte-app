@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { User } from 'firebase/auth';
+import type { User } from 'firebase/auth';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -15,7 +15,7 @@ import {
 import { Language, ThemeMode } from '../domain/types';
 import { getFriendlyAuthError } from '../firebase/authErrors';
 import { getStrings } from '../domain/i18n';
-import { UserAccount } from '../firebase/coachService';
+import type { UserAccount } from '../firebase/coachService';
 
 const DEVELOPER_EMAIL =
   (import.meta.env.VITE_SUPPORT_EMAIL ?? '').trim() ||

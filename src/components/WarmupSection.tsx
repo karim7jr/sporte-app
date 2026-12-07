@@ -45,13 +45,13 @@ export function WarmupSection({ lang, exercises }: WarmupSectionProps) {
               className={`font-mono text-xs font-semibold tabular-nums ${
                 allDone
                   ? 'text-teal-700 dark:text-teal-400'
-                  : 'text-slate-500 dark:text-slate-400'
+                  : 'text-slate-600 dark:text-slate-300'
               }`}
             >
               {allDone ? t.allDone : t.progress(completedCount, drills.length)}
             </span>
           </div>
-          <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+          <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-300">
             {t.subtitle(muscleNames[primaryMuscle], drills.length)}
           </p>
         </div>
@@ -86,7 +86,7 @@ export function WarmupSection({ lang, exercises }: WarmupSectionProps) {
                   <span
                     className={`mt-0.5 w-6 h-6 rounded-lg flex items-center justify-center shrink-0 transition-colors ${
                       done
-                        ? 'bg-teal-600 text-white'
+                        ? 'bg-teal-700 text-white'
                         : 'border border-slate-300 bg-white dm-well text-transparent'
                     }`}
                   >
@@ -97,7 +97,7 @@ export function WarmupSection({ lang, exercises }: WarmupSectionProps) {
                       <span
                         className={`text-sm font-medium ${
                           done
-                            ? 'line-through text-slate-400 dark:text-slate-500'
+                            ? 'line-through text-slate-500 dark:text-slate-400'
                             : 'text-slate-900 dark:text-slate-100'
                         }`}
                       >
@@ -107,7 +107,7 @@ export function WarmupSection({ lang, exercises }: WarmupSectionProps) {
                         {drill.prescription[lang]}
                       </span>
                     </div>
-                    <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+                    <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
                       {drill.cue[lang]}
                     </p>
                   </div>

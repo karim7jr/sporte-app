@@ -1,11 +1,7 @@
 import { EXERCISE_CATALOG, WORKOUT_TEMPLATES, WorkoutTemplate } from '../domain/exerciseCatalog';
 import { Exercise, SavedWorkoutSession } from '../domain/types';
-import {
-  syncCompletedSession,
-  syncTraineeProgress,
-  TraineeProgressDoc,
-} from '../firebase/coachService';
-import { isOfflineOrNetworkError } from '../firebase/firebase';
+import type { TraineeProgressDoc } from '../firebase/coachService';
+import { isOfflineOrNetworkError } from '../firebase/networkErrors';
 
 export const CATALOG_CACHE_NAME = 'strength-fitness-catalog-cache';
 export const HISTORY_CACHE_NAME = 'strength-fitness-history-cache';
@@ -231,6 +227,10 @@ export async function flushPendingSyncQueue(
   if (queue.length === 0) {
     return { syncedCount: 0, remainingCount: 0 };
   }
+
+  const { syncCompletedSession, syncTraineeProgress } = await import(
+    '../firebase/coachService'
+  );
 
   const remaining: PendingSyncMutation[] = [];
   let syncedCount = 0;

@@ -1777,7 +1777,7 @@ function CoachDashboardView({
                             <p className="text-sm text-slate-800 dark:text-slate-200 leading-relaxed">
                               {note.message}
                             </p>
-                            <p className="mt-0.5 text-xs text-slate-400">
+                            <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-300">
                               {formatEpochDay(
                                 getLocalEpochDay(new Date(note.createdAtMs)),
                                 lang
@@ -1788,7 +1788,7 @@ function CoachDashboardView({
                             type="button"
                             onClick={() => void handleDeleteNoteOptimistic(note)}
                             aria-label={t.deleteNote}
-                            className="min-h-[44px] min-w-[44px] rounded-xl text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 flex items-center justify-center shrink-0"
+                            className="min-h-[44px] min-w-[44px] rounded-xl text-slate-500 dark:text-slate-400 hover:text-rose-700 dark:hover:text-rose-400 flex items-center justify-center shrink-0"
                           >
                             <Trash2 className="w-4 h-4" />
                           </button>

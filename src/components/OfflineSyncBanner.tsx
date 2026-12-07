@@ -84,7 +84,7 @@ export function OfflineSyncBanner({
             type="button"
             onClick={onSyncNow}
             disabled={isSyncing}
-            className="min-h-[44px] px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 disabled:opacity-60 text-white text-xs font-semibold whitespace-nowrap shrink-0 transition-colors"
+            className="min-h-[44px] px-4 py-2 rounded-xl bg-teal-700 hover:bg-teal-800 disabled:opacity-60 text-white text-xs font-semibold whitespace-nowrap shrink-0 transition-colors"
           >
             {isSyncing ? t.syncingBtn : t.syncNowBtn}
           </button>

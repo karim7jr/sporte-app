@@ -3,7 +3,6 @@ import { Download, Share, X } from 'lucide-react';
 import { DEFAULT_ANDROID_APK_URL } from '../domain/appVersion';
 import { getStrings } from '../domain/i18n';
 import { Language } from '../domain/types';
-import { fetchAppReleaseConfig } from '../firebase/supportAndGiftsService';
 import { usePWAInstall } from '../hooks/usePWAInstall';
 import { getCached, invalidateCache, setCached } from '../storage/smartCache';
 
@@ -24,12 +23,24 @@ export function PWAInstallButton({ lang }: PWAInstallButtonProps) {
 
   useEffect(() => {
     let cancelled = false;
-    const resolveApk = async (force = false) => {
-      const cfg = await fetchAppReleaseConfig(force);
-      if (!cancelled && cfg?.apkUrl) {
-        setApkUrl(cfg.apkUrl);
-        return;
+
+    const resolveFromFirestore = async (force = false): Promise<boolean> => {
+      try {
+        const { fetchAppReleaseConfig } = await import(
+          '../firebase/supportAndGiftsService'
+        );
+        const cfg = await fetchAppReleaseConfig(force);
+        if (!cancelled && cfg?.apkUrl) {
+          setApkUrl(cfg.apkUrl);
+          return true;
+        }
+      } catch {
+        // Non-critical if Firestore is offline or deferred
       }
+      return false;
+    };
+
+    const resolveApk = async (force = false) => {
       if (configuredApkUrl) {
         if (!cancelled) setApkUrl(configuredApkUrl);
         return;
@@ -64,10 +75,24 @@ export function PWAInstallButton({ lang }: PWAInstallButtonProps) {
     };
 
     void resolveApk(false);
-    const onUpdated = () => void resolveApk(true);
+
+    const idleTimer = window.setTimeout(() => {
+      if (!cancelled) {
+        void resolveFromFirestore(false);
+      }
+    }, 4500);
+
+    const onUpdated = () => {
+      void resolveFromFirestore(true).then((found) => {
+        if (!found && !cancelled) {
+          void resolveApk(true);
+        }
+      });
+    };
     window.addEventListener('app-release-config-updated', onUpdated);
     return () => {
       cancelled = true;
+      window.clearTimeout(idleTimer);
       window.removeEventListener('app-release-config-updated', onUpdated);
     };
   }, [configuredApkUrl]);
@@ -91,7 +116,7 @@ export function PWAInstallButton({ lang }: PWAInstallButtonProps) {
         onClick={() => void handleInstallClick()}
         aria-label={isIOS ? t.installIosBtn : t.installBtn}
         title={isIOS ? t.installIosBtn : t.installBtn}
-        className="min-h-[36px] min-w-[36px] sm:min-h-[40px] sm:px-3 py-1.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
+        className="min-h-[36px] min-w-[36px] sm:min-h-[40px] sm:px-3 py-1.5 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
       >
         <Download className="w-4 h-4 sm:w-3.5 sm:h-3.5 shrink-0" />
         <span className="hidden sm:inline">

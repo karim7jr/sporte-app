@@ -543,7 +543,7 @@ export function WorkoutTab({
                       type="button"
                       onClick={() => handleRemoveExerciseClick(sessionEx.exercise.id)}
                       aria-label={t.removeExercise}
-                      className="min-h-[44px] min-w-[44px] rounded-xl text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-slate-50 dark:hover:bg-[#1e293c] flex items-center justify-center transition-colors"
+                      className="min-h-[44px] min-w-[44px] rounded-xl text-slate-500 dark:text-slate-400 hover:text-rose-700 dark:hover:text-rose-400 hover:bg-slate-50 dark:hover:bg-[#1e293c] flex items-center justify-center transition-colors"
                     >
                       <Trash2 className="w-4 h-4" />
                     </button>
@@ -633,10 +633,11 @@ export function WorkoutTab({
                             })
                           }
                           aria-pressed={set.done}
+                          aria-label={`${t.setLabel} ${set.index}`}
                           className={`min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center transition-colors ${
                             set.done
-                              ? 'bg-teal-600 text-white'
-                              : 'bg-white border border-slate-200 dm-well text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
+                              ? 'bg-teal-700 text-white'
+                              : 'bg-white border border-slate-200 dm-well text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
                           }`}
                         >
                           <Check className="w-5 h-5" />
@@ -672,7 +673,7 @@ export function WorkoutTab({
                       onUpdateExerciseNotes(sessionEx.exercise.id, e.target.value)
                     }
                     placeholder={t.exerciseNotesPlaceholder}
-                    className="w-full min-h-[44px] px-3.5 rounded-xl border border-slate-200 bg-slate-50 dm-input text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-teal-500"
+                    className="w-full min-h-[44px] px-3.5 rounded-xl border border-slate-200 bg-slate-50 dm-input text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-500 dark:placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-500"
                   />
                 </div>
               </section>
@@ -684,7 +685,7 @@ export function WorkoutTab({
               <button
                 type="button"
                 onClick={requestFinishConfirmation}
-                className="min-h-[48px] px-6 py-3 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-sm font-semibold inline-flex items-center gap-2 transition-colors"
+                className="min-h-[48px] px-6 py-3 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-sm font-semibold inline-flex items-center gap-2 transition-colors"
               >
                 <Save className="w-4 h-4" />
                 <span>{t.finishSession}</span>
@@ -837,7 +838,7 @@ export function WorkoutTab({
                 type="button"
                 onClick={() => setConfirmModal(null)}
                 aria-label={t.cancelModalBtn}
-                className="min-h-[40px] min-w-[40px] -mt-1 -me-1 rounded-xl text-slate-400 hover:text-slate-800 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-[#1e293c] flex items-center justify-center shrink-0"
+                className="min-h-[40px] min-w-[40px] -mt-1 -me-1 rounded-xl text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-[#1e293c] flex items-center justify-center shrink-0"
               >
                 <X className="w-4 h-4" />
               </button>

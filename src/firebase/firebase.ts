@@ -1,5 +1,3 @@
-import { initializeApp } from 'firebase/app';
-import { getAuth, GoogleAuthProvider } from 'firebase/auth';
 import {
   doc,
   Firestore,
@@ -9,8 +7,7 @@ import {
   memoryLocalCache,
 } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
-
-const app = initializeApp(firebaseConfig);
+import { app, auth, googleProvider } from './firebaseAuth';
 
 function createFirestoreInstance(): Firestore {
   try {
@@ -30,28 +27,7 @@ function createFirestoreInstance(): Firestore {
 }
 
 export const db = createFirestoreInstance();
-export const auth = getAuth(app);
-export const googleProvider = new GoogleAuthProvider();
-googleProvider.addScope('email');
-googleProvider.addScope('profile');
-googleProvider.setCustomParameters({ prompt: 'select_account' });
-
-export function isOfflineOrNetworkError(error: unknown): boolean {
-  const message =
-    error instanceof Error
-      ? error.message.toLowerCase()
-      : String(error).toLowerCase();
-  return (
-    (typeof navigator !== 'undefined' && !navigator.onLine) ||
-    message.includes('client is offline') ||
-    message.includes("backend didn't respond") ||
-    message.includes('unavailable') ||
-    message.includes('deadline-exceeded') ||
-    message.includes('network-request-failed') ||
-    message.includes('failed to fetch') ||
-    message.includes('network error')
-  );
-}
+export { app, auth, googleProvider };
 
 export enum OperationType {
   CREATE = 'create',

@@ -34,7 +34,6 @@ import { getStrings } from '../domain/i18n';
 import { PaidPlanTier } from '../domain/monetization';
 import { Language, ThemeMode } from '../domain/types';
 import { usePWAInstall } from '../hooks/usePWAInstall';
-import { fetchAppReleaseConfig } from '../firebase/supportAndGiftsService';
 import { getCached, invalidateCache, setCached } from '../storage/smartCache';
 
 const APK_STATUS_CACHE_KEY = 'apk_status_v2';
@@ -78,13 +77,23 @@ export function DownloadWebsitePage({
   useEffect(() => {
     let cancelled = false;
 
-    const loadApkUrl = async (forceRefresh = false) => {
-      const releaseCfg = await fetchAppReleaseConfig(forceRefresh);
-      if (!cancelled && releaseCfg?.apkUrl) {
-        setApkUrl(releaseCfg.apkUrl);
-        return;
+    const resolveFromFirestore = async (forceRefresh = false): Promise<boolean> => {
+      try {
+        const { fetchAppReleaseConfig } = await import(
+          '../firebase/supportAndGiftsService'
+        );
+        const releaseCfg = await fetchAppReleaseConfig(forceRefresh);
+        if (!cancelled && releaseCfg?.apkUrl) {
+          setApkUrl(releaseCfg.apkUrl);
+          return true;
+        }
+      } catch {
+        // Ignore deferred Firestore errors on static portal
       }
+      return false;
+    };
 
+    const loadApkUrl = async (forceRefresh = false) => {
       if (configuredApkUrl) {
         if (!cancelled) setApkUrl(configuredApkUrl);
         return;
@@ -123,12 +132,23 @@ export function DownloadWebsitePage({
 
     void loadApkUrl(false);
 
+    const idleTimer = window.setTimeout(() => {
+      if (!cancelled) {
+        void resolveFromFirestore(false);
+      }
+    }, 4500);
+
     const onReleaseUpdated = () => {
-      void loadApkUrl(true);
+      void resolveFromFirestore(true).then((found) => {
+        if (!found && !cancelled) {
+          void loadApkUrl(true);
+        }
+      });
     };
     window.addEventListener('app-release-config-updated', onReleaseUpdated);
     return () => {
       cancelled = true;
+      window.clearTimeout(idleTimer);
       window.removeEventListener('app-release-config-updated', onReleaseUpdated);
     };
   }, [configuredApkUrl]);
@@ -201,7 +221,11 @@ export function DownloadWebsitePage({
         <div className="max-w-6xl mx-auto h-full px-3 sm:px-6 flex items-center justify-between gap-2 sm:gap-4">
           <div className="flex items-center gap-2 sm:gap-3 min-w-0">
             <picture className="shrink-0">
-              <source srcSet="/app-logo-thumb.webp" type="image/webp" />
+              <source
+                srcSet="/app-logo-xs.webp 64w, /app-logo-thumb.webp 128w"
+                sizes="36px"
+                type="image/webp"
+              />
               <img
                 src="/app-logo.png"
                 alt={t.appName}
@@ -288,12 +312,18 @@ export function DownloadWebsitePage({
         >
           {!coverFailed ? (
             <picture>
-              <source srcSet="/hero-cover.webp" type="image/webp" />
+              <source
+                srcSet="/hero-cover-sm.webp 720w, /hero-cover.webp 1280w"
+                sizes="(max-width: 640px) 100vw, 1152px"
+                type="image/webp"
+              />
               <img
                 src="/assets/aistudio/4003324e-5c24-4e69-98ba-daf9e6f41697_b11a0125.jpeg"
                 alt={w.heroTitle}
                 width={1280}
                 height={714}
+                loading="eager"
+                fetchPriority="high"
                 decoding="async"
                 referrerPolicy="no-referrer"
                 onError={() => setCoverFailed(true)}
@@ -314,13 +344,16 @@ export function DownloadWebsitePage({
           <div className="relative z-10 p-6 sm:p-10 lg:p-12 flex flex-col lg:flex-row lg:items-center justify-between gap-8">
             <div className="flex flex-col sm:flex-row items-start gap-5 max-w-3xl">
               <picture className="shrink-0">
-                <source srcSet="/app-logo.webp" type="image/webp" />
+                <source
+                  srcSet="/app-logo-thumb.webp 128w, /app-logo.webp 192w"
+                  sizes="96px"
+                  type="image/webp"
+                />
                 <img
                   src="/app-logo.png"
                   alt={t.appName}
                   width={96}
                   height={96}
-                  loading="lazy"
                   decoding="async"
                   referrerPolicy="no-referrer"
                   className="w-20 h-20 sm:w-24 sm:h-24 rounded-2xl border border-white/15 object-cover shrink-0 shadow-2xl"
@@ -440,7 +473,7 @@ export function DownloadWebsitePage({
             <button
               type="button"
               onClick={onOpenWebApp}
-              className="min-h-[44px] px-5 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-sm font-semibold inline-flex items-center justify-center gap-2 sm:whitespace-nowrap transition-colors"
+              className="min-h-[44px] px-5 py-2.5 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-sm font-semibold inline-flex items-center justify-center gap-2 sm:whitespace-nowrap transition-colors"
             >
               <span>{w.openWebAppCta}</span>
               <ArrowUpRight className="w-4 h-4 shrink-0" />
@@ -506,7 +539,7 @@ export function DownloadWebsitePage({
                         className={`text-xs font-bold uppercase tracking-wider ${
                           isHighlighted
                             ? 'text-teal-700 dark:text-teal-300'
-                            : 'text-slate-500 dark:text-slate-400'
+                            : 'text-slate-600 dark:text-slate-300'
                         }`}
                       >
                         {plan.badge}
@@ -562,7 +595,7 @@ export function DownloadWebsitePage({
                     }}
                     className={`w-full min-h-[44px] px-4 py-2.5 rounded-xl text-sm font-bold inline-flex items-center justify-center gap-2 transition-colors ${
                       isHighlighted
-                        ? 'bg-teal-600 hover:bg-teal-700 text-white'
+                        ? 'bg-teal-700 hover:bg-teal-800 text-white'
                         : 'border border-slate-200 dm-btn-secondary text-slate-800 dark:text-slate-100 hover:bg-slate-50'
                     }`}
                   >
@@ -627,7 +660,7 @@ export function DownloadWebsitePage({
               <button
                 type="button"
                 onClick={() => void handleInstallLatest()}
-                className="min-h-[44px] px-4 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-sm font-semibold inline-flex items-center justify-center gap-2 sm:whitespace-nowrap transition-colors"
+                className="min-h-[44px] px-4 py-2.5 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-sm font-semibold inline-flex items-center justify-center gap-2 sm:whitespace-nowrap transition-colors"
               >
                 <Smartphone className="w-4 h-4 shrink-0" />
                 <span>{w.installLatestCta}</span>
@@ -651,7 +684,7 @@ export function DownloadWebsitePage({
                 key={item.step}
                 className="rounded-2xl border border-slate-200 bg-slate-50 dm-block p-5 space-y-2.5"
               >
-                <div className="w-8 h-8 rounded-lg bg-teal-600 text-white text-sm font-bold flex items-center justify-center tabular-nums">
+                <div className="w-8 h-8 rounded-lg bg-teal-700 text-white text-sm font-bold flex items-center justify-center tabular-nums">
                   {item.step}
                 </div>
                 <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">
@@ -769,7 +802,7 @@ export function DownloadWebsitePage({
                   setShowInstallGuide(false);
                   onOpenWebApp();
                 }}
-                className="flex-1 min-h-[44px] px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-sm font-semibold whitespace-nowrap transition-colors"
+                className="flex-1 min-h-[44px] px-4 py-2 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-sm font-semibold whitespace-nowrap transition-colors"
               >
                 {w.openWebAppCta}
               </button>

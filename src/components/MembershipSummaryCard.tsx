@@ -71,7 +71,7 @@ export function MembershipSummaryCard({
               className={`w-4 h-4 shrink-0 ${
                 isPro
                   ? 'text-teal-600 dark:text-teal-400'
-                  : 'text-slate-400 dark:text-slate-500'
+                  : 'text-slate-500 dark:text-slate-400'
               }`}
             />
             <span className="text-slate-700 dark:text-slate-300">
@@ -115,7 +115,7 @@ export function MembershipSummaryCard({
             className={`pressable min-h-[44px] px-4 py-2 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
               isPro
                 ? 'border border-teal-200 dark:border-teal-800 bg-teal-50 dark:bg-teal-950/50 text-teal-800 dark:text-teal-200 hover:bg-teal-100 dark:hover:bg-teal-900/50'
-                : 'bg-teal-600 hover:bg-teal-700 text-white'
+                : 'bg-teal-700 hover:bg-teal-800 text-white'
             }`}
           >
             {isPro ? t.managePlanBtn : t.goProBtn}

@@ -36,11 +36,11 @@ export function DailyFitnessTipCard({ lang }: DailyFitnessTipCardProps) {
     >
       <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
         <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-medium text-slate-500 dark:text-slate-400">
-            <CategoryIcon className="w-4 h-4 text-teal-600 dark:text-teal-400 shrink-0" />
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-medium text-slate-600 dark:text-slate-300">
+            <CategoryIcon className="w-4 h-4 text-teal-700 dark:text-teal-300 shrink-0" />
             <span className="text-slate-700 dark:text-slate-300">{t.title}</span>
             <span aria-hidden="true">·</span>
-            <span className="text-teal-700 dark:text-teal-400">
+            <span className="text-teal-700 dark:text-teal-300">
               {t.categories[tip.category]}
             </span>
             <span aria-hidden="true">·</span>
@@ -49,9 +49,9 @@ export function DailyFitnessTipCard({ lang }: DailyFitnessTipCardProps) {
             </span>
           </div>
 
-          <h3 className="mt-2 text-base sm:text-lg font-semibold text-slate-900 dark:text-slate-100">
+          <h2 className="mt-2 text-base sm:text-lg font-semibold text-slate-900 dark:text-slate-100">
             {tip.title[lang]}
-          </h3>
+          </h2>
           <p className="mt-1.5 text-sm leading-relaxed text-slate-600 dark:text-slate-300">
             {tip.body[lang]}
           </p>

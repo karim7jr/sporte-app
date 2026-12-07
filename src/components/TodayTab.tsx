@@ -452,10 +452,10 @@ export function TodayTab({
       {/* Page Title & Weight Unit */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-slate-50">
+          <p className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-slate-50">
             {t.title}
-          </h2>
-          <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400">
+          </p>
+          <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300">
             {formatEpochDay(todayEpochDay, lang)}
           </p>
         </div>
@@ -495,9 +495,9 @@ export function TodayTab({
           onClick={() =>
             profile ? setWorkspaceView('daily') : onNavigateToProfile()
           }
-          className="animate-card-enter stagger-1 card-hover pressable text-start rounded-2xl border border-slate-200 bg-white dm-card p-4 flex flex-col justify-between gap-2 hover:border-teal-400 dark:hover:border-teal-600"
+          className="card-hover pressable text-start rounded-2xl border border-slate-200 bg-white dm-card p-4 flex flex-col justify-between gap-2 hover:border-teal-400 dark:hover:border-teal-600"
         >
-          <div className="flex items-center justify-between gap-2 text-xs font-medium text-slate-500 dark:text-slate-400">
+          <div className="flex items-center justify-between gap-2 text-xs font-medium text-slate-600 dark:text-slate-300">
             <span className="truncate">{t.workspace.pulse.calories}</span>
             <Flame className="w-4 h-4 text-teal-600 dark:text-teal-400 shrink-0" />
           </div>
@@ -515,9 +515,9 @@ export function TodayTab({
         <button
           type="button"
           onClick={() => setWorkspaceView('daily')}
-          className="animate-card-enter stagger-2 card-hover pressable text-start rounded-2xl border border-slate-200 bg-white dm-card p-4 flex flex-col justify-between gap-2 hover:border-sky-400 dark:hover:border-sky-600"
+          className="card-hover pressable text-start rounded-2xl border border-slate-200 bg-white dm-card p-4 flex flex-col justify-between gap-2 hover:border-sky-400 dark:hover:border-sky-600"
         >
-          <div className="flex items-center justify-between gap-2 text-xs font-medium text-slate-500 dark:text-slate-400">
+          <div className="flex items-center justify-between gap-2 text-xs font-medium text-slate-600 dark:text-slate-300">
             <span className="truncate">{t.workspace.pulse.water}</span>
             <Droplets className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0" />
           </div>
@@ -532,9 +532,9 @@ export function TodayTab({
         <button
           type="button"
           onClick={() => setWorkspaceView('progress')}
-          className="animate-card-enter stagger-3 card-hover pressable text-start rounded-2xl border border-slate-200 bg-white dm-card p-4 flex flex-col justify-between gap-2 hover:border-teal-400 dark:hover:border-teal-600"
+          className="card-hover pressable text-start rounded-2xl border border-slate-200 bg-white dm-card p-4 flex flex-col justify-between gap-2 hover:border-teal-400 dark:hover:border-teal-600"
         >
-          <div className="flex items-center justify-between gap-2 text-xs font-medium text-slate-500 dark:text-slate-400">
+          <div className="flex items-center justify-between gap-2 text-xs font-medium text-slate-600 dark:text-slate-300">
             <span className="truncate">{t.workspace.pulse.workouts}</span>
             <Dumbbell className="w-4 h-4 text-teal-600 dark:text-teal-400 shrink-0" />
           </div>
@@ -546,9 +546,9 @@ export function TodayTab({
         <button
           type="button"
           onClick={() => setWorkspaceView('tools')}
-          className="animate-card-enter stagger-4 card-hover pressable text-start rounded-2xl border border-slate-200 bg-white dm-card p-4 flex flex-col justify-between gap-2 hover:border-teal-400 dark:hover:border-teal-600"
+          className="card-hover pressable text-start rounded-2xl border border-slate-200 bg-white dm-card p-4 flex flex-col justify-between gap-2 hover:border-teal-400 dark:hover:border-teal-600"
         >
-          <div className="flex items-center justify-between gap-2 text-xs font-medium text-slate-500 dark:text-slate-400">
+          <div className="flex items-center justify-between gap-2 text-xs font-medium text-slate-600 dark:text-slate-300">
             <span className="truncate">
               {anyReminderActive
                 ? t.workspace.pulse.remindersShortcut
@@ -603,7 +603,7 @@ export function TodayTab({
                 }
                 onDismissReminderAlert();
               }}
-              className="pressable min-h-[40px] px-3.5 py-1.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold whitespace-nowrap"
+              className="pressable min-h-[40px] px-3.5 py-1.5 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-xs font-semibold whitespace-nowrap"
             >
               {activeReminderAlert.type === 'water'
                 ? t.reminders.bannerWaterAction
@@ -639,7 +639,7 @@ export function TodayTab({
               className={`pressable min-h-[44px] px-2 sm:px-4 py-2 rounded-xl text-[11px] sm:text-sm font-semibold inline-flex items-center justify-center gap-1 sm:gap-2 whitespace-nowrap ${
                 active
                   ? 'bg-white text-slate-900 shadow-sm dm-thumb dark:text-slate-50'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+                  : 'text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-slate-100'
               }`}
             >
               <Icon className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0 text-teal-600 dark:text-teal-400" />
@@ -733,7 +733,7 @@ export function TodayTab({
                     <button
                       type="button"
                       onClick={onNavigateToProfile}
-                      className="pressable min-h-[44px] w-full sm:w-auto px-5 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-sm font-semibold whitespace-nowrap self-start"
+                      className="pressable min-h-[44px] w-full sm:w-auto px-5 py-2.5 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-sm font-semibold whitespace-nowrap self-start"
                     >
                       {t.goToProfile}
                     </button>
@@ -757,9 +757,9 @@ export function TodayTab({
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
               <section className="lg:col-span-7 rounded-2xl border border-slate-200 bg-white dm-card p-5 sm:p-6 space-y-5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">
+                  <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
                     {t.addMealTitle}
-                  </h3>
+                  </h2>
                   {onNavigateToRecipes && (
                     <button
                       type="button"
@@ -782,8 +782,9 @@ export function TodayTab({
                         setMealName(e.target.value);
                         if (mealError) setMealError(null);
                       }}
+                      aria-label={t.mealNamePlaceholder}
                       placeholder={t.mealNamePlaceholder}
-                      className="sm:col-span-2 min-h-[44px] px-3.5 rounded-xl border border-slate-200 bg-slate-50 dm-input text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500"
+                      className="sm:col-span-2 min-h-[44px] px-3.5 rounded-xl border border-slate-200 bg-slate-50 dm-input text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-500 dark:placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-500"
                     />
                     <input
                       type="number"
@@ -795,8 +796,9 @@ export function TodayTab({
                         setMealKcal(e.target.value);
                         if (mealError) setMealError(null);
                       }}
+                      aria-label={t.mealKcalPlaceholder}
                       placeholder={t.mealKcalPlaceholder}
-                      className="min-h-[44px] px-3.5 rounded-xl border border-slate-200 bg-slate-50 dm-input text-sm font-mono tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500"
+                      className="min-h-[44px] px-3.5 rounded-xl border border-slate-200 bg-slate-50 dm-input text-sm font-mono tabular-nums text-slate-900 dark:text-slate-100 placeholder:text-slate-500 dark:placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-500"
                     />
                   </div>
 
@@ -811,8 +813,9 @@ export function TodayTab({
                         setMealProtein(e.target.value);
                         if (mealError) setMealError(null);
                       }}
+                      aria-label={t.mealProteinPlaceholder}
                       placeholder={t.mealProteinPlaceholder}
-                      className="min-h-[44px] px-3 rounded-xl border border-slate-200 bg-slate-50 dm-input text-xs font-mono tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500"
+                      className="min-h-[44px] px-3 rounded-xl border border-slate-200 bg-slate-50 dm-input text-xs font-mono tabular-nums text-slate-900 dark:text-slate-100 placeholder:text-slate-500 dark:placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-500"
                     />
                     <input
                       type="number"
@@ -824,8 +827,9 @@ export function TodayTab({
                         setMealCarbs(e.target.value);
                         if (mealError) setMealError(null);
                       }}
+                      aria-label={t.mealCarbsPlaceholder}
                       placeholder={t.mealCarbsPlaceholder}
-                      className="min-h-[44px] px-3 rounded-xl border border-slate-200 bg-slate-50 dm-input text-xs font-mono tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500"
+                      className="min-h-[44px] px-3 rounded-xl border border-slate-200 bg-slate-50 dm-input text-xs font-mono tabular-nums text-slate-900 dark:text-slate-100 placeholder:text-slate-500 dark:placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-500"
                     />
                     <input
                       type="number"
@@ -837,8 +841,9 @@ export function TodayTab({
                         setMealFat(e.target.value);
                         if (mealError) setMealError(null);
                       }}
+                      aria-label={t.mealFatPlaceholder}
                       placeholder={t.mealFatPlaceholder}
-                      className="min-h-[44px] px-3 rounded-xl border border-slate-200 bg-slate-50 dm-input text-xs font-mono tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500"
+                      className="min-h-[44px] px-3 rounded-xl border border-slate-200 bg-slate-50 dm-input text-xs font-mono tabular-nums text-slate-900 dark:text-slate-100 placeholder:text-slate-500 dark:placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-500"
                     />
                   </div>
 
@@ -850,7 +855,7 @@ export function TodayTab({
 
                   <button
                     type="submit"
-                    className="pressable min-h-[44px] w-full sm:w-auto px-5 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-sm font-semibold inline-flex items-center justify-center gap-2"
+                    className="pressable min-h-[44px] w-full sm:w-auto px-5 py-2.5 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-sm font-semibold inline-flex items-center justify-center gap-2"
                   >
                     <Plus className="w-4 h-4" />
                     <span>{t.addMealBtn}</span>
@@ -858,11 +863,11 @@ export function TodayTab({
                 </form>
 
                 <div className="pt-4 border-t border-slate-100 dm-divider">
-                  <h4 className="text-sm font-semibold text-slate-800 dark:text-slate-200 mb-3">
+                  <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-200 mb-3">
                     {t.mealsToday}
-                  </h4>
+                  </h3>
                   {todayMeals.length === 0 ? (
-                    <p className="text-sm text-slate-500 dark:text-slate-400 py-3">
+                    <p className="text-sm text-slate-600 dark:text-slate-300 py-3">
                       {t.noMeals}
                     </p>
                   ) : (
@@ -946,7 +951,7 @@ export function TodayTab({
                                 </button>
                                 <button
                                   type="submit"
-                                  className="min-h-[36px] px-3.5 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold inline-flex items-center gap-1"
+                                  className="min-h-[36px] px-3.5 py-1.5 rounded-lg bg-teal-700 hover:bg-teal-800 text-white text-xs font-semibold inline-flex items-center gap-1"
                                 >
                                   <Check className="w-3.5 h-3.5" />
                                   <span>{t.saveMealChanges}</span>
@@ -963,7 +968,7 @@ export function TodayTab({
                               <p className="text-sm font-medium text-slate-900 dark:text-slate-100 truncate">
                                 {meal.name}
                               </p>
-                              <p className="text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums">
+                              <p className="text-xs text-slate-600 dark:text-slate-300 font-mono tabular-nums">
                                 {meal.kcal} kcal
                                 {meal.proteinG ? ` · P ${meal.proteinG}${t.macros.gramUnit}` : ''}
                                 {meal.carbsG ? ` · C ${meal.carbsG}${t.macros.gramUnit}` : ''}
@@ -977,7 +982,7 @@ export function TodayTab({
                                   onClick={() => startEditMeal(meal)}
                                   aria-label={t.editMeal}
                                   title={t.editMeal}
-                                  className="pressable min-h-[44px] min-w-[44px] rounded-xl text-slate-400 hover:text-teal-600 dark:hover:text-teal-400 hover:bg-slate-50 dark:hover:bg-[#1e293c] flex items-center justify-center"
+                                  className="pressable min-h-[44px] min-w-[44px] rounded-xl text-slate-500 dark:text-slate-400 hover:text-teal-700 dark:hover:text-teal-300 hover:bg-slate-50 dark:hover:bg-[#1e293c] flex items-center justify-center"
                                 >
                                   <Pencil className="w-4 h-4" />
                                 </button>
@@ -987,7 +992,7 @@ export function TodayTab({
                                 onClick={() => onDeleteMeal(meal.id)}
                                 aria-label={t.deleteMeal}
                                 title={t.deleteMeal}
-                                className="pressable min-h-[44px] min-w-[44px] rounded-xl text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-slate-50 dark:hover:bg-[#1e293c] flex items-center justify-center"
+                                className="pressable min-h-[44px] min-w-[44px] rounded-xl text-slate-500 dark:text-slate-400 hover:text-rose-700 dark:hover:text-rose-400 hover:bg-slate-50 dark:hover:bg-[#1e293c] flex items-center justify-center"
                               >
                                 <Trash2 className="w-4 h-4" />
                               </button>
@@ -1003,9 +1008,9 @@ export function TodayTab({
               <section className="lg:col-span-5 rounded-2xl border border-slate-200 bg-white dm-card p-5 sm:p-6 space-y-5">
                 <div className="flex items-center gap-2">
                   <Scale className="w-4 h-4 text-teal-600 dark:text-teal-400" />
-                  <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">
+                  <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
                     {t.weightTitle}
-                  </h3>
+                  </h2>
                 </div>
 
                 <form onSubmit={handleWeightSubmit} className="space-y-3">
@@ -1016,8 +1021,9 @@ export function TodayTab({
                       inputMode="decimal"
                       value={weightInput}
                       onChange={(e) => setWeightInput(e.target.value)}
+                      aria-label={t.weightPlaceholder(unitLabel)}
                       placeholder={t.weightPlaceholder(unitLabel)}
-                      className="min-w-0 flex-1 min-h-[44px] px-3.5 rounded-xl border border-slate-200 bg-slate-50 dm-input text-sm font-mono tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500"
+                      className="min-w-0 flex-1 min-h-[44px] px-3.5 rounded-xl border border-slate-200 bg-slate-50 dm-input text-sm font-mono tabular-nums text-slate-900 dark:text-slate-100 placeholder:text-slate-500 dark:placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-500"
                     />
                     <button
                       type="submit"
@@ -1034,11 +1040,11 @@ export function TodayTab({
                 </form>
 
                 <div className="pt-4 border-t border-slate-100 dm-divider">
-                  <h4 className="text-sm font-semibold text-slate-800 dark:text-slate-200 mb-3">
+                  <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-200 mb-3">
                     {t.recentWeights}
-                  </h4>
+                  </h3>
                   {recentWeights.length === 0 ? (
-                    <p className="text-sm text-slate-500 dark:text-slate-400 py-2">
+                    <p className="text-sm text-slate-600 dark:text-slate-300 py-2">
                       {t.noWeights}
                     </p>
                   ) : (
@@ -1048,7 +1054,7 @@ export function TodayTab({
                           key={w.dateEpochDay}
                           className="py-2.5 flex items-center justify-between text-sm"
                         >
-                          <span className="text-slate-600 dark:text-slate-400">
+                          <span className="text-slate-600 dark:text-slate-300">
                             {formatEpochDay(w.dateEpochDay, lang)}
                           </span>
                           <span className="font-semibold text-slate-900 dark:text-slate-100">
@@ -1073,9 +1079,9 @@ export function TodayTab({
               onNavigateToRunTracker ||
               onOpenAssistant) && (
               <section className="space-y-3">
-                <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-300">
+                <h2 className="text-sm font-semibold text-slate-700 dark:text-slate-300">
                   {t.quickShortcutsTitle}
-                </h3>
+                </h2>
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
                   {onNavigateToWeightLoss && (
                     <button
@@ -1091,12 +1097,12 @@ export function TodayTab({
                           <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">
                             {t.quickWeightLossTitle}
                           </p>
-                          <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+                          <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
                             {t.quickWeightLossDesc}
                           </p>
                         </div>
                       </div>
-                      <ChevronRight className="w-4 h-4 text-slate-400 shrink-0 rtl:rotate-180" />
+                      <ChevronRight className="w-4 h-4 text-slate-500 dark:text-slate-400 shrink-0 rtl:rotate-180" />
                     </button>
                   )}
 
@@ -1114,12 +1120,12 @@ export function TodayTab({
                           <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">
                             {t.quickRehabTitle}
                           </p>
-                          <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+                          <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
                             {t.quickRehabDesc}
                           </p>
                         </div>
                       </div>
-                      <ChevronRight className="w-4 h-4 text-slate-400 shrink-0 rtl:rotate-180" />
+                      <ChevronRight className="w-4 h-4 text-slate-500 dark:text-slate-400 shrink-0 rtl:rotate-180" />
                     </button>
                   )}
 
@@ -1137,12 +1143,12 @@ export function TodayTab({
                           <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">
                             {t.quickHomeTitle}
                           </p>
-                          <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+                          <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
                             {t.quickHomeDesc}
                           </p>
                         </div>
                       </div>
-                      <ChevronRight className="w-4 h-4 text-slate-400 shrink-0 rtl:rotate-180" />
+                      <ChevronRight className="w-4 h-4 text-slate-500 dark:text-slate-400 shrink-0 rtl:rotate-180" />
                     </button>
                   )}
 
@@ -1160,12 +1166,12 @@ export function TodayTab({
                           <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">
                             {t.quickRecipesTitle}
                           </p>
-                          <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+                          <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
                             {t.quickRecipesDesc}
                           </p>
                         </div>
                       </div>
-                      <ChevronRight className="w-4 h-4 text-slate-400 shrink-0 rtl:rotate-180" />
+                      <ChevronRight className="w-4 h-4 text-slate-500 dark:text-slate-400 shrink-0 rtl:rotate-180" />
                     </button>
                   )}
 
@@ -1183,14 +1189,14 @@ export function TodayTab({
                           <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">
                             {t.quickRunTitle}
                           </p>
-                          <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+                          <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
                             {todayRunKm > 0
                               ? `${todayRunKm.toFixed(2)} ${runStrings.kmUnit} · ${t.quickRunDesc}`
                               : t.quickRunDesc}
                           </p>
                         </div>
                       </div>
-                      <ChevronRight className="w-4 h-4 text-slate-400 shrink-0 rtl:rotate-180" />
+                      <ChevronRight className="w-4 h-4 text-slate-500 dark:text-slate-400 shrink-0 rtl:rotate-180" />
                     </button>
                   )}
 
@@ -1208,12 +1214,12 @@ export function TodayTab({
                           <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">
                             {t.quickAssistantTitle}
                           </p>
-                          <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+                          <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
                             {t.quickAssistantDesc}
                           </p>
                         </div>
                       </div>
-                      <ChevronRight className="w-4 h-4 text-slate-400 shrink-0 rtl:rotate-180" />
+                      <ChevronRight className="w-4 h-4 text-slate-500 dark:text-slate-400 shrink-0 rtl:rotate-180" />
                     </button>
                   )}
                 </div>
@@ -1324,11 +1330,11 @@ export function TodayTab({
                       <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-slate-100">
                         {uStrings.cardTitle}
                       </h3>
-                      <span className="text-xs font-mono font-semibold text-slate-500 dark:text-slate-400">
+                      <span className="text-xs font-mono font-semibold text-slate-600 dark:text-slate-300">
                         v{APP_VERSION}
                       </span>
                     </div>
-                    <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+                    <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
                       {uStrings.cardDesc}
                     </p>
                   </div>
@@ -1336,7 +1342,7 @@ export function TodayTab({
                 <button
                   type="button"
                   onClick={onOpenUpdates}
-                  className="pressable min-h-[44px] w-full sm:w-auto px-4 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2 sm:whitespace-nowrap shrink-0"
+                  className="pressable min-h-[44px] w-full sm:w-auto px-4 py-2.5 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2 sm:whitespace-nowrap shrink-0"
                 >
                   <RefreshCw className="w-4 h-4 shrink-0" />
                   <span>{uStrings.checkBtn}</span>
@@ -1354,7 +1360,7 @@ export function TodayTab({
                     <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-slate-100">
                       {sStrings.cardTitle}
                     </h3>
-                    <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+                    <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
                       {sStrings.cardDesc}
                     </p>
                   </div>

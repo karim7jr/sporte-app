@@ -542,5 +542,10 @@ service cloud.firestore {
         && incoming().diff(existing()).affectedKeys().hasOnly(['apkUrl', 'apkVersion', 'updatedByUid', 'updatedAt']);
       allow delete: if isAdmin() && configId == 'release';
     }
+
+    match /test/{docId} {
+      allow get: if docId == 'connection';
+      allow list, create, update, delete: if false;
+    }
   }
 }

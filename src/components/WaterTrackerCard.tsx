@@ -50,7 +50,7 @@ export function WaterTrackerCard({
               <Droplets className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0" />
               <span>{t.title}</span>
             </div>
-            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+            <p className="mt-1 text-xs text-slate-600 dark:text-slate-300">
               {t.subtitle}
             </p>
           </div>
@@ -104,7 +104,7 @@ export function WaterTrackerCard({
             </span>
           </div>
 
-          <div className="mt-1.5 flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+          <div className="mt-1.5 flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300 tabular-nums">
             <span>{t.progressMl(todayWaterMl, dailyWaterGoalMl)}</span>
             <span aria-hidden="true">·</span>
             <span className="font-mono tabular-nums">{pct}%</span>
@@ -114,6 +114,7 @@ export function WaterTrackerCard({
 
           <div
             role="progressbar"
+            aria-label={t.title}
             aria-valuenow={pct}
             aria-valuemin={0}
             aria-valuemax={100}
@@ -164,7 +165,7 @@ export function WaterTrackerCard({
             disabled={maxReached}
             title={maxReached ? t.maxReachedNote : undefined}
             onClick={() => onAddWater(250)}
-            className="pressable min-h-[44px] px-3.5 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 disabled:opacity-40 disabled:cursor-not-allowed text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5"
+            className="pressable min-h-[44px] px-3.5 py-2 rounded-xl bg-sky-700 hover:bg-sky-800 disabled:opacity-40 disabled:cursor-not-allowed text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5"
           >
             <Plus className="w-4 h-4 shrink-0" />
             <span>{t.add250}</span>
@@ -174,7 +175,7 @@ export function WaterTrackerCard({
             disabled={maxReached}
             title={maxReached ? t.maxReachedNote : undefined}
             onClick={() => onAddWater(500)}
-            className="pressable min-h-[44px] px-3.5 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 disabled:opacity-40 disabled:cursor-not-allowed text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5"
+            className="pressable min-h-[44px] px-3.5 py-2 rounded-xl bg-teal-700 hover:bg-teal-800 disabled:opacity-40 disabled:cursor-not-allowed text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5"
           >
             <Plus className="w-4 h-4 shrink-0" />
             <span>{t.add500}</span>
@@ -214,7 +215,7 @@ export function WaterTrackerCard({
               <button
                 type="button"
                 onClick={onResetWater}
-                className="pressable min-h-[40px] px-3 py-1.5 rounded-xl text-xs font-semibold text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-slate-50 dark:hover:bg-[#1e293c] inline-flex items-center gap-1.5"
+                className="pressable min-h-[40px] px-3 py-1.5 rounded-xl text-xs font-semibold text-slate-600 dark:text-slate-300 hover:text-rose-700 dark:hover:text-rose-400 hover:bg-slate-50 dark:hover:bg-[#1e293c] inline-flex items-center gap-1.5"
               >
                 <RotateCcw className="w-3.5 h-3.5 shrink-0" />
                 <span>{t.resetToday}</span>

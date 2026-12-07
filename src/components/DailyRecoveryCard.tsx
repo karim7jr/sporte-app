@@ -43,7 +43,7 @@ function TrendIcon({ trend }: { trend: TrendDirection }) {
     );
   }
   return (
-    <Minus className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500 shrink-0" />
+    <Minus className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400 shrink-0" />
   );
 }
 
@@ -157,7 +157,7 @@ export function DailyRecoveryCard({
               <span className="font-mono text-2xl font-bold tabular-nums text-slate-900 dark:text-slate-50 leading-none">
                 {analysis.score}
               </span>
-              <span className="mt-1 font-mono text-[10px] tabular-nums text-slate-400 dark:text-slate-500">
+              <span className="mt-1 font-mono text-[10px] tabular-nums text-slate-600 dark:text-slate-300">
                 {t.scoreSuffix}
               </span>
             </div>

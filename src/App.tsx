@@ -1,14 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  getRedirectResult,
-  GoogleAuthProvider,
-  onAuthStateChanged,
-  signInWithCredential,
-  signInWithPopup,
-  signInWithRedirect,
-  signOut,
-  User,
-} from 'firebase/auth';
+import type { User } from 'firebase/auth';
 import {
   BookOpen,
   CalendarDays,
@@ -126,18 +117,12 @@ import {
   UserProfile,
   WeightUnit,
 } from './domain/types';
-import {
-  clearAccountCaches,
-  deleteOwnAccountAndCloudData,
-  getCachedUserAccount,
-  subscribeTraineeSelfProgress,
-  subscribeUserAccount,
-  syncCompletedSession,
-  syncTraineeProgress,
-  TraineeProgressDoc,
-  UserAccount,
-} from './firebase/coachService';
-import { auth, googleProvider, isOfflineOrNetworkError } from './firebase/firebase';
+import type { TraineeProgressDoc, UserAccount } from './firebase/coachService';
+import { isOfflineOrNetworkError } from './firebase/networkErrors';
+
+const loadFirebaseAuth = () => import('firebase/auth');
+const loadFirebaseAuthClient = () => import('./firebase/firebaseAuth');
+const loadCoachService = () => import('./firebase/coachService');
 import { useAndroidHealthBridge } from './hooks/useAndroidHealthBridge';
 import { useOfflineSync } from './hooks/useOfflineSync';
 import { isRunningInsideNativeApk } from './hooks/usePWAInstall';
@@ -240,6 +225,7 @@ function buildDefaultSets(
 export default function App() {
   const [data, setData] = useState<AppPersistedData>(() => loadAppData());
   const [activeTab, setActiveTab] = useState<TabKey>(() => detectInitialTab());
+  const [hasAnimatedTab, setHasAnimatedTab] = useState(false);
   const [workoutMode, setWorkoutMode] = useState<WorkoutWorkspaceMode>('gym');
   const [profileSection, setProfileSection] =
     useState<ProfileSectionMode>('calculator');
@@ -250,6 +236,20 @@ export default function App() {
 
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
+  const [authRequested, setAuthRequested] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    const initialTab = detectInitialTab();
+    const initialRoute = detectAppRoute();
+    const openParam = new URLSearchParams(window.location.search).get('open');
+    return (
+      initialTab === 'coach' ||
+      initialRoute === 'delete-account' ||
+      openParam === 'pro' ||
+      openParam === 'coach_pro' ||
+      openParam === 'updates' ||
+      openParam === 'support'
+    );
+  });
   const [accountLoading, setAccountLoading] = useState(false);
   const [account, setAccount] = useState<UserAccount | null>(null);
   const [accountLoadError, setAccountLoadError] = useState<unknown>(null);
@@ -512,6 +512,7 @@ export default function App() {
   }, []);
 
   const navigateToTab = useCallback((tab: TabKey) => {
+    setHasAnimatedTab(true);
     setActiveTab(tab);
     setAppRoute('app');
     if (typeof window !== 'undefined') {
@@ -532,6 +533,7 @@ export default function App() {
   }, [navigateRoute]);
 
   const openDeleteAccountView = useCallback(() => {
+    setAuthRequested(true);
     navigateRoute('delete-account', '/delete-account');
   }, [navigateRoute]);
 
@@ -540,13 +542,55 @@ export default function App() {
   }, [navigateRoute, activeTab]);
 
   useEffect(() => {
+    if (isApkAuthMode || authRequested) return;
+    if (
+      activeTab === 'coach' ||
+      appRoute === 'delete-account' ||
+      showProModal ||
+      showSupportModal ||
+      showUpdateModal
+    ) {
+      setAuthRequested(true);
+      return;
+    }
+
+    const win = window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+    if (typeof win.requestIdleCallback === 'function') {
+      const idleId = win.requestIdleCallback(() => setAuthRequested(true), {
+        timeout: 1800,
+      });
+      return () => {
+        win.cancelIdleCallback?.(idleId);
+      };
+    }
+    const timer = window.setTimeout(() => setAuthRequested(true), 1200);
+    return () => window.clearTimeout(timer);
+  }, [
+    isApkAuthMode,
+    authRequested,
+    activeTab,
+    appRoute,
+    showProModal,
+    showSupportModal,
+    showUpdateModal,
+  ]);
+
+  useEffect(() => {
     if (isApkAuthMode) {
       setAuthLoading(false);
       return;
     }
+    if (!authRequested) {
+      return;
+    }
+
     let mounted = true;
     let redirectSettled = false;
     let authSettled = false;
+    let unsubAuth: () => void = () => {};
 
     const finishLoadingIfReady = () => {
       if (mounted && redirectSettled && authSettled) {
@@ -559,45 +603,58 @@ export default function App() {
       finishLoadingIfReady();
     }, 2000);
 
-    void getRedirectResult(auth)
-      .then((res) => {
-        if (mounted && res?.user) {
-          setFirebaseUser(res.user);
-          setRedirectAuthError(null);
-        }
+    void Promise.all([loadFirebaseAuth(), loadFirebaseAuthClient()])
+      .then(([firebaseAuthMod, { auth }]) => {
+        if (!mounted) return;
+
+        void firebaseAuthMod
+          .getRedirectResult(auth)
+          .then((res) => {
+            if (mounted && res?.user) {
+              setFirebaseUser(res.user);
+              setRedirectAuthError(null);
+            }
+          })
+          .catch((err) => {
+            if (mounted) {
+              setRedirectAuthError(err);
+            }
+          })
+          .finally(() => {
+            window.clearTimeout(redirectGuardTimer);
+            redirectSettled = true;
+            finishLoadingIfReady();
+          });
+
+        unsubAuth = firebaseAuthMod.onAuthStateChanged(auth, (user) => {
+          if (!mounted) return;
+          setFirebaseUser(user);
+          authSettled = true;
+          if (!user) {
+            setAccount(null);
+            setAccountLoadError(null);
+            setAccountLoading(false);
+          } else {
+            setAccountLoading(true);
+            setAccountLoadError(null);
+            setRedirectAuthError(null);
+          }
+          finishLoadingIfReady();
+        });
       })
-      .catch((err) => {
-        if (mounted) {
-          setRedirectAuthError(err);
-        }
-      })
-      .finally(() => {
+      .catch(() => {
         window.clearTimeout(redirectGuardTimer);
         redirectSettled = true;
+        authSettled = true;
         finishLoadingIfReady();
       });
 
-    const unsubAuth = onAuthStateChanged(auth, (user) => {
-      if (!mounted) return;
-      setFirebaseUser(user);
-      authSettled = true;
-      if (!user) {
-        setAccount(null);
-        setAccountLoadError(null);
-        setAccountLoading(false);
-      } else {
-        setAccountLoading(true);
-        setAccountLoadError(null);
-        setRedirectAuthError(null);
-      }
-      finishLoadingIfReady();
-    });
     return () => {
       mounted = false;
       window.clearTimeout(redirectGuardTimer);
       unsubAuth();
     };
-  }, [isApkAuthMode]);
+  }, [isApkAuthMode, authRequested]);
 
   useEffect(() => {
     if (isApkAuthMode || typeof window === 'undefined') return;
@@ -625,10 +682,15 @@ export default function App() {
         return;
       }
       setRedirectAuthError(null);
-      const cred = GoogleAuthProvider.credential(idToken, accessToken);
-      void signInWithCredential(auth, cred).catch((err) => {
-        setRedirectAuthError(err);
-      });
+      setAuthRequested(true);
+      void Promise.all([loadFirebaseAuth(), loadFirebaseAuthClient()])
+        .then(([{ GoogleAuthProvider, signInWithCredential }, { auth }]) => {
+          const cred = GoogleAuthProvider.credential(idToken, accessToken);
+          return signInWithCredential(auth, cred);
+        })
+        .catch((err) => {
+          setRedirectAuthError(err);
+        });
     };
 
     const handleCancelled = () => {
@@ -654,28 +716,47 @@ export default function App() {
       setAccountLoading(false);
       return;
     }
-    const cachedAccount = getCachedUserAccount(firebaseUser.uid);
-    if (cachedAccount) {
-      setAccount(cachedAccount);
-      setAccountLoading(false);
-    } else {
-      setAccountLoading(true);
-    }
+
+    let cancelled = false;
+    let unsubAcc: () => void = () => {};
+    setAccountLoading(true);
     setAccountLoadError(null);
-    const unsubAcc = subscribeUserAccount(
-      firebaseUser.uid,
-      (acc) => {
-        setAccount(acc);
-        setAccountLoadError(null);
-        setAccountLoading(false);
-      },
-      (err) => {
+
+    void loadCoachService()
+      .then(({ getCachedUserAccount, subscribeUserAccount }) => {
+        if (cancelled) return;
+        const cachedAccount = getCachedUserAccount(firebaseUser.uid);
+        if (cachedAccount) {
+          setAccount(cachedAccount);
+          setAccountLoading(false);
+        }
+        unsubAcc = subscribeUserAccount(
+          firebaseUser.uid,
+          (acc) => {
+            if (cancelled) return;
+            setAccount(acc);
+            setAccountLoadError(null);
+            setAccountLoading(false);
+          },
+          (err) => {
+            if (cancelled) return;
+            setAccountLoading(false);
+            setAccountLoadError(err);
+            handleAsyncError(err);
+          }
+        );
+      })
+      .catch((err) => {
+        if (cancelled) return;
         setAccountLoading(false);
         setAccountLoadError(err);
         handleAsyncError(err);
-      }
-    );
-    return () => unsubAcc();
+      });
+
+    return () => {
+      cancelled = true;
+      unsubAcc();
+    };
   }, [firebaseUser, handleAsyncError, accountRetryNonce, isApkAuthMode]);
 
   const progressPayload: Omit<
@@ -741,31 +822,43 @@ export default function App() {
 
   useEffect(() => {
     if (!account || account.accountType !== 'trainee') return;
-    const unsubSelf = subscribeTraineeSelfProgress(
-      account.uid,
-      (remote) => {
-        if (!remote) return;
-        setData((prev) => {
-          if (prev.weeklyWorkoutGoal === remote.weeklyWorkoutGoal) return prev;
-          const latestPayload = progressPayloadRef.current;
-          const latestAccount = accountRef.current;
-          if (latestPayload && latestAccount) {
-            const nextPayload = {
-              ...latestPayload,
-              weeklyWorkoutGoal: remote.weeklyWorkoutGoal,
-            };
-            lastSyncedSnapshotRef.current = JSON.stringify({
-              coachId: latestAccount.coachId,
-              displayName: latestAccount.displayName,
-              payload: nextPayload,
+    let cancelled = false;
+    let unsubSelf: () => void = () => {};
+
+    void loadCoachService()
+      .then(({ subscribeTraineeSelfProgress }) => {
+        if (cancelled) return;
+        unsubSelf = subscribeTraineeSelfProgress(
+          account.uid,
+          (remote) => {
+            if (cancelled || !remote) return;
+            setData((prev) => {
+              if (prev.weeklyWorkoutGoal === remote.weeklyWorkoutGoal) return prev;
+              const latestPayload = progressPayloadRef.current;
+              const latestAccount = accountRef.current;
+              if (latestPayload && latestAccount) {
+                const nextPayload = {
+                  ...latestPayload,
+                  weeklyWorkoutGoal: remote.weeklyWorkoutGoal,
+                };
+                lastSyncedSnapshotRef.current = JSON.stringify({
+                  coachId: latestAccount.coachId,
+                  displayName: latestAccount.displayName,
+                  payload: nextPayload,
+                });
+              }
+              return { ...prev, weeklyWorkoutGoal: remote.weeklyWorkoutGoal };
             });
-          }
-          return { ...prev, weeklyWorkoutGoal: remote.weeklyWorkoutGoal };
-        });
-      },
-      handleAsyncError
-    );
-    return () => unsubSelf();
+          },
+          handleAsyncError
+        );
+      })
+      .catch(handleAsyncError);
+
+    return () => {
+      cancelled = true;
+      unsubSelf();
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [account?.uid, account?.accountType, handleAsyncError]);
 
@@ -789,26 +882,30 @@ export default function App() {
       return;
     }
 
-    void syncTraineeProgress(
-      account.uid,
-      account.coachId,
-      account.displayName,
-      progressPayload
-    ).catch((err) => {
-      if (isOfflineOrNetworkError(err)) {
-        offlineSync.queueProgressSync(
+    void loadCoachService()
+      .then(({ syncTraineeProgress }) =>
+        syncTraineeProgress(
           account.uid,
           account.coachId,
           account.displayName,
           progressPayload
-        );
-      } else {
-        if (lastSyncedSnapshotRef.current === serialized) {
-          lastSyncedSnapshotRef.current = '';
+        )
+      )
+      .catch((err) => {
+        if (isOfflineOrNetworkError(err)) {
+          offlineSync.queueProgressSync(
+            account.uid,
+            account.coachId,
+            account.displayName,
+            progressPayload
+          );
+        } else {
+          if (lastSyncedSnapshotRef.current === serialized) {
+            lastSyncedSnapshotRef.current = '';
+          }
+          handleAsyncError(err);
         }
-        handleAsyncError(err);
-      }
-    });
+      });
   }, [
     account,
     progressPayload,
@@ -819,23 +916,42 @@ export default function App() {
 
   const handleSignIn = async () => {
     setRedirectAuthError(null);
+    setAuthRequested(true);
+    const [{ signInWithPopup }, { auth, googleProvider }] = await Promise.all([
+      loadFirebaseAuth(),
+      loadFirebaseAuthClient(),
+    ]);
     await signInWithPopup(auth, googleProvider);
   };
 
   const handleSignInRedirect = async () => {
     setRedirectAuthError(null);
+    setAuthRequested(true);
+    const [{ signInWithRedirect }, { auth, googleProvider }] = await Promise.all([
+      loadFirebaseAuth(),
+      loadFirebaseAuthClient(),
+    ]);
     await signInWithRedirect(auth, googleProvider);
   };
 
   const handleSignOut = async () => {
     lastSyncedSnapshotRef.current = '';
     setAccountLoadError(null);
+    const [{ clearAccountCaches }, { signOut }, { auth }] = await Promise.all([
+      loadCoachService(),
+      loadFirebaseAuth(),
+      loadFirebaseAuthClient(),
+    ]);
     clearAccountCaches(firebaseUser?.uid);
     await signOut(auth);
   };
 
   const handleDeleteCloudAccount = useCallback(
     async (wipeLocalData = false) => {
+      const [{ auth }, { deleteOwnAccountAndCloudData }] = await Promise.all([
+        loadFirebaseAuthClient(),
+        loadCoachService(),
+      ]);
       const currentUser = auth.currentUser ?? firebaseUser;
       if (!currentUser) {
         throw new Error('No authenticated account found.');
@@ -1413,15 +1529,17 @@ export default function App() {
       if (!offlineSync.isOnline) {
         offlineSync.queueSessionSync(account.uid, account.coachId, saved);
       } else {
-        void syncCompletedSession(account.uid, account.coachId, saved).catch(
-          (err) => {
+        void loadCoachService()
+          .then(({ syncCompletedSession }) =>
+            syncCompletedSession(account.uid, account.coachId, saved)
+          )
+          .catch((err) => {
             if (isOfflineOrNetworkError(err)) {
               offlineSync.queueSessionSync(account.uid, account.coachId, saved);
             } else {
               handleAsyncError(err);
             }
-          }
-        );
+          });
       }
     }
     restTimer.reset();
@@ -1565,7 +1683,11 @@ export default function App() {
             className="inline-flex items-center gap-1.5 sm:gap-2.5 min-w-0 text-[13px] sm:text-lg font-bold tracking-tight text-slate-900 dark:text-slate-50"
           >
             <picture className="shrink-0">
-              <source srcSet="/app-logo-thumb.webp" type="image/webp" />
+              <source
+                srcSet="/app-logo-xs.webp 64w, /app-logo-thumb.webp 128w"
+                sizes="32px"
+                type="image/webp"
+              />
               <img
                 src="/app-logo.png"
                 alt={t.appName}
@@ -1665,7 +1787,7 @@ export default function App() {
                   }
                   smartReminders.dismissAlert();
                 }}
-                className="pressable min-h-[40px] px-3.5 py-1.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold whitespace-nowrap"
+                className="pressable min-h-[40px] px-3.5 py-1.5 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-xs font-semibold whitespace-nowrap"
               >
                 {smartReminders.activeAlert.type === 'water'
                   ? t.today.reminders.bannerWaterAction
@@ -1704,7 +1826,7 @@ export default function App() {
             </button>
           </div>
         )}
-        <div key={activeTab} className="animate-view-enter">
+        <div key={activeTab} className={hasAnimatedTab ? 'animate-view-enter' : undefined}>
         <Suspense fallback={<AppChunkFallback />}>
         {activeTab === 'today' && (
           <TodayTab
@@ -1900,7 +2022,7 @@ export default function App() {
         )}
         </Suspense>
         </div>
-        <footer className="mt-10 pt-5 border-t border-slate-200 dark:border-[#1d2738] flex flex-wrap items-center justify-between gap-3 text-xs text-slate-500 dark:text-slate-400">
+        <footer className="mt-10 pt-5 border-t border-slate-200 dark:border-[#1d2738] flex flex-wrap items-center justify-between gap-3 text-xs text-slate-600 dark:text-slate-300">
           <span>{t.website.footerCopyright}</span>
           <div className="flex flex-wrap items-center gap-4">
             <a
@@ -1971,8 +2093,8 @@ export default function App() {
               onClick={() => navigateToTab(item.key)}
               className={`pressable min-h-[44px] h-full px-1 flex flex-col items-center justify-center gap-1 ${
                 active
-                  ? 'text-teal-600 dark:text-teal-400'
-                  : 'text-slate-500 dark:text-slate-400'
+                  ? 'text-teal-700 dark:text-teal-300'
+                  : 'text-slate-600 dark:text-slate-300'
               }`}
             >
               <Icon

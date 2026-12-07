@@ -466,6 +466,16 @@
         }
       },
       "required": ["configId", "apkUrl", "apkVersion", "updatedByUid", "updatedAt"]
+    },
+    "ConnectionProbe": {
+      "title": "ConnectionProbe",
+      "description": "Read-only single-document connectivity probe document used by the Firebase SDK health check.",
+      "type": "object",
+      "properties": {
+        "ok": {
+          "type": "boolean"
+        }
+      }
     }
   },
   "firestore": {
@@ -508,6 +518,10 @@
     "/app_config/{configId}": {
       "schema": { "$ref": "#/entities/AppReleaseConfig" },
       "description": "Public release APK download URL configuration managed strictly by the verified developer admin."
+    },
+    "/test/{docId}": {
+      "schema": { "$ref": "#/entities/ConnectionProbe" },
+      "description": "Read-only SDK connection probe strictly limited to single-document get on connection."
     }
   }
 }

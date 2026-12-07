@@ -59,7 +59,7 @@ export function RestTimerBar({
             <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
               {t.title}
             </h3>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
+            <p className="text-xs text-slate-600 dark:text-slate-300">
               {justFinished ? t.finished : t.runningInBg}
             </p>
           </div>
@@ -73,9 +73,9 @@ export function RestTimerBar({
             className="min-h-[44px] px-3 py-2 rounded-xl border border-slate-200 dm-btn-secondary text-xs font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-50 disabled:opacity-60 inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
           >
             {notificationPermission === 'granted' ? (
-              <Bell className="w-4 h-4 text-teal-600 dark:text-teal-400" />
+              <Bell className="w-4 h-4 text-teal-700 dark:text-teal-300" />
             ) : (
-              <BellOff className="w-4 h-4 text-slate-400" />
+              <BellOff className="w-4 h-4 text-slate-600 dark:text-slate-300" />
             )}
             <span>
               {notificationPermission === 'granted' ? t.alertsEnabled : t.enableAlerts}
@@ -89,13 +89,13 @@ export function RestTimerBar({
           <span
             className={`font-mono text-4xl font-bold tracking-tight tabular-nums ${
               justFinished
-                ? 'text-teal-600 dark:text-teal-400'
+                ? 'text-teal-700 dark:text-teal-400'
                 : 'text-slate-900 dark:text-slate-50'
             }`}
           >
             {formatTime(remainingSec)}
           </span>
-          <span className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+          <span className="text-xs text-slate-600 dark:text-slate-300 tabular-nums">
             / {formatTime(durationSec)}
           </span>
         </div>
@@ -129,7 +129,7 @@ export function RestTimerBar({
             <button
               type="button"
               onClick={() => onStart()}
-              className="min-h-[44px] px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
+              className="min-h-[44px] px-4 py-2 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
             >
               <Play className="w-4 h-4" />
               <span>{isPaused ? t.resume : t.start}</span>

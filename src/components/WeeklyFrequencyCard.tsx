@@ -163,7 +163,7 @@ export function WeeklyFrequencyCard({
                 className={`w-11 h-11 rounded-xl border flex items-center justify-center shrink-0 transition-colors ${
                   streak > 0
                     ? 'bg-amber-50 dark:bg-amber-950/50 border-amber-200 dark:border-amber-800/80 text-amber-600 dark:text-amber-400'
-                    : 'bg-slate-50 border-slate-200 dm-block text-slate-400 dark:text-slate-500'
+                    : 'bg-slate-50 border-slate-200 dm-block text-slate-500 dark:text-slate-400'
                 }`}
               >
                 <Flame className="w-5 h-5" />
@@ -185,7 +185,7 @@ export function WeeklyFrequencyCard({
                   className={`text-xs font-medium ${
                     streak > 0
                       ? 'text-amber-700 dark:text-amber-400'
-                      : 'text-slate-400 dark:text-slate-500'
+                      : 'text-slate-600 dark:text-slate-300'
                   }`}
                 >
                   {streakHint}

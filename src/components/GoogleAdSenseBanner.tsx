@@ -102,7 +102,7 @@ export function GoogleAdSenseBanner({
       className="rounded-2xl border border-slate-200 bg-slate-50/70 dm-card-muted p-4 sm:p-5"
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-500 dark:text-slate-400">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-600 dark:text-slate-300">
           <span>{t.sponsoredLabel}</span>
           <span aria-hidden="true">·</span>
           <span>

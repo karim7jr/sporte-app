@@ -16,17 +16,34 @@ import {
 } from './api/_lib/backendCore.ts';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const PORT = Number(process.env.PORT) || 3000;
+function resolveListenPort(): number {
+  const portFlagIdx = process.argv.indexOf('--port');
+  if (portFlagIdx !== -1) {
+    const cliPort = Number(process.argv[portFlagIdx + 1]);
+    if (Number.isFinite(cliPort) && cliPort > 0) return cliPort;
+  }
+  for (const arg of process.argv) {
+    if (arg.startsWith('--port=')) {
+      const cliPort = Number(arg.slice('--port='.length));
+      if (Number.isFinite(cliPort) && cliPort > 0) return cliPort;
+    }
+  }
+  const envPort = Number(process.env.PORT);
+  return Number.isFinite(envPort) && envPort > 0 ? envPort : 3000;
+}
+const PORT = resolveListenPort();
 const distDir = path.resolve(__dirname, 'dist');
 const distIndexPath = path.join(distDir, 'index.html');
-const isDevLifecycle =
+const isExplicitDev =
   process.env.npm_lifecycle_event === 'dev' ||
+  process.env.NODE_ENV === 'development' ||
   process.execArgv.some((arg) => arg.includes('tsx'));
 const IS_PROD =
   process.env.NODE_ENV === 'production' ||
-  Boolean(process.env.K_SERVICE) ||
-  Boolean(process.env.K_REVISION) ||
-  (!isDevLifecycle && fs.existsSync(distIndexPath));
+  (!isExplicitDev &&
+    (Boolean(process.env.K_SERVICE) ||
+      Boolean(process.env.K_REVISION) ||
+      fs.existsSync(distIndexPath)));
 
 function readFirebaseAuthDomain(): string {
   try {
