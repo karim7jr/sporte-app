@@ -1,4 +1,5 @@
 import { Component, ErrorInfo, ReactNode } from 'react';
+import { reportClientError } from '../utils/errorReporter';
 
 interface ErrorBoundaryProps {
   children: ReactNode;
@@ -23,11 +24,17 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
   }
 
   componentDidCatch(error: Error, info: ErrorInfo) {
-    console.error('App ErrorBoundary caught:', error, info);
+    reportClientError('react_boundary', error, info.componentStack ?? undefined);
+    if (!import.meta.env.PROD) {
+      console.error('App ErrorBoundary caught:', error, info);
+    }
   }
 
   render() {
     if (this.state.hasError) {
+      const displayMessage = import.meta.env.PROD
+        ? 'نعتذر عن هذا الخلل المؤقت. يمكنك إعادة تحميل الصفحة للمتابعة بأمان. / A temporary error occurred. Please reload to continue safely.'
+        : this.state.message;
       return (
         <div className="min-h-screen flex items-center justify-center bg-slate-50 dm-canvas p-6">
           <div className="max-w-md w-full rounded-2xl border border-slate-200 bg-white dm-card p-6 space-y-4">
@@ -35,7 +42,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
               حدث خطأ غير متوقع / Something went wrong
             </h2>
             <p className="text-xs text-slate-600 dark:text-slate-300 break-words">
-              {this.state.message}
+              {displayMessage}
             </p>
             <button
               type="button"

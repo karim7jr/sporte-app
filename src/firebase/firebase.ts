@@ -91,7 +91,11 @@ async function testConnection() {
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
       return;
     }
-    if (error instanceof Error && error.message.includes('the client is offline')) {
+    if (
+      !import.meta.env.PROD &&
+      error instanceof Error &&
+      error.message.includes('the client is offline')
+    ) {
       console.error('Please check your Firebase configuration.');
     }
   }

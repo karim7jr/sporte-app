@@ -77,32 +77,11 @@ export function useOfflineSync({
     }
   }, [activeTraineeUid, onSyncFatalError]);
 
-  // Register Service Worker and hydrate catalog + cached history once on mount
+  // Register Service Worker and hydrate catalog + cached history during idle after first paint
   useEffect(() => {
-    if (import.meta.env.DEV) {
-      if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
-        void navigator.serviceWorker
-          .register('/dev-sw.js', { scope: '/' })
-          .then(() => setSwReady(true))
-          .catch(() => {
-            // Ignore SW registration failure in restricted frames
-          });
-      }
-    } else {
-      try {
-        registerSW({
-          immediate: true,
-          onRegisteredSW() {
-            setSwReady(true);
-          },
-          onOfflineReady() {
-            setSwReady(true);
-          },
-        });
-      } catch {
-        // Ignore registration issues in unsupported environments
-      }
-    }
+    let cancelled = false;
+    let idleTimer: number | null = null;
+    let idleHandle: number | null = null;
 
     const handleSwMessage = (event: MessageEvent) => {
       if (
@@ -116,33 +95,94 @@ export function useOfflineSync({
       navigator.serviceWorker.addEventListener('message', handleSwMessage);
     }
 
-    void syncCatalogToServiceWorkerCache().then((ok) => {
-      if (ok) setCatalogCached(true);
-    });
-
-    if (!hydratedRef.current) {
-      hydratedRef.current = true;
-      void readCachedHistory().then((cached) => {
-        if (cached.length > 0 && onHydrateCachedHistory) {
-          onHydrateCachedHistory(cached);
+    const runBackgroundCacheSetup = () => {
+      if (cancelled) return;
+      if (import.meta.env.DEV) {
+        if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+          void navigator.serviceWorker
+            .register('/dev-sw.js', { scope: '/' })
+            .then(() => {
+              if (!cancelled) setSwReady(true);
+            })
+            .catch(() => {
+              // Ignore SW registration failure in restricted frames
+            });
         }
+      } else {
+        try {
+          registerSW({
+            immediate: true,
+            onRegisteredSW() {
+              if (!cancelled) setSwReady(true);
+            },
+            onOfflineReady() {
+              if (!cancelled) setSwReady(true);
+            },
+          });
+        } catch {
+          // Ignore registration issues in unsupported environments
+        }
+      }
+
+      void syncCatalogToServiceWorkerCache().then((ok) => {
+        if (ok && !cancelled) setCatalogCached(true);
       });
+
+      if (!hydratedRef.current) {
+        hydratedRef.current = true;
+        void readCachedHistory().then((cached) => {
+          if (!cancelled && cached.length > 0 && onHydrateCachedHistory) {
+            onHydrateCachedHistory(cached);
+          }
+        });
+      }
+    };
+
+    const scheduleIdleSetup = () => {
+      if (cancelled) return;
+      const win = window as Window & {
+        requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+        cancelIdleCallback?: (id: number) => void;
+      };
+      if (typeof win.requestIdleCallback === 'function') {
+        idleHandle = win.requestIdleCallback(runBackgroundCacheSetup, {
+          timeout: 3200,
+        });
+      } else {
+        idleTimer = window.setTimeout(runBackgroundCacheSetup, 2200);
+      }
+    };
+
+    if (typeof document !== 'undefined' && document.readyState === 'complete') {
+      scheduleIdleSetup();
+    } else if (typeof window !== 'undefined') {
+      window.addEventListener('load', scheduleIdleSetup, { once: true });
     }
 
     return () => {
+      cancelled = true;
+      if (typeof window !== 'undefined') {
+        window.removeEventListener('load', scheduleIdleSetup);
+        const win = window as Window & { cancelIdleCallback?: (id: number) => void };
+        if (idleHandle !== null) win.cancelIdleCallback?.(idleHandle);
+        if (idleTimer !== null) window.clearTimeout(idleTimer);
+      }
       if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
         navigator.serviceWorker.removeEventListener('message', handleSwMessage);
       }
     };
   }, [onHydrateCachedHistory, triggerSync]);
 
-  // Mirror workout history changes into Service Worker Cache Storage
+  // Mirror workout history changes into Service Worker Cache Storage during idle
   useEffect(() => {
-    void syncHistoryToServiceWorkerCache(workoutHistory).then((ok) => {
-      if (ok) {
-        setHistoryCachedCount(workoutHistory.length);
-      }
-    });
+    const timer = window.setTimeout(() => {
+      void syncHistoryToServiceWorkerCache(workoutHistory).then((ok) => {
+        if (ok) {
+          setHistoryCachedCount(workoutHistory.length);
+        }
+      });
+    }, 1500);
+    return () => window.clearTimeout(timer);
   }, [workoutHistory]);
 
   // Track online/offline state and flush pending changes upon reconnection

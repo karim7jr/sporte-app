@@ -30,8 +30,8 @@ import {
   X,
 } from 'lucide-react';
 import { DEFAULT_ANDROID_APK_URL } from '../domain/appVersion';
-import { getStrings } from '../domain/i18n';
-import { PaidPlanTier } from '../domain/monetization';
+import { getWebsiteStrings } from '../domain/i18nWebsite';
+import type { PaidPlanTier } from '../domain/monetization';
 import { Language, ThemeMode } from '../domain/types';
 import { usePWAInstall } from '../hooks/usePWAInstall';
 import { getCached, invalidateCache, setCached } from '../storage/smartCache';
@@ -64,7 +64,7 @@ export function DownloadWebsitePage({
   onOpenDeleteAccount,
   onOpenSupport,
 }: DownloadWebsitePageProps) {
-  const t = getStrings(lang);
+  const t = getWebsiteStrings(lang);
   const w = t.website;
   const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
   const [coverFailed, setCoverFailed] = useState(false);
@@ -132,12 +132,6 @@ export function DownloadWebsitePage({
 
     void loadApkUrl(false);
 
-    const idleTimer = window.setTimeout(() => {
-      if (!cancelled) {
-        void resolveFromFirestore(false);
-      }
-    }, 4500);
-
     const onReleaseUpdated = () => {
       void resolveFromFirestore(true).then((found) => {
         if (!found && !cancelled) {
@@ -148,7 +142,6 @@ export function DownloadWebsitePage({
     window.addEventListener('app-release-config-updated', onReleaseUpdated);
     return () => {
       cancelled = true;
-      window.clearTimeout(idleTimer);
       window.removeEventListener('app-release-config-updated', onReleaseUpdated);
     };
   }, [configuredApkUrl]);
@@ -227,7 +220,7 @@ export function DownloadWebsitePage({
                 type="image/webp"
               />
               <img
-                src="/app-logo.png"
+                src="/app-logo-xs.webp"
                 alt={t.appName}
                 width={36}
                 height={36}
@@ -313,18 +306,23 @@ export function DownloadWebsitePage({
           {!coverFailed ? (
             <picture>
               <source
-                srcSet="/hero-cover-sm.webp 720w, /hero-cover.webp 1280w"
-                sizes="(max-width: 640px) 100vw, 1152px"
+                media="(max-width: 640px)"
+                srcSet="/hero-cover-sm.webp"
+                type="image/webp"
+              />
+              <source
+                media="(min-width: 641px)"
+                srcSet="/hero-cover.webp"
                 type="image/webp"
               />
               <img
-                src="/assets/aistudio/4003324e-5c24-4e69-98ba-daf9e6f41697_b11a0125.jpeg"
+                src="/hero-cover.webp"
                 alt={w.heroTitle}
                 width={1280}
                 height={714}
                 loading="eager"
                 fetchPriority="high"
-                decoding="async"
+                decoding="sync"
                 referrerPolicy="no-referrer"
                 onError={() => setCoverFailed(true)}
                 className="absolute inset-0 h-full w-full object-cover object-center opacity-80"
@@ -350,7 +348,7 @@ export function DownloadWebsitePage({
                   type="image/webp"
                 />
                 <img
-                  src="/app-logo.png"
+                  src="/app-logo-thumb.webp"
                   alt={t.appName}
                   width={96}
                   height={96}
@@ -456,7 +454,7 @@ export function DownloadWebsitePage({
         {/* What's New in v2.1.0 Release Section */}
         <section
           id="whats-new"
-          className="rounded-3xl border border-teal-200 dark:border-teal-900/70 bg-teal-50/50 dark:bg-teal-950/20 p-6 sm:p-8 space-y-6"
+          className="cv-auto rounded-3xl border border-teal-200 dark:border-teal-900/70 bg-teal-50/50 dark:bg-teal-950/20 p-6 sm:p-8 space-y-6"
         >
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
             <div className="space-y-1.5 max-w-2xl">
@@ -509,7 +507,7 @@ export function DownloadWebsitePage({
         </section>
 
         {/* Plans & 1-Month Free Trial Section */}
-        <section id="plans" className="space-y-6">
+        <section id="plans" className="cv-auto space-y-6">
           <div className="space-y-2 max-w-2xl">
             <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-slate-50">
               {w.plansTitle}
@@ -609,7 +607,7 @@ export function DownloadWebsitePage({
         </section>
 
         {/* Core Features Grid */}
-        <section id="features" className="space-y-6">
+        <section id="features" className="cv-auto space-y-6">
           <div className="space-y-2 max-w-2xl">
             <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-slate-50">
               {w.featuresTitle}
@@ -645,7 +643,7 @@ export function DownloadWebsitePage({
         {/* Simple Consumer Install Guide */}
         <section
           id="install"
-          className="rounded-3xl border border-slate-200 bg-white dm-card p-6 sm:p-8 space-y-6"
+          className="cv-auto rounded-3xl border border-slate-200 bg-white dm-card p-6 sm:p-8 space-y-6"
         >
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="space-y-1.5 min-w-0">
@@ -700,7 +698,7 @@ export function DownloadWebsitePage({
       </main>
 
       {/* Quiet Footer */}
-      <footer className="border-t border-slate-200 dark:border-[#1d2738] bg-white/70 dm-card-muted">
+      <footer className="cv-auto-sm border-t border-slate-200 dark:border-[#1d2738] bg-white/70 dm-card-muted">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 py-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs sm:text-sm text-slate-600 dark:text-slate-300">
           <div className="flex flex-wrap items-center justify-center sm:justify-start gap-4">
             <p>{w.footerCopyright}</p>

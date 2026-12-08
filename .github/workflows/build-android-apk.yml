@@ -41,28 +41,36 @@ jobs:
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           KEYSTORE_ALIAS: ${{ secrets.KEYSTORE_ALIAS || 'strengthfitness' }}
-          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD || 'strengthfit2026' }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD || 'strengthfit2026' }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           if [ -n "${ANDROID_KEYSTORE_BASE64}" ]; then
+            if [ -z "${KEYSTORE_PASSWORD}" ] || [ -z "${KEY_PASSWORD}" ]; then
+              echo "Error: KEYSTORE_PASSWORD and KEY_PASSWORD secrets are required when ANDROID_KEYSTORE_BASE64 is configured."
+              exit 1
+            fi
             echo "${ANDROID_KEYSTORE_BASE64}" | base64 --decode > strength-fitness-release.keystore
-          elif [ ! -f strength-fitness-release.keystore ]; then
+          else
+            EPHEMERAL_PASS=$(openssl rand -hex 16)
+            echo "::add-mask::${EPHEMERAL_PASS}"
+            echo "KEYSTORE_PASSWORD=${EPHEMERAL_PASS}" >> "$GITHUB_ENV"
+            echo "KEY_PASSWORD=${EPHEMERAL_PASS}" >> "$GITHUB_ENV"
             keytool -genkeypair -v \
               -keystore strength-fitness-release.keystore \
               -alias "${KEYSTORE_ALIAS}" \
               -keyalg RSA \
               -keysize 2048 \
               -validity 10000 \
-              -storepass "${KEYSTORE_PASSWORD}" \
-              -keypass "${KEY_PASSWORD}" \
+              -storepass "${EPHEMERAL_PASS}" \
+              -keypass "${EPHEMERAL_PASS}" \
               -dname "CN=Strength and fitness, OU=Mobile, O=Strength and fitness, L=Riyadh, S=Riyadh, C=SA"
           fi
 
       - name: Build signed Android App Bundle (.aab) and APK via Bubblewrap
         working-directory: android-apk
         env:
-          BUBBLEWRAP_KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD || 'strengthfit2026' }}
-          BUBBLEWRAP_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD || 'strengthfit2026' }}
+          BUBBLEWRAP_KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD || env.KEYSTORE_PASSWORD }}
+          BUBBLEWRAP_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD || env.KEY_PASSWORD }}
           KEYSTORE_ALIAS: ${{ secrets.KEYSTORE_ALIAS || 'strengthfitness' }}
         run: |
           mkdir -p ~/.bubblewrap
@@ -98,7 +106,7 @@ jobs:
         working-directory: android-apk
         env:
           KEYSTORE_ALIAS: ${{ secrets.KEYSTORE_ALIAS || 'strengthfitness' }}
-          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD || 'strengthfit2026' }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD || env.KEYSTORE_PASSWORD }}
         run: |
           SHA256=$(keytool -list -v -keystore strength-fitness-release.keystore -alias "${KEYSTORE_ALIAS}" -storepass "${KEYSTORE_PASSWORD}" | grep -m1 "SHA256:" | sed 's/.*SHA256:[[:space:]]*//')
           echo "### Google Play Release Summary" >> "$GITHUB_STEP_SUMMARY"

@@ -2,7 +2,10 @@ node_modules/
 build/
 dist/
 coverage/
+backups/
 .DS_Store
 *.log
+*.keystore
+*.jks
 .env*
 !.env.example

@@ -571,11 +571,11 @@ export function TodayTab({
         </button>
       </section>
 
-      {/* Active Reminder Alert Banner (when user is on Daily or Progress views) */}
+      {/* Active Reminder Alert Banner (floating overlay to prevent CLS) */}
       {workspaceView !== 'tools' && activeReminderAlert && (
         <div
           role="status"
-          className="animate-card-enter rounded-2xl border border-teal-200 dark:border-teal-800/70 bg-teal-50/90 dark:bg-[#10252b] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+          className="animate-card-enter fixed top-16 sm:top-20 inset-x-4 z-40 max-w-2xl mx-auto rounded-2xl border border-teal-200 dark:border-teal-800/70 bg-teal-50/95 dark:bg-[#10252b]/95 backdrop-blur-md shadow-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
         >
           <div className="flex items-start gap-2.5 min-w-0">
             {activeReminderAlert.type === 'water' ? (
@@ -769,7 +769,7 @@ export function TodayTab({
             </div>
 
             {/* 2. Meal Log & Weight Tracker */}
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            <div className="cv-auto grid grid-cols-1 lg:grid-cols-12 gap-6">
               <section className="lg:col-span-7 rounded-2xl border border-slate-200 bg-white dm-card p-5 sm:p-6 space-y-5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
@@ -1093,7 +1093,7 @@ export function TodayTab({
               onNavigateToRecipes ||
               onNavigateToRunTracker ||
               onOpenAssistant) && (
-              <section className="space-y-3">
+              <section className="cv-auto space-y-3">
                 <h2 className="text-sm font-semibold text-slate-700 dark:text-slate-300">
                   {t.quickShortcutsTitle}
                 </h2>
@@ -1242,7 +1242,9 @@ export function TodayTab({
             )}
 
             {/* 4. Daily Fitness Tip */}
-            <DailyFitnessTipCard lang={lang} />
+            <div className="cv-auto-sm">
+              <DailyFitnessTipCard lang={lang} />
+            </div>
           </>
         )}
 
@@ -1395,12 +1397,14 @@ export function TodayTab({
       </div>
 
       {/* Responsive Google AdSense Banner (Free Tier Only) */}
-      <GoogleAdSenseBanner
-        lang={lang}
-        planTier={planTier}
-        placementIndex={0}
-        onOpenProModal={onOpenProModal}
-      />
+      <div className="cv-auto-sm">
+        <GoogleAdSenseBanner
+          lang={lang}
+          planTier={planTier}
+          placementIndex={0}
+          onOpenProModal={onOpenProModal}
+        />
+      </div>
     </div>
   );
 }

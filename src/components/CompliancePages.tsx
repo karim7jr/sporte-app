@@ -56,7 +56,7 @@ function ComplianceHeader({
           <picture className="shrink-0">
             <source srcSet="/app-logo-thumb.webp" type="image/webp" />
             <img
-              src="/app-logo.png"
+              src="/app-logo.webp"
               alt="Strength and fitness"
               width={28}
               height={28}

@@ -23,6 +23,8 @@ import { invalidateCachePrefix } from './smartCache';
 
 const STORAGE_KEY = 'strength_fitness_app_data_v1';
 const LEGACY_STORAGE_KEY = 'qowafit_app_data_v1';
+const PRE_MIGRATION_BACKUP_KEY = 'strength_fitness_app_data_backup_pre_migration';
+export const CURRENT_SCHEMA_VERSION = 2;
 
 export const DEFAULT_REMINDER_SETTINGS: ReminderSettings = {
   waterEnabled: false,
@@ -35,6 +37,7 @@ export const DEFAULT_REMINDER_SETTINGS: ReminderSettings = {
 };
 
 export interface AppPersistedData {
+  schemaVersion?: number;
   language: Language;
   theme: ThemeMode;
   weightUnit: WeightUnit;
@@ -59,6 +62,7 @@ export interface AppPersistedData {
 }
 
 const DEFAULT_DATA: AppPersistedData = {
+  schemaVersion: CURRENT_SCHEMA_VERSION,
   language: 'ar',
   theme: 'light',
   weightUnit: 'kg',
@@ -209,6 +213,25 @@ export function loadAppData(): AppPersistedData {
       localStorage.getItem(LEGACY_STORAGE_KEY);
     if (!raw) return DEFAULT_DATA;
     const parsed = JSON.parse(raw) as Partial<AppPersistedData>;
+    const storedVersion =
+      typeof parsed.schemaVersion === 'number' && Number.isFinite(parsed.schemaVersion)
+        ? parsed.schemaVersion
+        : 1;
+    if (storedVersion < CURRENT_SCHEMA_VERSION) {
+      try {
+        localStorage.setItem(
+          PRE_MIGRATION_BACKUP_KEY,
+          JSON.stringify({
+            backedUpAt: Date.now(),
+            fromVersion: storedVersion,
+            toVersion: CURRENT_SCHEMA_VERSION,
+            raw,
+          })
+        );
+      } catch {
+        // Ignore storage quota issues while snapshotting pre-migration backup
+      }
+    }
     const rawGoal = parsed.weeklyWorkoutGoal;
     const weeklyWorkoutGoal =
       typeof rawGoal === 'number' && Number.isFinite(rawGoal)
@@ -231,6 +254,7 @@ export function loadAppData(): AppPersistedData {
         ? parsed.planTier
         : 'free';
     return {
+      schemaVersion: CURRENT_SCHEMA_VERSION,
       language: parsed.language === 'en' ? 'en' : 'ar',
       theme: parsed.theme === 'dark' ? 'dark' : 'light',
       weightUnit: parsed.weightUnit === 'lbs' ? 'lbs' : 'kg',
@@ -265,9 +289,37 @@ export function loadAppData(): AppPersistedData {
 
 export function saveAppData(data: AppPersistedData) {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+    localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({ ...data, schemaVersion: CURRENT_SCHEMA_VERSION })
+    );
   } catch {
     // Ignore storage quota errors
+  }
+}
+
+export function exportStorageBackupJson(): string | null {
+  try {
+    return (
+      localStorage.getItem(STORAGE_KEY) ??
+      localStorage.getItem(LEGACY_STORAGE_KEY)
+    );
+  } catch {
+    return null;
+  }
+}
+
+export function restorePreMigrationBackup(): boolean {
+  try {
+    const snap = localStorage.getItem(PRE_MIGRATION_BACKUP_KEY);
+    if (!snap) return false;
+    const parsed = JSON.parse(snap) as { raw?: unknown };
+    if (typeof parsed.raw !== 'string' || !parsed.raw.trim()) return false;
+    JSON.parse(parsed.raw);
+    localStorage.setItem(STORAGE_KEY, parsed.raw);
+    return true;
+  } catch {
+    return false;
   }
 }
 
@@ -275,6 +327,7 @@ export function clearAllLocalAppData(): AppPersistedData {
   try {
     localStorage.removeItem(STORAGE_KEY);
     localStorage.removeItem(LEGACY_STORAGE_KEY);
+    localStorage.removeItem(PRE_MIGRATION_BACKUP_KEY);
   } catch {
     // Ignore storage cleanup errors
   }

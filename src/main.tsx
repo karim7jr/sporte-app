@@ -1,8 +1,8 @@
 import { createRoot } from 'react-dom/client';
-import App from './App.tsx';
 import { ErrorBoundary } from './components/ErrorBoundary.tsx';
-import { ensureLanguageStrings } from './domain/i18n.ts';
 import './index.css';
+
+type InitialRouteKind = 'website' | 'privacy' | 'delete-account' | 'app';
 
 function detectSavedLanguage(): 'ar' | 'en' {
   try {
@@ -19,35 +19,84 @@ function detectSavedLanguage(): 'ar' | 'en' {
   return 'ar';
 }
 
-function prefetchInitialRouteChunk(): void {
+function detectInitialRouteKind(): InitialRouteKind {
   const path = window.location.pathname.replace(/\/+$/, '');
   const siteParam = new URLSearchParams(window.location.search).get('site');
+  if (path === '/privacy-policy' || path === '/privacy') {
+    return 'privacy';
+  }
+  if (path === '/delete-account') {
+    return 'delete-account';
+  }
   if (path === '/download' || path === '/website' || siteParam === '1') {
-    void import('./components/DownloadWebsitePage');
-    return;
+    return 'website';
   }
-  if (path === '/privacy-policy' || path === '/privacy' || path === '/delete-account') {
-    void import('./components/CompliancePages');
-    return;
-  }
-  const tabParam = new URLSearchParams(window.location.search).get('tab');
-  if (path === '' || path === '/today' || (!tabParam && !path)) {
-    void import('./components/TodayTab');
-  }
+  return 'app';
 }
 
-function mountApp() {
-  createRoot(document.getElementById('root')!).render(
+async function bootstrap() {
+  const rootEl = document.getElementById('root')!;
+  const routeKind = detectInitialRouteKind();
+  const initialLang = detectSavedLanguage();
+
+  if (routeKind === 'website') {
+    const [{ WebsitePortalShell }, { ensureWebsiteLanguageStrings }] =
+      await Promise.all([
+        import('./components/WebsitePortalShell.tsx'),
+        import('./domain/i18nWebsite.ts'),
+      ]);
+    if (initialLang === 'en') {
+      await ensureWebsiteLanguageStrings('en');
+    }
+    createRoot(rootEl).render(
+      <ErrorBoundary>
+        <WebsitePortalShell />
+      </ErrorBoundary>
+    );
+    return;
+  }
+
+  if (routeKind === 'privacy' || routeKind === 'delete-account') {
+    const [{ CompliancePortalShell }, { ensureLanguageStrings }] =
+      await Promise.all([
+        import('./components/CompliancePortalShell.tsx'),
+        import('./domain/i18n.ts'),
+      ]);
+    if (initialLang === 'en') {
+      await ensureLanguageStrings('en');
+    }
+    createRoot(rootEl).render(
+      <ErrorBoundary>
+        <CompliancePortalShell initialPage={routeKind} />
+      </ErrorBoundary>
+    );
+    return;
+  }
+
+  const [{ default: App }, { ensureLanguageStrings }] = await Promise.all([
+    import('./App.tsx'),
+    import('./domain/i18n.ts'),
+  ]);
+  if (initialLang === 'en') {
+    await ensureLanguageStrings('en');
+  }
+
+  createRoot(rootEl).render(
     <ErrorBoundary>
       <App />
     </ErrorBoundary>
   );
 }
 
-prefetchInitialRouteChunk();
-const initialLang = detectSavedLanguage();
-if (initialLang === 'en') {
-  void ensureLanguageStrings('en').finally(mountApp);
-} else {
-  mountApp();
-}
+void bootstrap().finally(() => {
+  const schedule =
+    typeof window !== 'undefined' && 'requestIdleCallback' in window
+      ? (cb: () => void) =>
+          (window as unknown as { requestIdleCallback: (fn: () => void) => void }).requestIdleCallback(cb)
+      : (cb: () => void) => setTimeout(cb, 1500);
+  schedule(() => {
+    void import('./utils/errorReporter.ts').then(({ installGlobalErrorHandlers }) => {
+      installGlobalErrorHandlers();
+    });
+  });
+});

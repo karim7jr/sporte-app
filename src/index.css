@@ -36,6 +36,7 @@
   html {
     font-family: var(--font-sans);
     scroll-behavior: smooth;
+    scrollbar-gutter: stable;
   }
 
   .tabular-nums {
@@ -263,6 +264,16 @@
     .card-hover:hover {
       transform: none !important;
     }
+  }
+
+  .cv-auto {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 480px;
+  }
+
+  .cv-auto-sm {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 180px;
   }
 }
 

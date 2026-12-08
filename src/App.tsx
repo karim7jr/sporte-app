@@ -70,26 +70,24 @@ const SmartAssistantDrawer = lazy(() =>
 const SupportModal = lazy(() =>
   import('./components/SupportModal').then((m) => ({ default: m.SupportModal }))
 );
-const TodayTab = lazy(() =>
-  import('./components/TodayTab').then((m) => ({ default: m.TodayTab }))
-);
+import { TodayTab } from './components/TodayTab';
 const WorkoutTab = lazy(() =>
   import('./components/WorkoutTab').then((m) => ({ default: m.WorkoutTab }))
 );
 
 function AppChunkFallback() {
   return (
-    <div className="space-y-4 py-2">
-      <div className="h-32 rounded-2xl border border-slate-200 bg-white dm-card animate-pulse" />
-      <div className="h-56 rounded-2xl border border-slate-200 bg-white dm-card animate-pulse" />
+    <div className="min-h-[85vh] space-y-4 py-2">
+      <div className="h-44 rounded-2xl border border-slate-200 bg-white dm-card animate-pulse" />
+      <div className="h-64 rounded-2xl border border-slate-200 bg-white dm-card animate-pulse" />
     </div>
   );
 }
 
 function FullScreenRouteFallback() {
   return (
-    <div className="min-h-screen bg-slate-50 dm-canvas flex items-center justify-center p-6">
-      <div className="w-full max-w-2xl space-y-4">
+    <div className="min-h-screen bg-slate-50 dm-canvas p-4 sm:p-6">
+      <div className="max-w-6xl mx-auto space-y-4">
         <div className="h-14 rounded-2xl border border-slate-200 bg-white dm-card animate-pulse" />
         <div className="h-64 rounded-2xl border border-slate-200 bg-white dm-card animate-pulse" />
       </div>
@@ -99,10 +97,9 @@ function FullScreenRouteFallback() {
 import type { WorkoutTemplate } from './domain/exerciseCatalog';
 import { ParsedHealthRecord } from './domain/healthImport';
 import { ensureLanguageStrings, getStrings } from './domain/i18n';
-import {
+import type {
   PaidPlanTier,
   SupportTicketCategory,
-  verifyStripeCheckoutSession,
 } from './domain/monetization';
 import { getLocalEpochDay, MAX_DAILY_WATER_ML } from './domain/nutrition';
 import {
@@ -139,6 +136,29 @@ import {
 } from './storage/fitnessStore';
 
 type AppRoute = 'app' | 'website' | 'privacy' | 'delete-account';
+
+const AUTH_HINT_STORAGE_KEY = 'sf_has_auth_hint';
+
+function readAuthHint(): boolean {
+  try {
+    return typeof localStorage !== 'undefined' && localStorage.getItem(AUTH_HINT_STORAGE_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function writeAuthHint(signedIn: boolean): void {
+  try {
+    if (typeof localStorage === 'undefined') return;
+    if (signedIn) {
+      localStorage.setItem(AUTH_HINT_STORAGE_KEY, '1');
+    } else {
+      localStorage.removeItem(AUTH_HINT_STORAGE_KEY);
+    }
+  } catch {
+    // Ignore restricted storage contexts
+  }
+}
 
 function detectAppRoute(): AppRoute {
   if (typeof window === 'undefined') return 'app';
@@ -245,6 +265,7 @@ export default function App() {
     const initialRoute = detectAppRoute();
     const openParam = new URLSearchParams(window.location.search).get('open');
     return (
+      readAuthHint() ||
       initialTab === 'coach' ||
       initialRoute === 'delete-account' ||
       openParam === 'pro' ||
@@ -468,7 +489,10 @@ export default function App() {
     if (paymentState === 'success' && sessionId) {
       let active = true;
       setPaymentStatusBanner('verifying');
-      void verifyStripeCheckoutSession(sessionId)
+      void import('./domain/monetization')
+        .then(({ verifyStripeCheckoutSession }) =>
+          verifyStripeCheckoutSession(sessionId)
+        )
         .then((result) => {
           if (!active) return;
           if (result.verified && result.subscription) {
@@ -557,20 +581,21 @@ export default function App() {
       return;
     }
 
-    const win = window as Window & {
-      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
-      cancelIdleCallback?: (id: number) => void;
+    const triggerAuth = () => {
+      setAuthRequested(true);
     };
-    if (typeof win.requestIdleCallback === 'function') {
-      const idleId = win.requestIdleCallback(() => setAuthRequested(true), {
-        timeout: 1800,
+    const interactionEvents: Array<keyof WindowEventMap> = ['pointerdown', 'keydown'];
+    interactionEvents.forEach((evt) => {
+      window.addEventListener(evt, triggerAuth, { once: true, passive: true });
+    });
+
+    const timer = window.setTimeout(triggerAuth, 6000);
+    return () => {
+      window.clearTimeout(timer);
+      interactionEvents.forEach((evt) => {
+        window.removeEventListener(evt, triggerAuth);
       });
-      return () => {
-        win.cancelIdleCallback?.(idleId);
-      };
-    }
-    const timer = window.setTimeout(() => setAuthRequested(true), 1200);
-    return () => window.clearTimeout(timer);
+    };
   }, [
     isApkAuthMode,
     authRequested,
@@ -614,6 +639,7 @@ export default function App() {
           .getRedirectResult(auth)
           .then((res) => {
             if (mounted && res?.user) {
+              writeAuthHint(true);
               setFirebaseUser(res.user);
               setRedirectAuthError(null);
             }
@@ -631,6 +657,7 @@ export default function App() {
 
         unsubAuth = firebaseAuthMod.onAuthStateChanged(auth, (user) => {
           if (!mounted) return;
+          writeAuthHint(Boolean(user));
           setFirebaseUser(user);
           authSettled = true;
           if (!user) {
@@ -966,6 +993,7 @@ export default function App() {
       loadFirebaseAuthClient(),
     ]);
     clearAccountCaches(firebaseUser?.uid);
+    writeAuthHint(false);
     await signOut(auth);
   };
 
@@ -983,6 +1011,7 @@ export default function App() {
       try {
         await deleteOwnAccountAndCloudData(currentUser, accountRef.current ?? account);
         lastSyncedSnapshotRef.current = '';
+        writeAuthHint(false);
         setAccount(null);
         setFirebaseUser(null);
         setAccountLoadError(null);
@@ -1723,7 +1752,7 @@ export default function App() {
                 type="image/webp"
               />
               <img
-                src="/app-logo.png"
+                src="/app-logo-xs.webp"
                 alt={t.appName}
                 width={32}
                 height={32}
@@ -1796,7 +1825,7 @@ export default function App() {
         {activeTab !== 'today' && smartReminders.activeAlert && (
           <div
             role="status"
-            className="animate-card-enter mb-5 rounded-2xl border border-teal-200 dark:border-teal-800/70 bg-teal-50/90 dark:bg-[#10252b] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+            className="animate-card-enter fixed top-16 sm:top-20 inset-x-4 z-40 max-w-2xl mx-auto rounded-2xl border border-teal-200 dark:border-teal-800/70 bg-teal-50/95 dark:bg-[#10252b]/95 backdrop-blur-md shadow-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
           >
             <div className="min-w-0">
               <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">
@@ -2058,7 +2087,7 @@ export default function App() {
         )}
         </Suspense>
         </div>
-        <footer className="mt-10 pt-5 border-t border-slate-200 dark:border-[#1d2738] flex flex-wrap items-center justify-between gap-3 text-xs text-slate-600 dark:text-slate-300">
+        <footer className="cv-auto-sm mt-10 pt-5 border-t border-slate-200 dark:border-[#1d2738] flex flex-wrap items-center justify-between gap-3 text-xs text-slate-600 dark:text-slate-300">
           <span>{t.website.footerCopyright}</span>
           <div className="flex flex-wrap items-center gap-4">
             <a

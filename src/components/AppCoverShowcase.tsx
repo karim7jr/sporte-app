@@ -24,18 +24,23 @@ export function AppCoverShowcase({
       {!coverFailed ? (
         <picture>
           <source
-            srcSet="/hero-cover-sm.webp 720w, /hero-cover.webp 1280w"
-            sizes="(max-width: 640px) 100vw, 1152px"
+            media="(max-width: 640px)"
+            srcSet="/hero-cover-sm.webp"
+            type="image/webp"
+          />
+          <source
+            media="(min-width: 641px)"
+            srcSet="/hero-cover.webp"
             type="image/webp"
           />
           <img
-            src="/assets/aistudio/4003324e-5c24-4e69-98ba-daf9e6f41697_b11a0125.jpeg"
+            src="/hero-cover.webp"
             alt={cover.title}
             width={1280}
             height={714}
             loading="eager"
             fetchPriority="high"
-            decoding="async"
+            decoding="sync"
             referrerPolicy="no-referrer"
             onError={() => setCoverFailed(true)}
             className="absolute inset-0 h-full w-full object-cover object-center opacity-85"
@@ -63,7 +68,7 @@ export function AppCoverShowcase({
               type="image/webp"
             />
             <img
-              src="/app-logo.png"
+              src="/app-logo-thumb.webp"
               alt={t.appName}
               width={64}
               height={64}

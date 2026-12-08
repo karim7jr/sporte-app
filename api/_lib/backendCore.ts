@@ -384,6 +384,13 @@ export function parsePaymentMethod(raw: unknown): PaymentMethodId {
   return 'card';
 }
 
+function timingSafeEqualString(a: string, b: string): boolean {
+  const bufA = Buffer.from(a, 'utf8');
+  const bufB = Buffer.from(b, 'utf8');
+  if (bufA.length !== bufB.length) return false;
+  return crypto.timingSafeEqual(bufA, bufB);
+}
+
 function getFreeSubscriptionCodeSet(): Set<string> {
   const raw = (process.env.FREE_SUBSCRIPTION_CODES ?? '').trim();
   const set = new Set<string>();
@@ -417,7 +424,13 @@ export function normalizePromoCode(raw: unknown): {
   if (!clean) {
     return { code: '', discountPercent: 0, valid: false };
   }
-  if (getFreeSubscriptionCodeSet().has(clean)) {
+  let matchedFreeCode = false;
+  for (const secretCode of getFreeSubscriptionCodeSet()) {
+    if (timingSafeEqualString(clean, secretCode)) {
+      matchedFreeCode = true;
+    }
+  }
+  if (matchedFreeCode) {
     return {
       code: clean,
       discountPercent: 100,
@@ -501,20 +514,33 @@ export function resolveSafeBaseUrl(
   fallbackPort = 3000
 ): string {
   const configured = (process.env.APP_URL ?? '').trim();
-  if (configured && /^https?:\/\/[a-z0-9.-]+(:\d+)?(\/.*)?$/i.test(configured)) {
-    return configured.replace(/\/+$/, '');
+  if (configured && configured !== 'MY_APP_URL') {
+    try {
+      const parsed = new URL(configured);
+      if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+        const isLocal =
+          parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1';
+        if (!isLocal && parsed.protocol === 'http:') {
+          parsed.protocol = 'https:';
+        }
+        return parsed.origin;
+      }
+    } catch {
+      // Fallback to verified request host below
+    }
   }
-  const host = (hostHeader ?? '').trim();
-  const safeHost = /^[a-z0-9.-]+(:\d+)?$/i.test(host)
-    ? host
+  const firstHost = (hostHeader ?? '').split(',')[0].trim();
+  const safeHost = /^[a-z0-9.-]+(:\d{1,5})?$/i.test(firstHost)
+    ? firstHost
     : `localhost:${fallbackPort}`;
-  const rawProto = (protoHeader ?? '').split(',')[0].trim();
-  const proto =
-    rawProto === 'http'
-      ? 'http'
-      : safeHost.startsWith('localhost') || safeHost.startsWith('127.0.0.1')
-      ? 'http'
-      : 'https';
+  const isLocalHost =
+    safeHost.startsWith('localhost') || safeHost.startsWith('127.0.0.1');
+  const rawProto = (protoHeader ?? '').split(',')[0].trim().toLowerCase();
+  const proto = isLocalHost
+    ? rawProto === 'https'
+      ? 'https'
+      : 'http'
+    : 'https';
   return `${proto}://${safeHost}`;
 }
 
@@ -774,7 +800,7 @@ export async function verifyStripeSessionPayload(
   const body = (rawBody ?? {}) as { sessionId?: unknown };
   const sessionId =
     typeof body.sessionId === 'string' ? body.sessionId.trim() : '';
-  if (!/^cs_(test|live)_[a-zA-Z0-9]+$/.test(sessionId)) {
+  if (!/^cs_(test|live)_[a-zA-Z0-9]{10,120}$/.test(sessionId)) {
     return {
       status: 400,
       body: {
@@ -888,14 +914,12 @@ export function createSupportTicketPayload(rawBody: unknown): BackendResult<{
     appVersion?: unknown;
   };
 
-  const senderName =
-    typeof body.senderName === 'string'
-      ? body.senderName.trim().slice(0, 80)
+  const cleanSingleLine = (val: unknown, maxLen: number) =>
+    typeof val === 'string'
+      ? val.replace(/[\r\n\u0000-\u001F\u007F]+/g, ' ').trim().slice(0, maxLen)
       : '';
-  const contactEmail =
-    typeof body.contactEmail === 'string'
-      ? body.contactEmail.trim().slice(0, 254)
-      : '';
+  const senderName = cleanSingleLine(body.senderName, 80);
+  const contactEmail = cleanSingleLine(body.contactEmail, 254);
   const category =
     body.category === 'bug' ||
     body.category === 'billing' ||
@@ -903,14 +927,12 @@ export function createSupportTicketPayload(rawBody: unknown): BackendResult<{
     body.category === 'other'
       ? body.category
       : null;
-  const subject =
-    typeof body.subject === 'string' ? body.subject.trim().slice(0, 120) : '';
+  const subject = cleanSingleLine(body.subject, 120);
   const message =
-    typeof body.message === 'string' ? body.message.trim().slice(0, 1500) : '';
-  const appVersion =
-    typeof body.appVersion === 'string' && body.appVersion.trim()
-      ? body.appVersion.trim().slice(0, 24)
-      : APP_VERSION;
+    typeof body.message === 'string'
+      ? body.message.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]+/g, ' ').trim().slice(0, 1500)
+      : '';
+  const appVersion = cleanSingleLine(body.appVersion, 24) || APP_VERSION;
 
   if (!senderName) {
     return { status: 400, body: { error: 'Please enter your name.' } };
@@ -1139,3 +1161,126 @@ export async function generateAssistantChatPayload(
     };
   }
 }
+
+export function getRuntimeHealthPayload(rootDir = process.cwd()) {
+  const geminiConfigured = Boolean(
+    process.env.GEMINI_API_KEY?.trim() &&
+      process.env.GEMINI_API_KEY.trim() !== 'MY_GEMINI_API_KEY'
+  );
+  const stripeConfigured = Boolean(
+    process.env.STRIPE_SECRET_KEY?.trim().startsWith('sk_')
+  );
+  let distReady = false;
+  let firebaseConfigValid = false;
+  try {
+    distReady = fs.existsSync(path.resolve(rootDir, 'dist/index.html'));
+  } catch {
+    distReady = false;
+  }
+  try {
+    const fbPath = path.resolve(rootDir, 'firebase-applet-config.json');
+    if (fs.existsSync(fbPath)) {
+      const parsed = JSON.parse(fs.readFileSync(fbPath, 'utf8')) as {
+        projectId?: string;
+        firestoreDatabaseId?: string;
+      };
+      firebaseConfigValid = Boolean(
+        parsed.projectId && parsed.firestoreDatabaseId
+      );
+    }
+  } catch {
+    firebaseConfigValid = false;
+  }
+  const isProd =
+    (process.env.NODE_ENV ?? '').trim().toLowerCase() === 'production' ||
+    Boolean(process.env.VERCEL || process.env.K_SERVICE || process.env.K_REVISION);
+
+  return {
+    ok: true,
+    status: 'healthy' as const,
+    version: APP_VERSION,
+    buildCode: APP_BUILD_CODE,
+    environment: isProd ? 'production' : 'development',
+    timestamp: new Date().toISOString(),
+    uptimeSec: Math.round(process.uptime()),
+    env: {
+      GEMINI_API_KEY: geminiConfigured,
+      STRIPE_SECRET_KEY: stripeConfigured,
+    },
+    checks: {
+      distReady,
+      firebaseConfigValid,
+      geminiConfigured,
+      stripeConfigured,
+    },
+  };
+}
+
+export interface NormalizedClientErrorReport {
+  kind: 'react_boundary' | 'window_error' | 'unhandled_rejection';
+  message: string;
+  route: string;
+  release: string;
+  stackPreview?: string;
+}
+
+export function normalizeClientErrorReport(
+  rawBody: unknown
+): BackendResult<{ accepted?: boolean; errorCode?: string; error?: string }> & {
+  report?: NormalizedClientErrorReport;
+} {
+  if (!rawBody || typeof rawBody !== 'object' || Array.isArray(rawBody)) {
+    return {
+      status: 400,
+      body: {
+        errorCode: 'INVALID_REQUEST',
+        error: 'Invalid error report payload.',
+      },
+    };
+  }
+  const body = rawBody as Record<string, unknown>;
+  const rawKind = body.kind;
+  const kind: NormalizedClientErrorReport['kind'] =
+    rawKind === 'react_boundary' ||
+    rawKind === 'window_error' ||
+    rawKind === 'unhandled_rejection'
+      ? rawKind
+      : 'window_error';
+
+  const clean = (val: unknown, max: number) =>
+    typeof val === 'string'
+      ? val
+          .replace(/[\r\n\u0000-\u001F\u007F]+/g, ' ')
+          .replace(/Bearer\s+[A-Za-z0-9._-]+/gi, 'Bearer [REDACTED]')
+          .trim()
+          .slice(0, max)
+      : '';
+
+  const message = clean(body.message, 300);
+  if (!message) {
+    return {
+      status: 400,
+      body: {
+        errorCode: 'MISSING_MESSAGE',
+        error: 'Error message is required.',
+      },
+    };
+  }
+
+  const route = clean(body.route, 120) || '/';
+  const release = clean(body.release, 32) || APP_VERSION;
+  const stackPreview = clean(body.stackPreview, 500);
+
+  return {
+    status: 202,
+    body: { accepted: true },
+    report: {
+      kind,
+      message,
+      route,
+      release,
+      ...(stackPreview ? { stackPreview } : {}),
+    },
+  };
+}
+

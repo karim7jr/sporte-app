@@ -24,32 +24,37 @@ export function isRunningInsideNativeApk(): boolean {
   }
 }
 
+function detectStandaloneSync(nativeApk: boolean): boolean {
+  if (nativeApk) return true;
+  if (typeof window === 'undefined') return false;
+  return (
+    window.matchMedia('(display-mode: standalone)').matches ||
+    (window.navigator as unknown as { standalone?: boolean }).standalone === true
+  );
+}
+
 export function usePWAInstall() {
   const [deferredPrompt, setDeferredPrompt] =
     useState<BeforeInstallPromptEvent | null>(null);
-  const [isInstalled, setIsInstalled] = useState(false);
-  const [isNativeApk, setIsNativeApk] = useState(false);
-  const [isIOS, setIsIOS] = useState(false);
-  const [isAndroid, setIsAndroid] = useState(false);
-  const [isInIframe, setIsInIframe] = useState(false);
+  const [isNativeApk] = useState(() => isRunningInsideNativeApk());
+  const [isInstalled, setIsInstalled] = useState(() =>
+    detectStandaloneSync(isRunningInsideNativeApk())
+  );
+  const [isIOS] = useState(() =>
+    typeof window !== 'undefined'
+      ? /iphone|ipad|ipod/.test(window.navigator.userAgent.toLowerCase())
+      : false
+  );
+  const [isAndroid] = useState(() =>
+    typeof window !== 'undefined'
+      ? /android/.test(window.navigator.userAgent.toLowerCase())
+      : false
+  );
+  const [isInIframe] = useState(() =>
+    typeof window !== 'undefined' ? window.self !== window.top : false
+  );
 
   useEffect(() => {
-    const nativeApk = isRunningInsideNativeApk();
-    setIsNativeApk(nativeApk);
-
-    const isStandalone =
-      nativeApk ||
-      window.matchMedia('(display-mode: standalone)').matches ||
-      (window.navigator as unknown as { standalone?: boolean }).standalone === true;
-    setIsInstalled(isStandalone);
-
-    const userAgent = window.navigator.userAgent.toLowerCase();
-    const isIOSDevice = /iphone|ipad|ipod/.test(userAgent);
-    const isAndroidDevice = /android/.test(userAgent);
-    setIsIOS(isIOSDevice);
-    setIsAndroid(isAndroidDevice);
-    setIsInIframe(window.self !== window.top);
-
     const handleBeforeInstallPrompt = (e: Event) => {
       e.preventDefault();
       setDeferredPrompt(e as BeforeInstallPromptEvent);

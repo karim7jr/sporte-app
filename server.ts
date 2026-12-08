@@ -1,5 +1,6 @@
 import 'dotenv/config';
 import express from 'express';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -10,12 +11,24 @@ import {
   getApkStatusPayload,
   getAppVersionPayload,
   getPaymentsConfigPayload,
+  getRuntimeHealthPayload,
+  normalizeClientErrorReport,
   resolveSafeBaseUrl,
   validatePromoPayload,
   verifyStripeSessionPayload,
 } from './api/_lib/backendCore.ts';
+import {
+  buildCorsHeaders,
+  checkMemoryRateLimit,
+  isTrustedOrigin,
+  publicErrorMessage,
+  sanitizePlainJsonObject,
+  SECURITY_RESPONSE_HEADERS,
+} from './api/_lib/securityShared.ts';
+import { logError, logInfo, logWarn } from './api/_lib/logger.ts';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
+
 function resolveListenPort(): number {
   const portFlagIdx = process.argv.indexOf('--port');
   if (portFlagIdx !== -1) {
@@ -31,6 +44,7 @@ function resolveListenPort(): number {
   const envPort = Number(process.env.PORT);
   return Number.isFinite(envPort) && envPort > 0 ? envPort : 3000;
 }
+
 const PORT = resolveListenPort();
 const distDir = path.resolve(__dirname, 'dist');
 const distIndexPath = path.join(distDir, 'index.html');
@@ -62,9 +76,81 @@ function readFirebaseAuthDomain(): string {
   return 'serious-ability-5drm3.firebaseapp.com';
 }
 
+function getExpressClientIp(req: express.Request): string {
+  const forwarded = req.headers['x-forwarded-for'];
+  if (typeof forwarded === 'string' && forwarded.trim()) {
+    return forwarded.split(',')[0].trim().slice(0, 64);
+  }
+  return (req.ip || req.socket.remoteAddress || 'unknown').slice(0, 64);
+}
+
+function enforceExpressRateLimit(
+  req: express.Request,
+  res: express.Response,
+  bucket: string,
+  maxRequestsPerMinute: number
+): boolean {
+  const ip = getExpressClientIp(req);
+  const result = checkMemoryRateLimit(`${bucket}:${ip}`, maxRequestsPerMinute, 60_000);
+  if (result.allowed) return true;
+  logWarn('express_rate_limited', {
+    requestId: res.locals.requestId,
+    bucket,
+    ip,
+    retryAfterSec: result.retryAfterSec,
+  });
+  res.setHeader('Retry-After', String(result.retryAfterSec));
+  res.status(429).json({
+    errorCode: 'RATE_LIMITED',
+    error: 'Too many requests. Please slow down and try again shortly.',
+  });
+  return false;
+}
+
 async function startServer() {
   const app = express();
+  app.disable('x-powered-by');
+  app.set('trust proxy', 1);
+
   const firebaseAuthDomain = readFirebaseAuthDomain();
+
+  // Global security headers & production HTTPS enforcement
+  app.use((req, res, next) => {
+    for (const [header, value] of Object.entries(SECURITY_RESPONSE_HEADERS)) {
+      res.setHeader(header, value);
+    }
+
+    if (IS_PROD && process.env.DISABLE_HTTPS_REDIRECT !== 'true') {
+      const rawHost = (
+        (typeof req.headers['x-forwarded-host'] === 'string'
+          ? req.headers['x-forwarded-host']
+          : req.get('host')) ?? ''
+      )
+        .split(',')[0]
+        .trim();
+      const forwardedProto =
+        typeof req.headers['x-forwarded-proto'] === 'string'
+          ? req.headers['x-forwarded-proto'].split(',')[0].trim().toLowerCase()
+          : '';
+      const ua = String(req.headers['user-agent'] ?? '');
+      const isHealthProbe =
+        req.path === '/api/health' ||
+        ua.includes('GoogleHC') ||
+        ua.includes('kube-probe');
+      const isLocal =
+        !rawHost ||
+        rawHost.startsWith('localhost') ||
+        rawHost.startsWith('127.0.0.1');
+      if (!isLocal && forwardedProto === 'http' && !isHealthProbe) {
+        const safeHost = /^[a-z0-9.-]+(:\d{1,5})?$/i.test(rawHost) ? rawHost : '';
+        if (safeHost) {
+          res.redirect(308, `https://${safeHost}${req.originalUrl}`);
+          return;
+        }
+      }
+    }
+    next();
+  });
 
   // Reverse-proxy Firebase Auth helper endpoints on the same origin so
   // signInWithRedirect & auth iframes work under 3rd-party storage partitioning
@@ -153,17 +239,47 @@ async function startServer() {
       res.status(upstream.status);
       const payload = Buffer.from(await upstream.arrayBuffer());
       res.send(payload);
-    } catch {
+    } catch (err) {
+      logError('firebase_auth_proxy_unavailable', err, { path: req.path });
       res.status(502).type('text/plain').send('Auth proxy unavailable.');
     }
   });
 
   app.use('/api', (req, res, next) => {
+    const incomingId =
+      typeof req.headers['x-request-id'] === 'string' &&
+      /^[a-zA-Z0-9_-]{8,64}$/.test(req.headers['x-request-id'].trim())
+        ? req.headers['x-request-id'].trim()
+        : `req_${crypto.randomBytes(6).toString('hex')}`;
+    res.locals.requestId = incomingId;
+    res.setHeader('X-Request-Id', incomingId);
     res.setHeader('Content-Type', 'application/json; charset=utf-8');
     res.setHeader('Cache-Control', 'no-store');
-    res.setHeader('Access-Control-Allow-Origin', '*');
-    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+
+    const origin =
+      typeof req.headers.origin === 'string' ? req.headers.origin : null;
+    const host =
+      (typeof req.headers['x-forwarded-host'] === 'string'
+        ? req.headers['x-forwarded-host']
+        : req.get('host')) ?? null;
+
+    if (origin && !isTrustedOrigin(origin, host)) {
+      logWarn('express_origin_rejected', {
+        requestId: incomingId,
+        path: req.path,
+        origin,
+        host,
+      });
+      res.status(403).json({
+        errorCode: 'ORIGIN_NOT_ALLOWED',
+        error: 'Cross-origin request rejected.',
+      });
+      return;
+    }
+
+    for (const [k, v] of Object.entries(buildCorsHeaders(origin, host))) {
+      res.setHeader(k, v);
+    }
     if (req.method === 'OPTIONS') {
       res.status(204).end();
       return;
@@ -171,7 +287,21 @@ async function startServer() {
     next();
   });
 
-  app.use(express.json({ limit: '1mb' }));
+  app.use('/api', express.json({ limit: '128kb' }));
+  app.use('/api', (req, res, next) => {
+    if (req.method === 'POST' || req.method === 'PUT' || req.method === 'PATCH') {
+      const sanitized = sanitizePlainJsonObject(req.body ?? {});
+      if (!sanitized) {
+        res.status(400).json({
+          errorCode: 'INVALID_JSON',
+          error: 'Request body must be a JSON object.',
+        });
+        return;
+      }
+      req.body = sanitized;
+    }
+    next();
+  });
 
   app.get('/.well-known/assetlinks.json', (_req, res) => {
     const assetLinksPath = path.resolve(
@@ -242,143 +372,197 @@ async function startServer() {
     res.json(statements);
   });
 
-  app.get('/api/health', (_req, res) => {
+  app.get('/api/health', (req, res) => {
+    if (!enforceExpressRateLimit(req, res, 'health', 120)) return;
     try {
-      const geminiConfigured = Boolean(
-        process.env.GEMINI_API_KEY?.trim() &&
-          process.env.GEMINI_API_KEY.trim() !== 'MY_GEMINI_API_KEY'
-      );
-      const stripeConfigured = Boolean(
-        process.env.STRIPE_SECRET_KEY?.trim().startsWith('sk_')
-      );
-      res.json({
-        ok: true,
-        env: {
-          GEMINI_API_KEY: geminiConfigured,
-          STRIPE_SECRET_KEY: stripeConfigured,
-        },
-      });
+      res.json(getRuntimeHealthPayload(__dirname));
     } catch (err) {
+      logError('express_health_failed', err, { requestId: res.locals.requestId });
       res.status(500).json({
         ok: false,
+        status: 'unhealthy',
         errorCode: 'INTERNAL_ERROR',
-        error: err instanceof Error ? err.message : 'Health check failed.',
+        error: publicErrorMessage(err, 'Health check failed.'),
       });
     }
   });
 
-  app.get('/api/apk-status', (_req, res) => {
+  app.post('/api/monitoring/error', (req, res) => {
+    if (!enforceExpressRateLimit(req, res, 'monitoring_error', 20)) return;
+    try {
+      const result = normalizeClientErrorReport(req.body);
+      if (result.report) {
+        logError('client_runtime_error', undefined, {
+          requestId: res.locals.requestId,
+          ...result.report,
+        });
+      }
+      res.status(result.status).json(result.body);
+    } catch (err) {
+      logError('express_monitoring_error_failed', err, {
+        requestId: res.locals.requestId,
+      });
+      res.status(500).json({
+        errorCode: 'INTERNAL_ERROR',
+        error: publicErrorMessage(err, 'Unable to record error telemetry.'),
+      });
+    }
+  });
+
+  app.get('/api/apk-status', (req, res) => {
+    if (!enforceExpressRateLimit(req, res, 'apk_status', 60)) return;
     try {
       res.json(getApkStatusPayload(__dirname));
     } catch (err) {
+      logError('express_apk_status_failed', err, { requestId: res.locals.requestId });
       res.status(500).json({
         errorCode: 'INTERNAL_ERROR',
-        error: err instanceof Error ? err.message : 'Unable to check APK status.',
+        error: publicErrorMessage(err, 'Unable to check APK status.'),
       });
     }
   });
 
-  app.get('/api/app-version', (_req, res) => {
+  app.get('/api/app-version', (req, res) => {
+    if (!enforceExpressRateLimit(req, res, 'app_version', 60)) return;
     try {
       res.setHeader('Cache-Control', 'no-store');
       res.json(getAppVersionPayload(__dirname));
     } catch (err) {
+      logError('express_app_version_failed', err, { requestId: res.locals.requestId });
       res.status(500).json({
         errorCode: 'INTERNAL_ERROR',
-        error:
-          err instanceof Error ? err.message : 'Unable to retrieve app version.',
+        error: publicErrorMessage(err, 'Unable to retrieve app version.'),
       });
     }
   });
 
-  app.get('/api/payments/config', (_req, res) => {
+  app.get('/api/payments/config', (req, res) => {
+    if (!enforceExpressRateLimit(req, res, 'payments_config', 60)) return;
     try {
       res.setHeader('Cache-Control', 'no-store');
       res.json(getPaymentsConfigPayload());
     } catch (err) {
+      logError('express_payments_config_failed', err, {
+        requestId: res.locals.requestId,
+      });
       res.status(500).json({
         errorCode: 'INTERNAL_ERROR',
-        error:
-          err instanceof Error
-            ? err.message
-            : 'Unable to load payment configuration.',
+        error: publicErrorMessage(err, 'Unable to load payment configuration.'),
       });
     }
   });
 
   app.post('/api/payments/validate-promo', (req, res) => {
+    if (!enforceExpressRateLimit(req, res, 'validate_promo', 15)) return;
     try {
       const result = validatePromoPayload(req.body);
       res.status(result.status).json(result.body);
     } catch (err) {
+      logError('express_validate_promo_failed', err, {
+        requestId: res.locals.requestId,
+      });
       res.status(500).json({
         errorCode: 'INTERNAL_ERROR',
-        error:
-          err instanceof Error ? err.message : 'Unable to validate promo code.',
+        error: publicErrorMessage(err, 'Unable to validate promo code.'),
       });
     }
   });
 
   app.post('/api/payments/create-checkout-session', async (req, res) => {
+    if (!enforceExpressRateLimit(req, res, 'checkout_session', 15)) return;
     try {
       const protoHeader = req.headers['x-forwarded-proto'];
+      const hostHeader =
+        typeof req.headers['x-forwarded-host'] === 'string'
+          ? req.headers['x-forwarded-host']
+          : req.get('host');
       const baseUrl = resolveSafeBaseUrl(
-        req.get('host'),
+        hostHeader,
         typeof protoHeader === 'string' ? protoHeader : req.protocol,
         PORT
       );
       const result = await createCheckoutSessionPayload(req.body, baseUrl);
+      if (result.status === 200) {
+        logInfo('checkout_session_created', {
+          requestId: res.locals.requestId,
+          mode: (result.body as { mode?: string })?.mode,
+        });
+      }
       res.status(result.status).json(result.body);
     } catch (err) {
+      logError('express_checkout_session_failed', err, {
+        requestId: res.locals.requestId,
+      });
       res.status(500).json({
         errorCode: 'INTERNAL_ERROR',
-        error:
-          err instanceof Error
-            ? err.message
-            : 'Unable to create checkout session.',
+        error: publicErrorMessage(err, 'Unable to create checkout session.'),
       });
     }
   });
 
   app.post('/api/support/ticket', (req, res) => {
+    if (!enforceExpressRateLimit(req, res, 'support_ticket', 10)) return;
     try {
       const result = createSupportTicketPayload(req.body);
+      if (result.status === 200) {
+        logInfo('support_ticket_created', {
+          requestId: res.locals.requestId,
+          ticketId: (result.body as { ticketId?: string })?.ticketId,
+        });
+      }
       res.status(result.status).json(result.body);
     } catch (err) {
+      logError('express_support_ticket_failed', err, {
+        requestId: res.locals.requestId,
+      });
       res.status(500).json({
         errorCode: 'INTERNAL_ERROR',
-        error:
-          err instanceof Error ? err.message : 'Unable to create support ticket.',
+        error: publicErrorMessage(err, 'Unable to create support ticket.'),
       });
     }
   });
 
   app.post('/api/payments/verify-session', async (req, res) => {
+    if (!enforceExpressRateLimit(req, res, 'verify_session', 20)) return;
     try {
       const result = await verifyStripeSessionPayload(req.body);
+      if (result.status === 200 && (result.body as { verified?: boolean })?.verified) {
+        logInfo('checkout_session_verified', { requestId: res.locals.requestId });
+      }
       res.status(result.status).json(result.body);
     } catch (err) {
+      logError('express_verify_session_failed', err, {
+        requestId: res.locals.requestId,
+      });
       res.status(500).json({
         errorCode: 'INTERNAL_ERROR',
-        error:
-          err instanceof Error
-            ? err.message
-            : 'Unable to verify payment session.',
+        error: publicErrorMessage(err, 'Unable to verify payment session.'),
       });
     }
   });
 
   app.post('/api/assistant/chat', async (req, res) => {
+    if (!enforceExpressRateLimit(req, res, 'assistant_chat', 20)) return;
     try {
       const result = await generateAssistantChatPayload(req.body);
+      if (result.status >= 500) {
+        logError('express_assistant_upstream_error', undefined, {
+          requestId: res.locals.requestId,
+          status: result.status,
+          errorCode: (result.body as { errorCode?: string })?.errorCode,
+        });
+      }
       res.status(result.status).json(result.body);
     } catch (err) {
+      logError('express_assistant_chat_failed', err, {
+        requestId: res.locals.requestId,
+      });
       res.status(500).json({
         errorCode: 'INTERNAL_ERROR',
-        error:
-          err instanceof Error
-            ? err.message
-            : 'Unexpected server error while contacting Smart Assistant.',
+        error: publicErrorMessage(
+          err,
+          'Unexpected server error while contacting Smart Assistant.'
+        ),
       });
     }
   });
@@ -409,8 +593,17 @@ async function startServer() {
           ? (err as { status: number }).status
           : 500;
       const safeStatus = status >= 400 && status < 600 ? status : 500;
+      if (safeStatus >= 500) {
+        logError('express_api_unhandled_error', err, {
+          requestId: res.locals.requestId,
+          path: req.path,
+          status: safeStatus,
+        });
+      }
       const message =
-        safeStatus === 400 || err instanceof SyntaxError
+        safeStatus === 413
+          ? 'Request payload exceeds maximum allowed size.'
+          : safeStatus === 400 || err instanceof SyntaxError
           ? 'Invalid JSON request payload.'
           : 'Unexpected server error while processing API request.';
       res.status(safeStatus).json({ error: message });
@@ -479,7 +672,77 @@ async function startServer() {
         },
       })
     );
+    interface ViteManifestEntry {
+      file?: string;
+      imports?: string[];
+    }
     let cachedIndexHtml: string | null = null;
+    let cachedManifest: Record<string, ViteManifestEntry> | null = null;
+
+    const resolvePreloadTagsForPath = (
+      requestPath: string,
+      baseHtml: string
+    ): string => {
+      if (!cachedManifest) {
+        const manifestPath = path.join(distDir, '.vite', 'manifest.json');
+        if (fs.existsSync(manifestPath)) {
+          try {
+            cachedManifest = JSON.parse(
+              fs.readFileSync(manifestPath, 'utf8')
+            ) as Record<string, ViteManifestEntry>;
+          } catch {
+            cachedManifest = {};
+          }
+        } else {
+          cachedManifest = {};
+        }
+      }
+
+      const normalizedPath = requestPath.replace(/\/+$/, '') || '/';
+      const entryKeys =
+        normalizedPath === '/download' || normalizedPath === '/website'
+          ? [
+              'src/components/WebsitePortalShell.tsx',
+              'src/components/DownloadWebsitePage.tsx',
+              'src/domain/i18nWebsite.ts',
+            ]
+          : normalizedPath === '/privacy-policy' ||
+            normalizedPath === '/privacy' ||
+            normalizedPath === '/delete-account'
+          ? ['src/components/CompliancePortalShell.tsx', 'src/domain/i18n.ts']
+          : ['src/App.tsx', 'src/domain/i18n.ts'];
+
+      const seenKeys = new Set<string>();
+      const files = new Set<string>();
+      const collectStaticImports = (key: string, depth: number) => {
+        if (depth > 4 || seenKeys.has(key) || key === 'index.html') return;
+        seenKeys.add(key);
+        const node = cachedManifest?.[key];
+        if (!node) return;
+        if (node.file && node.file.endsWith('.js')) {
+          files.add(node.file);
+        }
+        if (Array.isArray(node.imports)) {
+          for (const imp of node.imports) {
+            collectStaticImports(imp, depth + 1);
+          }
+        }
+      };
+
+      for (const key of entryKeys) {
+        collectStaticImports(key, 0);
+      }
+
+      const tags: string[] = [];
+      for (const file of files) {
+        const href = `/${file.replace(/^\/+/, '')}`;
+        if (!baseHtml.includes(href)) {
+          tags.push(`<link rel="modulepreload" crossorigin href="${href}" />`);
+        }
+      }
+      return tags.join('\n    ');
+    };
+
     app.get('*', (req, res, next) => {
       if (req.path === '/api' || req.path.startsWith('/api/')) {
         next();
@@ -493,8 +756,12 @@ async function startServer() {
         cachedIndexHtml = fs.readFileSync(distIndexPath, 'utf8');
       }
       const protoHeader = req.headers['x-forwarded-proto'];
+      const hostHeader =
+        typeof req.headers['x-forwarded-host'] === 'string'
+          ? req.headers['x-forwarded-host']
+          : req.get('host');
       const baseUrl = resolveSafeBaseUrl(
-        req.get('host'),
+        hostHeader,
         typeof protoHeader === 'string' ? protoHeader : req.protocol,
         PORT
       );
@@ -502,11 +769,18 @@ async function startServer() {
       const pageUrl = `${baseUrl}${safePath.startsWith('/') ? safePath : `/${safePath}`}`;
       const defaultOrigin =
         'https://ais-pre-7e2sgssjjkgmcy7cowr4ne-708842245069.europe-west3.run.app';
-      const htmlWithAbsMeta = cachedIndexHtml
+      const routePreloads = resolvePreloadTagsForPath(safePath, cachedIndexHtml);
+      let htmlWithAbsMeta = cachedIndexHtml
         .replace(`<link rel="canonical" href="${defaultOrigin}/"`, `<link rel="canonical" href="${pageUrl}"`)
         .replace(`property="og:url" content="${defaultOrigin}/"`, `property="og:url" content="${pageUrl}"`)
         .replace(`name="twitter:url" content="${defaultOrigin}/"`, `name="twitter:url" content="${pageUrl}"`)
         .replaceAll(defaultOrigin, baseUrl);
+      if (routePreloads) {
+        htmlWithAbsMeta = htmlWithAbsMeta.replace(
+          '</head>',
+          `    ${routePreloads}\n  </head>`
+        );
+      }
       res.setHeader('Cache-Control', 'no-cache, must-revalidate');
       res.type('text/html; charset=utf-8').send(htmlWithAbsMeta);
     });
@@ -519,7 +793,7 @@ async function startServer() {
   });
 
   server.on('error', (err) => {
-    console.error('HTTP server failed to bind:', err);
+    logError('http_server_bind_failed', err, { port: PORT });
     process.exit(1);
   });
 
@@ -534,7 +808,16 @@ async function startServer() {
   process.on('SIGINT', shutdown);
 }
 
+process.on('unhandledRejection', (reason) => {
+  logError('process_unhandled_rejection', reason);
+});
+
+process.on('uncaughtException', (err) => {
+  logError('process_uncaught_exception', err);
+  process.exit(1);
+});
+
 startServer().catch((err) => {
-  console.error('Fatal server startup error:', err);
+  logError('fatal_server_startup_error', err);
   process.exit(1);
 });

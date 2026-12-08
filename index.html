@@ -73,26 +73,37 @@
         }
       }
     </script>
+    <script>
+      (function(){try{var r=localStorage.getItem('strength_fitness_app_data_v1')||localStorage.getItem('qowafit_app_data_v1');if(r){var d=JSON.parse(r);if(d&&d.language==='en'){document.documentElement.lang='en';document.documentElement.dir='ltr';}if(d&&d.theme==='dark'){document.documentElement.classList.add('dark');}}}catch(e){}})();
+    </script>
     <link
       rel="preload"
       as="image"
       type="image/webp"
-      imagesrcset="/hero-cover-sm.webp 720w, /hero-cover.webp 1280w"
-      imagesizes="(max-width: 640px) 100vw, 1152px"
+      href="/hero-cover-sm.webp"
+      media="(max-width: 640px)"
+      fetchpriority="high"
+    />
+    <link
+      rel="preload"
+      as="image"
+      type="image/webp"
+      href="/hero-cover.webp"
+      media="(min-width: 641px)"
       fetchpriority="high"
     />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
       rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;600;700&family=Plus+Jakarta+Sans:wght@400;600;700&display=optional"
       media="print"
       onload="this.media='all'"
     />
     <noscript>
       <link
-        href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
         rel="stylesheet"
+        href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;600;700&family=Plus+Jakarta+Sans:wght@400;600;700&display=optional"
       />
     </noscript>
   </head>

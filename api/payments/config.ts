@@ -1,23 +1,34 @@
 import { getPaymentsConfigPayload } from '../_lib/backendCore.js';
-import { corsPreflightResponse, jsonResponse } from '../_lib/http.js';
+import {
+  corsPreflightResponse,
+  enforceApiSecurity,
+  jsonResponse,
+  publicErrorMessage,
+} from '../_lib/http.js';
+import { logError } from '../_lib/logger.js';
 
-export function OPTIONS() {
-  return corsPreflightResponse();
+export function OPTIONS(request: Request) {
+  return corsPreflightResponse(request);
 }
 
-export function GET() {
+export function GET(request: Request) {
+  const guard = enforceApiSecurity(request, 'payments_config', 60);
+  if (guard.ok === false) return guard.response;
+
   try {
-    return jsonResponse(getPaymentsConfigPayload());
+    return jsonResponse(getPaymentsConfigPayload(), 200, guard);
   } catch (err) {
+    logError('api_payments_config_failed', err, { requestId: guard.requestId });
     return jsonResponse(
       {
         errorCode: 'INTERNAL_ERROR',
-        error:
-          err instanceof Error
-            ? err.message
-            : 'Unable to load payment gateway configuration.',
+        error: publicErrorMessage(
+          err,
+          'Unable to load payment gateway configuration.'
+        ),
       },
-      500
+      500,
+      guard
     );
   }
 }
