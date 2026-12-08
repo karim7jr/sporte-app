@@ -121,12 +121,12 @@ export function GoogleAdSenseBanner({
       </div>
 
       {renderLiveUnit ? (
-        <div className="mt-3 w-full overflow-hidden rounded-xl bg-white/60 dark:bg-[#090d14]/80 min-h-[90px] flex items-center justify-center">
+        <div className="mt-3 w-full overflow-hidden rounded-xl bg-white/60 dark:bg-[#090d14]/80 min-h-[100px] flex items-center justify-center">
           <ins
             ref={insRef}
             key={`${adClient}-${adSlot}-${placementIndex}`}
             className="adsbygoogle block w-full"
-            style={{ display: 'block', minHeight: '90px' }}
+            style={{ display: 'block', minHeight: '100px' }}
             data-ad-client={adClient}
             data-ad-slot={adSlot}
             data-ad-format="auto"

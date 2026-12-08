@@ -54,9 +54,9 @@ function ComplianceHeader({
           className="inline-flex items-center gap-2 text-sm font-bold text-slate-900 dark:text-slate-50 hover:text-teal-600 dark:hover:text-teal-400 transition-colors min-w-0"
         >
           <picture className="shrink-0">
-            <source srcSet="/app-logo-thumb.webp" type="image/webp" />
+            <source srcSet="/app-logo-xs.webp 64w, /app-logo-thumb.webp 128w" sizes="28px" type="image/webp" />
             <img
-              src="/app-logo.webp"
+              src="/app-logo-xs.webp"
               alt="Strength and fitness"
               width={28}
               height={28}

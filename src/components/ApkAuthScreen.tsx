@@ -112,11 +112,11 @@ export function ApkAuthScreen({ lang }: ApkAuthScreenProps) {
           <picture>
             <source srcSet="/app-logo-thumb.webp" type="image/webp" />
             <img
-              src="/app-logo.webp"
+              src="/app-logo-thumb.webp"
               alt={strings.appName}
               width={64}
               height={64}
-              loading="lazy"
+              loading="eager"
               decoding="async"
               className="w-16 h-16 rounded-2xl border border-slate-200 dark:border-[#2a384f] object-cover"
             />

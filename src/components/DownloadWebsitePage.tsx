@@ -301,7 +301,7 @@ export function DownloadWebsitePage({
         {/* Hero Portal */}
         <section
           aria-labelledby="website-hero-title"
-          className="relative overflow-hidden rounded-3xl border border-slate-800 dark:border-[#26354d] bg-slate-950 text-white shadow-xl"
+          className="relative overflow-hidden min-h-[260px] sm:min-h-[300px] rounded-3xl border border-slate-800 dark:border-[#26354d] bg-slate-950 text-white shadow-xl"
         >
           {!coverFailed ? (
             <picture>

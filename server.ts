@@ -775,6 +775,17 @@ async function startServer() {
         .replace(`property="og:url" content="${defaultOrigin}/"`, `property="og:url" content="${pageUrl}"`)
         .replace(`name="twitter:url" content="${defaultOrigin}/"`, `name="twitter:url" content="${pageUrl}"`)
         .replaceAll(defaultOrigin, baseUrl);
+      const normalizedSafePath = safePath.replace(/\/+$/, '') || '/';
+      if (
+        normalizedSafePath === '/privacy-policy' ||
+        normalizedSafePath === '/privacy' ||
+        normalizedSafePath === '/delete-account'
+      ) {
+        htmlWithAbsMeta = htmlWithAbsMeta.replace(
+          /<link\s+[^>]*href="\/hero-cover(?:-sm)?\.webp"[^>]*>\s*/gi,
+          ''
+        );
+      }
       if (routePreloads) {
         htmlWithAbsMeta = htmlWithAbsMeta.replace(
           '</head>',
