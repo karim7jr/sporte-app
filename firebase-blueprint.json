@@ -300,9 +300,9 @@
       "properties": {
         "code": {
           "type": "string",
-          "minLength": 4,
+          "minLength": 10,
           "maxLength": 24,
-          "pattern": "^[A-Z0-9_-]{4,24}$"
+          "pattern": "^[A-Z0-9_-]{10,24}$"
         },
         "scope": {
           "type": "string",
@@ -345,15 +345,15 @@
       "properties": {
         "redemptionId": {
           "type": "string",
-          "minLength": 6,
+          "minLength": 12,
           "maxLength": 160,
           "pattern": "^[a-zA-Z0-9_\\-]+$"
         },
         "code": {
           "type": "string",
-          "minLength": 4,
+          "minLength": 10,
           "maxLength": 24,
-          "pattern": "^[A-Z0-9_-]{4,24}$"
+          "pattern": "^[A-Z0-9_-]{10,24}$"
         },
         "uid": {
           "type": "string",
@@ -476,6 +476,46 @@
           "type": "boolean"
         }
       }
+    },
+    "UserSubscription": {
+      "title": "UserSubscription",
+      "description": "Server-managed user subscription record written exclusively by Firebase Admin SDK.",
+      "type": "object",
+      "properties": {
+        "tier": {
+          "type": "string",
+          "enum": ["free", "pro_monthly", "pro_annual", "coach_monthly"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "cancelled"]
+        },
+        "billingCycle": {
+          "type": "string",
+          "enum": ["monthly", "annual", "free"]
+        },
+        "activatedAt": { "type": "integer" },
+        "nextBillingAt": { "type": ["integer", "null"] },
+        "amountPaidUsd": { "type": "number" },
+        "currency": { "type": "string", "enum": ["USD"] },
+        "paymentMethodLabel": { "type": "string" },
+        "receiptId": { "type": "string" },
+        "trialUsedAt": { "type": ["integer", "null"] }
+      },
+      "required": ["tier", "status", "billingCycle", "activatedAt", "amountPaidUsd", "currency", "paymentMethodLabel", "receiptId"]
+    },
+    "AssistantUsage": {
+      "title": "AssistantUsage",
+      "description": "Server-managed per-user daily Smart Assistant message counter.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "dayKey": { "type": "string" },
+        "count": { "type": "integer" },
+        "limit": { "type": "integer" },
+        "updatedAt": { "type": "integer" }
+      },
+      "required": ["uid", "dayKey", "count", "limit", "updatedAt"]
     }
   },
   "firestore": {
@@ -486,6 +526,14 @@
     "/users/{userId}/private/info": {
       "schema": { "$ref": "#/entities/UserPrivateInfo" },
       "description": "Isolated PII document strictly readable and writable by the owner."
+    },
+    "/users/{userId}/subscription/{subDocId}": {
+      "schema": { "$ref": "#/entities/UserSubscription" },
+      "description": "Server-written subscription status, readable only by the authenticated owner."
+    },
+    "/users/{userId}/usage/{usageDocId}": {
+      "schema": { "$ref": "#/entities/AssistantUsage" },
+      "description": "Server-written daily AI assistant usage counter, readable only by the authenticated owner."
     },
     "/coach_codes/{code}": {
       "schema": { "$ref": "#/entities/CoachCodeLookup" },

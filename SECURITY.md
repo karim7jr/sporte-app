@@ -2,20 +2,23 @@
 
 ## Supported Versions
 
-Use this section to tell people about which versions of your project are
-currently being supported with security updates.
+Security updates and patches are actively maintained for the latest release line of **Strength and fitness**:
 
 | Version | Supported          |
 | ------- | ------------------ |
-| 5.1.x   | :white_check_mark: |
-| 5.0.x   | :x:                |
-| 4.0.x   | :white_check_mark: |
-| < 4.0   | :x:                |
+| 2.1.x   | :white_check_mark: |
+| < 2.1.0 | :x:                |
 
 ## Reporting a Vulnerability
 
-Use this section to tell people how to report a vulnerability.
+If you discover a security vulnerability in the Strength and fitness web application, API endpoints, Firestore rules, or Android APK build, please report it privately rather than opening a public issue.
 
-Tell them where to go, how often they can expect to get an update on a
-reported vulnerability, what to expect if the vulnerability is accepted or
-declined, etc.
+- **Security & Support Email:** `support@strengthandfitness.app`
+- **Maintainer Contact:** `abdulkarimkhatib042@gmail.com`
+
+Please include:
+1. A clear description of the issue and potential impact.
+2. Reproduction steps or proof-of-concept request/payload.
+3. Affected URL, route, or component version.
+
+We acknowledge vulnerability reports within **48 hours** and provide remediation status updates until a fix is verified and deployed.

@@ -15,12 +15,10 @@ import {
   startAfter,
   updateDoc,
   where,
-  writeBatch,
 } from 'firebase/firestore';
 import { APP_VERSION } from '../domain/appVersion';
 import type { SupportTicketCategory } from '../domain/monetization';
-import { type PaidPlanTier, PLAN_CATALOG } from '../domain/planCatalog';
-import type { SubscriptionRecord } from '../domain/types';
+import { type PaidPlanTier } from '../domain/planCatalog';
 import { FIRESTORE_PAGE_LIMIT, type PaginatedResult } from './coachService';
 import { getCached, invalidateCache, setCached } from '../storage/smartCache';
 import { db, handleFirestoreError, OperationType } from './firebase';
@@ -145,128 +143,6 @@ function mapSupportTicketDoc(
   };
 }
 
-export async function lookupGiftAccessCode(
-  rawCode: string
-): Promise<GiftAccessCodeDoc | null> {
-  const code = normalizeGiftCodeInput(rawCode);
-  if (!/^[A-Z0-9_-]{4,24}$/.test(code)) return null;
-
-  const path = `gift_codes/${code}`;
-  try {
-    const snap = await getDoc(doc(db, 'gift_codes', code));
-    if (!snap.exists()) return null;
-    return mapGiftCodeDoc(snap);
-  } catch (error) {
-    handleFirestoreError(error, OperationType.GET, path);
-  }
-}
-
-export async function hasUserRedeemedGiftCode(
-  uid: string,
-  rawCode: string
-): Promise<boolean> {
-  const code = normalizeGiftCodeInput(rawCode);
-  if (!/^[A-Z0-9_-]{4,24}$/.test(code) || !uid) return false;
-  const redemptionId = `${code}_${uid}`;
-  const path = `gift_redemptions/${redemptionId}`;
-  try {
-    const snap = await getDoc(doc(db, 'gift_redemptions', redemptionId));
-    return snap.exists();
-  } catch (error) {
-    handleFirestoreError(error, OperationType.GET, path);
-  }
-}
-
-export type GiftRedeemFailureReason =
-  | 'INVALID_FORMAT'
-  | 'NOT_FOUND'
-  | 'INACTIVE'
-  | 'EXHAUSTED'
-  | 'WRONG_PLAN_SCOPE'
-  | 'ALREADY_REDEEMED';
-
-export class GiftCodeError extends Error {
-  readonly reason: GiftRedeemFailureReason;
-  constructor(reason: GiftRedeemFailureReason, message: string) {
-    super(message);
-    this.reason = reason;
-  }
-}
-
-export async function redeemGiftAccessCode(
-  user: User,
-  rawCode: string,
-  planTier: PaidPlanTier
-): Promise<SubscriptionRecord> {
-  const code = normalizeGiftCodeInput(rawCode);
-  if (!/^[A-Z0-9_-]{4,24}$/.test(code)) {
-    throw new GiftCodeError('INVALID_FORMAT', 'Invalid access code format.');
-  }
-
-  const codeDoc = await lookupGiftAccessCode(code);
-  if (!codeDoc) {
-    throw new GiftCodeError('NOT_FOUND', 'Access code was not found.');
-  }
-  if (!codeDoc.active) {
-    throw new GiftCodeError('INACTIVE', 'Access code is no longer active.');
-  }
-  if (codeDoc.usedCount >= codeDoc.maxUses) {
-    throw new GiftCodeError('EXHAUSTED', 'Access code has reached its usage limit.');
-  }
-  if (!isGiftCodeMatchingPlan(codeDoc.scope, planTier)) {
-    throw new GiftCodeError(
-      'WRONG_PLAN_SCOPE',
-      'This access code is scoped to a different plan tier.'
-    );
-  }
-
-  const alreadyRedeemed = await hasUserRedeemedGiftCode(user.uid, code);
-  if (alreadyRedeemed) {
-    throw new GiftCodeError(
-      'ALREADY_REDEEMED',
-      'You have already redeemed this access code.'
-    );
-  }
-
-  const redemptionId = `${code}_${user.uid}`;
-  const codeRef = doc(db, 'gift_codes', code);
-  const redemptionRef = doc(db, 'gift_redemptions', redemptionId);
-  const batch = writeBatch(db);
-
-  batch.set(redemptionRef, {
-    redemptionId,
-    code,
-    uid: user.uid,
-    planTier,
-    createdAt: serverTimestamp(),
-  });
-  batch.update(codeRef, {
-    usedCount: codeDoc.usedCount + 1,
-    updatedAt: serverTimestamp(),
-  });
-
-  try {
-    await batch.commit();
-  } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, `gift_codes/${code}`);
-  }
-
-  const spec = PLAN_CATALOG[planTier];
-  const now = Date.now();
-  return {
-    tier: planTier,
-    status: 'active',
-    billingCycle: spec.billingCycle,
-    activatedAt: now,
-    nextBillingAt: now + spec.intervalDays * 86_400_000,
-    amountPaidUsd: 0,
-    currency: 'USD',
-    paymentMethodLabel: 'Access Code (100% Free)',
-    receiptId: `GIFT-${code.slice(0, 6)}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`,
-    promoCode: code,
-    ...(user.email ? { billingEmail: user.email } : {}),
-  };
-}
 
 export async function listAdminGiftCodes(
   cursor?: QueryDocumentSnapshot<DocumentData> | null
@@ -306,8 +182,8 @@ export async function createAdminGiftCode(
   }
 ): Promise<GiftAccessCodeDoc> {
   const code = normalizeGiftCodeInput(input.code);
-  if (!/^[A-Z0-9_-]{4,24}$/.test(code)) {
-    throw new Error('Code must be 4-24 English letters, numbers, - or _.');
+  if (!/^[A-Z0-9_-]{10,24}$/.test(code)) {
+    throw new Error('Code must be 10-24 English letters, numbers, - or _.');
   }
   const maxUses = Math.min(10000, Math.max(1, Math.round(input.maxUses || 1)));
   const note = clampStr(input.note, 120, '');

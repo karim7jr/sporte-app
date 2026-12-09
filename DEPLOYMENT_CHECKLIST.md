@@ -3,26 +3,27 @@
 ## 1. Environment Separation & Secrets Management
 - Keep all private credentials exclusively in server-side environment variables (Vercel Environment Variables / Cloud Run Secrets) and **never** prefix secrets with `VITE_`.
 - Required / optional variables are documented in `.env.example`:
-  - Server-only secrets: `GEMINI_API_KEY`, `STRIPE_SECRET_KEY`, `FREE_SUBSCRIPTION_CODES`, `STRIPE_PRICE_*`
+  - Server-only secrets: `GEMINI_API_KEY`, `FIREBASE_SERVICE_ACCOUNT`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN`, `FREE_SUBSCRIPTION_CODES`, `STRIPE_PRICE_*`
   - Public client config: `VITE_STRIPE_*`, `VITE_ADSENSE_*`, `VITE_ANDROID_APK_URL`, `VITE_SUPPORT_*`
-  - Security & runtime: `NODE_ENV=production`, `APP_URL`, `ALLOWED_ORIGINS`
+  - Security & runtime: `NODE_ENV=production`, `APP_URL`, `ALLOWED_ORIGINS` (exact production origins, no wildcards)
 - Verify no private keys exist in source before release via `npm run preflight`.
 
-## 2. Production Mode & HTTPS Enforcement
+## 2. Production Mode, CSP & HTTPS Enforcement
 - `vite.config.ts` sets `build.sourcemap = false` so source maps are never exposed publicly.
 - `server.ts` enforces:
   - `app.disable('x-powered-by')` and `app.set('trust proxy', 1)`
   - Automatic HTTP -> HTTPS `308` redirect on non-local production hosts
-  - Security headers (`Strict-Transport-Security`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`, `Permissions-Policy`)
+  - Security headers (`Strict-Transport-Security`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`, `Permissions-Policy`, `Content-Security-Policy`)
   - Production error masking (`publicErrorMessage`) so internal stack traces never reach clients.
-- `vercel.json` enforces HSTS, `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`, and `Cache-Control: no-store` on `/api/*`.
+- `vercel.json` enforces HSTS, `Content-Security-Policy` (hash-verified pre-paint script, no `unsafe-inline` script execution), `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`, and `Cache-Control: no-store` on `/api/*`.
 
 ## 3. Authentication, Authorization & Server Validation
-- **Firestore Security Rules (`firestore.rules`)**: Enforces verified Google Sign-In (`isSignedIn() && isEmailVerified()`), owner isolation (`/users/{uid}/private/info`), immutable `accountType`, strict field allowlists (`hasAll`/`hasOnly`/`affectedKeys().hasOnly()`), and admin gating. Always lint (`npm run lint:rules`) before deploying rules.
+- **Firestore Security Rules (`firestore.rules`)**: Enforces verified Google Sign-In (`isSignedIn() && isEmailVerified()`), owner isolation (`/users/{uid}/private/info`), read-only server-written `/users/{uid}/subscription/current` & `/users/{uid}/usage/*`, 10-char minimum gift/free codes, immutable `accountType`, strict field allowlists (`hasAll`/`hasOnly`/`affectedKeys().hasOnly()`), and admin gating. Always lint (`npm run lint:rules`) before deploying rules.
 - **API Endpoints (`api/*` & `server.ts`)**:
-  - Origin-restricted CORS (rejects untrusted cross-origin calls with `403`, replacing `*` wildcard).
-  - Request payload cap (`128 KB`), strict plain-object sanitization blocking prototype/NoSQL operator keys (`__proto__`, `constructor`, `prototype`, `$*`), and constant-time comparison for `FREE_SUBSCRIPTION_CODES`.
-  - Per-IP sliding-window rate limiting returning `429` + `Retry-After` across `/api/assistant/chat`, `/api/payments/*`, `/api/support/ticket`, and `/api/monitoring/error`.
+  - Firebase ID Token Bearer verification via `firebase-admin` on all `/api/payments/*` (except signature-verified `/api/payments/webhook`), `/api/assistant/chat`, and `/api/account/cleanup`.
+  - Exact origin allowlist CORS (no wildcard `*.vercel.app` / `*.run.app`) and missing-Origin rejection on unauthenticated state-changing requests.
+  - Stripe webhook signature verification (`STRIPE_WEBHOOK_SECRET`) handling `checkout.session.completed`, `invoice.paid`, and `customer.subscription.deleted`.
+  - Distributed sliding-window rate limiting via Upstash Redis (`@upstash/ratelimit`) with 15-min lockout after repeated invalid promo codes and per-UID daily AI quotas (`30/day` Free, `200/day` Pro).
 
 ## 4. Database & Client Storage Backups Before Migrations
 ### A. Cloud Firestore Backup (Run BEFORE any schema or rules migration)

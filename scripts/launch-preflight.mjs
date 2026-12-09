@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -74,9 +75,35 @@ for (const requiredHeader of [
   'Strict-Transport-Security',
   'X-Content-Type-Options',
   'Referrer-Policy',
+  'Content-Security-Policy',
 ]) {
   if (!headerKeys.has(requiredHeader)) {
     failures.push(`Missing security header in vercel.json: ${requiredHeader}`);
+  }
+}
+
+const cspHeader = (vercel.headers ?? [])
+  .flatMap((h) => h.headers ?? [])
+  .find((x) => x.key === 'Content-Security-Policy')?.value;
+const indexHtml = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+const inlineScripts = [
+  ...indexHtml.matchAll(
+    /<script(?![^>]*src=)(?![^>]*application\/ld\+json)[^>]*>([\s\S]*?)<\/script>/g
+  ),
+];
+if (inlineScripts.length !== 1) {
+  failures.push(
+    `Expected exactly 1 inline executable <script> in index.html, found ${inlineScripts.length}`
+  );
+} else if (cspHeader) {
+  const expectedHash = `sha256-${crypto
+    .createHash('sha256')
+    .update(inlineScripts[0][1], 'utf8')
+    .digest('base64')}`;
+  if (!cspHeader.includes(`'${expectedHash}'`)) {
+    failures.push(
+      `vercel.json Content-Security-Policy is missing inline script hash '${expectedHash}'`
+    );
   }
 }
 

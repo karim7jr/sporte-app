@@ -5,6 +5,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
+  type AssistantQuotaDeps,
+  type AuthUserContext,
   createCheckoutSessionPayload,
   createSupportTicketPayload,
   generateAssistantChatPayload,
@@ -13,13 +15,35 @@ import {
   getPaymentsConfigPayload,
   getRuntimeHealthPayload,
   normalizeClientErrorReport,
+  type PaymentBackendDeps,
+  processStripeWebhookPayload,
   resolveSafeBaseUrl,
   validatePromoPayload,
   verifyStripeSessionPayload,
 } from './api/_lib/backendCore.ts';
 import {
+  activateOneTimeTrialInFirestore,
+  cancelUserSubscriptionInFirestore,
+  consumeFirestoreAssistantQuota,
+  deleteUserServerAccountDocs,
+  findUidByStripeCustomerId,
+  getUserSubscriptionRecord,
+  redeemFreeAccessCodeInFirestore,
+  saveStripeSubscriptionInFirestore,
+  validateFreeAccessCodeInFirestore,
+  verifyFirebaseBearerToken,
+} from './api/_lib/firebaseAdmin.ts';
+import {
+  checkDistributedRateLimit,
+  clearPromoInvalidAttempts,
+  consumeAssistantDailyQuota,
+  getPromoLockoutStatus,
+  recordPromoInvalidAttempt,
+} from './api/_lib/rateLimit.ts';
+import {
+  buildContentSecurityPolicy,
   buildCorsHeaders,
-  checkMemoryRateLimit,
+  checkOriginOrBearerPolicy,
   isTrustedOrigin,
   publicErrorMessage,
   sanitizePlainJsonObject,
@@ -84,27 +108,94 @@ function getExpressClientIp(req: express.Request): string {
   return (req.ip || req.socket.remoteAddress || 'unknown').slice(0, 64);
 }
 
-function enforceExpressRateLimit(
+const expressPaymentDeps: PaymentBackendDeps = {
+  getPromoLockoutStatus,
+  recordPromoInvalidAttempt,
+  clearPromoInvalidAttempts,
+  validateFreeCodeInDb: validateFreeAccessCodeInFirestore,
+  activateOneTimeTrial: activateOneTimeTrialInFirestore,
+  redeemFreeAccessCode: redeemFreeAccessCodeInFirestore,
+  saveStripeSubscription: saveStripeSubscriptionInFirestore,
+  findUidByStripeCustomerId,
+  cancelUserSubscription: cancelUserSubscriptionInFirestore,
+};
+
+const expressAssistantDeps: AssistantQuotaDeps = {
+  isUserActivePro: async (uid: string) => {
+    const res = await getUserSubscriptionRecord(uid);
+    return res.ok ? res.isActivePro : false;
+  },
+  consumeQuota: async ({ uid, limit }) =>
+    consumeAssistantDailyQuota({
+      uid,
+      limit,
+      firestoreFallback: consumeFirestoreAssistantQuota,
+    }),
+};
+
+async function guardExpressApi(
   req: express.Request,
   res: express.Response,
   bucket: string,
-  maxRequestsPerMinute: number
-): boolean {
+  maxRequestsPerMinute: number,
+  options?: { requireAuth?: boolean; keyByIpOnly?: boolean }
+): Promise<{ ok: true; auth: AuthUserContext | null; ip: string } | { ok: false }> {
+  const authHeader =
+    typeof req.headers.authorization === 'string' ? req.headers.authorization : '';
+  const hasBearerAuth = /^Bearer\s+.+/i.test(authHeader.trim());
+
+  let verifiedAuth: AuthUserContext | null = null;
+  if (options?.requireAuth || hasBearerAuth) {
+    const authRes = await verifyFirebaseBearerToken(authHeader);
+    if (authRes.ok === false) {
+      if (options?.requireAuth) {
+        logWarn('express_auth_rejected', {
+          requestId: res.locals.requestId,
+          bucket,
+          errorCode: authRes.errorCode,
+        });
+        res.status(authRes.status).json({
+          errorCode: authRes.errorCode,
+          error: authRes.error,
+        });
+        return { ok: false };
+      }
+    } else {
+      verifiedAuth = { uid: authRes.uid, email: authRes.email };
+    }
+  }
+
   const ip = getExpressClientIp(req);
-  const result = checkMemoryRateLimit(`${bucket}:${ip}`, maxRequestsPerMinute, 60_000);
-  if (result.allowed) return true;
-  logWarn('express_rate_limited', {
-    requestId: res.locals.requestId,
+  const identifier =
+    options?.keyByIpOnly || !verifiedAuth?.uid
+      ? `ip:${ip}`
+      : `uid:${verifiedAuth.uid}`;
+
+  const result = await checkDistributedRateLimit({
     bucket,
-    ip,
-    retryAfterSec: result.retryAfterSec,
+    identifier,
+    maxRequests: maxRequestsPerMinute,
+    windowSec: 60,
   });
-  res.setHeader('Retry-After', String(result.retryAfterSec));
-  res.status(429).json({
-    errorCode: 'RATE_LIMITED',
-    error: 'Too many requests. Please slow down and try again shortly.',
-  });
-  return false;
+
+  if (result.allowed === false) {
+    logWarn('express_rate_limited', {
+      requestId: res.locals.requestId,
+      bucket,
+      identifier,
+      retryAfterSec: result.retryAfterSec,
+      provider: result.provider,
+    });
+    res.setHeader('Retry-After', String(result.retryAfterSec));
+    res.status(429).json({
+      errorCode: 'RATE_LIMITED',
+      retryAfterSec: result.retryAfterSec,
+      error: 'Too many requests. Please slow down and try again shortly.',
+    });
+    return { ok: false };
+  }
+
+  return { ok: true, auth: verifiedAuth, ip };
 }
 
 async function startServer() {
@@ -118,6 +209,16 @@ async function startServer() {
   app.use((req, res, next) => {
     for (const [header, value] of Object.entries(SECURITY_RESPONSE_HEADERS)) {
       res.setHeader(header, value);
+    }
+    if (IS_PROD) {
+      res.setHeader(
+        'Content-Security-Policy',
+        buildContentSecurityPolicy({
+          upgradeInsecureRequests:
+            process.env.DISABLE_HTTPS_REDIRECT !== 'true',
+          allowAiStudioFraming: Boolean(process.env.K_SERVICE),
+        })
+      );
     }
 
     if (IS_PROD && process.env.DISABLE_HTTPS_REDIRECT !== 'true') {
@@ -245,6 +346,66 @@ async function startServer() {
     }
   });
 
+  // Mount Stripe raw-body webhook BEFORE express.json() so HMAC signature verification sees exact bytes
+  app.post(
+    '/api/payments/webhook',
+    express.raw({ type: 'application/json', limit: '256kb' }),
+    async (req, res) => {
+      const requestId = `req_${crypto.randomBytes(6).toString('hex')}`;
+      res.locals.requestId = requestId;
+      res.setHeader('X-Request-Id', requestId);
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.setHeader('Cache-Control', 'no-store');
+      const ip = getExpressClientIp(req);
+      const rl = await checkDistributedRateLimit({
+        bucket: 'stripe_webhook',
+        identifier: `ip:${ip}`,
+        maxRequests: 120,
+        windowSec: 60,
+      });
+      if (rl.allowed === false) {
+        res.setHeader('Retry-After', String(rl.retryAfterSec));
+        res.status(429).json({ errorCode: 'RATE_LIMITED', error: 'Too many requests.' });
+        return;
+      }
+      try {
+        const rawBody = Buffer.isBuffer(req.body)
+          ? req.body.toString('utf8')
+          : typeof req.body === 'string'
+          ? req.body
+          : '';
+        const sigHeader =
+          typeof req.headers['stripe-signature'] === 'string'
+            ? req.headers['stripe-signature']
+            : null;
+        const result = await processStripeWebhookPayload(
+          rawBody,
+          sigHeader,
+          expressPaymentDeps
+        );
+        if (result.status === 200) {
+          logInfo('express_stripe_webhook_processed', {
+            requestId,
+            eventType: (result.body as { eventType?: string })?.eventType,
+          });
+        } else {
+          logWarn('express_stripe_webhook_rejected', {
+            requestId,
+            status: result.status,
+            errorCode: (result.body as { errorCode?: string })?.errorCode,
+          });
+        }
+        res.status(result.status).json(result.body);
+      } catch (err) {
+        logError('express_stripe_webhook_failed', err, { requestId });
+        res.status(500).json({
+          errorCode: 'INTERNAL_ERROR',
+          error: publicErrorMessage(err, 'Unable to process Stripe webhook.'),
+        });
+      }
+    }
+  );
+
   app.use('/api', (req, res, next) => {
     const incomingId =
       typeof req.headers['x-request-id'] === 'string' &&
@@ -258,31 +419,55 @@ async function startServer() {
 
     const origin =
       typeof req.headers.origin === 'string' ? req.headers.origin : null;
+    const referer =
+      typeof req.headers.referer === 'string' ? req.headers.referer : null;
     const host =
       (typeof req.headers['x-forwarded-host'] === 'string'
         ? req.headers['x-forwarded-host']
         : req.get('host')) ?? null;
+    const authHeader =
+      typeof req.headers.authorization === 'string' ? req.headers.authorization : '';
+    const hasBearerAuth = /^Bearer\s+.+/i.test(authHeader.trim());
 
-    if (origin && !isTrustedOrigin(origin, host)) {
+    if (req.method === 'OPTIONS') {
+      if (origin && !isTrustedOrigin(origin, host)) {
+        res.status(403).end();
+        return;
+      }
+      for (const [k, v] of Object.entries(buildCorsHeaders(origin, host))) {
+        res.setHeader(k, v);
+      }
+      res.status(204).end();
+      return;
+    }
+
+    const originCheck = checkOriginOrBearerPolicy({
+      method: req.method,
+      originHeader: origin,
+      refererHeader: referer,
+      hostHeader: host,
+      hasBearerAuth,
+    });
+    if (originCheck.allowed === false) {
       logWarn('express_origin_rejected', {
         requestId: incomingId,
         path: req.path,
         origin,
         host,
+        reason: originCheck.reason,
       });
       res.status(403).json({
-        errorCode: 'ORIGIN_NOT_ALLOWED',
-        error: 'Cross-origin request rejected.',
+        errorCode: originCheck.reason,
+        error:
+          originCheck.reason === 'ORIGIN_REQUIRED'
+            ? 'Missing Origin header or authentication token on state-changing request.'
+            : 'Cross-origin request rejected.',
       });
       return;
     }
 
     for (const [k, v] of Object.entries(buildCorsHeaders(origin, host))) {
       res.setHeader(k, v);
-    }
-    if (req.method === 'OPTIONS') {
-      res.status(204).end();
-      return;
     }
     next();
   });
@@ -372,8 +557,9 @@ async function startServer() {
     res.json(statements);
   });
 
-  app.get('/api/health', (req, res) => {
-    if (!enforceExpressRateLimit(req, res, 'health', 120)) return;
+  app.get('/api/health', async (req, res) => {
+    const guard = await guardExpressApi(req, res, 'health', 120);
+    if (guard.ok === false) return;
     try {
       res.json(getRuntimeHealthPayload(__dirname));
     } catch (err) {
@@ -387,8 +573,9 @@ async function startServer() {
     }
   });
 
-  app.post('/api/monitoring/error', (req, res) => {
-    if (!enforceExpressRateLimit(req, res, 'monitoring_error', 20)) return;
+  app.post('/api/monitoring/error', async (req, res) => {
+    const guard = await guardExpressApi(req, res, 'monitoring_error', 20);
+    if (guard.ok === false) return;
     try {
       const result = normalizeClientErrorReport(req.body);
       if (result.report) {
@@ -409,8 +596,9 @@ async function startServer() {
     }
   });
 
-  app.get('/api/apk-status', (req, res) => {
-    if (!enforceExpressRateLimit(req, res, 'apk_status', 60)) return;
+  app.get('/api/apk-status', async (req, res) => {
+    const guard = await guardExpressApi(req, res, 'apk_status', 60);
+    if (guard.ok === false) return;
     try {
       res.json(getApkStatusPayload(__dirname));
     } catch (err) {
@@ -422,8 +610,9 @@ async function startServer() {
     }
   });
 
-  app.get('/api/app-version', (req, res) => {
-    if (!enforceExpressRateLimit(req, res, 'app_version', 60)) return;
+  app.get('/api/app-version', async (req, res) => {
+    const guard = await guardExpressApi(req, res, 'app_version', 60);
+    if (guard.ok === false) return;
     try {
       res.setHeader('Cache-Control', 'no-store');
       res.json(getAppVersionPayload(__dirname));
@@ -436,8 +625,11 @@ async function startServer() {
     }
   });
 
-  app.get('/api/payments/config', (req, res) => {
-    if (!enforceExpressRateLimit(req, res, 'payments_config', 60)) return;
+  app.get('/api/payments/config', async (req, res) => {
+    const guard = await guardExpressApi(req, res, 'payments_config', 60, {
+      requireAuth: true,
+    });
+    if (guard.ok === false) return;
     try {
       res.setHeader('Cache-Control', 'no-store');
       res.json(getPaymentsConfigPayload());
@@ -452,10 +644,22 @@ async function startServer() {
     }
   });
 
-  app.post('/api/payments/validate-promo', (req, res) => {
-    if (!enforceExpressRateLimit(req, res, 'validate_promo', 15)) return;
+  app.post('/api/payments/validate-promo', async (req, res) => {
+    const guard = await guardExpressApi(req, res, 'validate_promo', 5, {
+      requireAuth: true,
+      keyByIpOnly: true,
+    });
+    if (guard.ok === false) return;
     try {
-      const result = validatePromoPayload(req.body);
+      const result = await validatePromoPayload(req.body, expressPaymentDeps, {
+        uid: guard.auth?.uid ?? null,
+        lockoutKey: `ip:${guard.ip}`,
+      });
+      if (result.headers) {
+        for (const [k, v] of Object.entries(result.headers)) {
+          res.setHeader(k, v);
+        }
+      }
       res.status(result.status).json(result.body);
     } catch (err) {
       logError('express_validate_promo_failed', err, {
@@ -469,7 +673,10 @@ async function startServer() {
   });
 
   app.post('/api/payments/create-checkout-session', async (req, res) => {
-    if (!enforceExpressRateLimit(req, res, 'checkout_session', 15)) return;
+    const guard = await guardExpressApi(req, res, 'checkout_session', 12, {
+      requireAuth: true,
+    });
+    if (guard.ok === false) return;
     try {
       const protoHeader = req.headers['x-forwarded-proto'];
       const hostHeader =
@@ -481,12 +688,23 @@ async function startServer() {
         typeof protoHeader === 'string' ? protoHeader : req.protocol,
         PORT
       );
-      const result = await createCheckoutSessionPayload(req.body, baseUrl);
+      const result = await createCheckoutSessionPayload(
+        req.body,
+        baseUrl,
+        guard.auth,
+        expressPaymentDeps
+      );
       if (result.status === 200) {
         logInfo('checkout_session_created', {
           requestId: res.locals.requestId,
+          uid: guard.auth?.uid,
           mode: (result.body as { mode?: string })?.mode,
         });
+      }
+      if (result.headers) {
+        for (const [k, v] of Object.entries(result.headers)) {
+          res.setHeader(k, v);
+        }
       }
       res.status(result.status).json(result.body);
     } catch (err) {
@@ -500,8 +718,65 @@ async function startServer() {
     }
   });
 
-  app.post('/api/support/ticket', (req, res) => {
-    if (!enforceExpressRateLimit(req, res, 'support_ticket', 10)) return;
+  app.post('/api/payments/cancel', async (req, res) => {
+    const guard = await guardExpressApi(req, res, 'payments_cancel', 10, {
+      requireAuth: true,
+    });
+    if (guard.ok === false) return;
+    try {
+      const uid = guard.auth?.uid;
+      if (!uid) {
+        res.status(401).json({ errorCode: 'AUTH_REQUIRED', error: 'Auth required.' });
+        return;
+      }
+      const cancelled = await cancelUserSubscriptionInFirestore(uid);
+      if (cancelled.ok === false) {
+        res.status(cancelled.status).json({
+          errorCode: cancelled.errorCode,
+          ...(cancelled.missingEnvVar ? { missingEnvVar: cancelled.missingEnvVar } : {}),
+          error: cancelled.error,
+        });
+        return;
+      }
+      res.status(200).json({ subscription: cancelled.subscription });
+    } catch (err) {
+      logError('express_payments_cancel_failed', err, {
+        requestId: res.locals.requestId,
+      });
+      res.status(500).json({
+        errorCode: 'INTERNAL_ERROR',
+        error: publicErrorMessage(err, 'Unable to cancel subscription.'),
+      });
+    }
+  });
+
+  app.post('/api/account/cleanup', async (req, res) => {
+    const guard = await guardExpressApi(req, res, 'account_cleanup', 5, {
+      requireAuth: true,
+    });
+    if (guard.ok === false) return;
+    try {
+      const uid = guard.auth?.uid;
+      if (!uid) {
+        res.status(401).json({ errorCode: 'AUTH_REQUIRED', error: 'Auth required.' });
+        return;
+      }
+      await deleteUserServerAccountDocs(uid);
+      res.status(200).json({ deleted: true });
+    } catch (err) {
+      logError('express_account_cleanup_failed', err, {
+        requestId: res.locals.requestId,
+      });
+      res.status(500).json({
+        errorCode: 'INTERNAL_ERROR',
+        error: publicErrorMessage(err, 'Unable to clean up account server records.'),
+      });
+    }
+  });
+
+  app.post('/api/support/ticket', async (req, res) => {
+    const guard = await guardExpressApi(req, res, 'support_ticket', 10);
+    if (guard.ok === false) return;
     try {
       const result = createSupportTicketPayload(req.body);
       if (result.status === 200) {
@@ -523,11 +798,21 @@ async function startServer() {
   });
 
   app.post('/api/payments/verify-session', async (req, res) => {
-    if (!enforceExpressRateLimit(req, res, 'verify_session', 20)) return;
+    const guard = await guardExpressApi(req, res, 'verify_session', 15, {
+      requireAuth: true,
+    });
+    if (guard.ok === false) return;
     try {
-      const result = await verifyStripeSessionPayload(req.body);
+      const result = await verifyStripeSessionPayload(
+        req.body,
+        guard.auth,
+        expressPaymentDeps
+      );
       if (result.status === 200 && (result.body as { verified?: boolean })?.verified) {
-        logInfo('checkout_session_verified', { requestId: res.locals.requestId });
+        logInfo('checkout_session_verified', {
+          requestId: res.locals.requestId,
+          uid: guard.auth?.uid,
+        });
       }
       res.status(result.status).json(result.body);
     } catch (err) {
@@ -542,15 +827,27 @@ async function startServer() {
   });
 
   app.post('/api/assistant/chat', async (req, res) => {
-    if (!enforceExpressRateLimit(req, res, 'assistant_chat', 20)) return;
+    const guard = await guardExpressApi(req, res, 'assistant_chat', 20, {
+      requireAuth: true,
+    });
+    if (guard.ok === false) return;
     try {
-      const result = await generateAssistantChatPayload(req.body);
+      const result = await generateAssistantChatPayload(
+        req.body,
+        guard.auth,
+        expressAssistantDeps
+      );
       if (result.status >= 500) {
         logError('express_assistant_upstream_error', undefined, {
           requestId: res.locals.requestId,
           status: result.status,
           errorCode: (result.body as { errorCode?: string })?.errorCode,
         });
+      }
+      if (result.headers) {
+        for (const [k, v] of Object.entries(result.headers)) {
+          res.setHeader(k, v);
+        }
       }
       res.status(result.status).json(result.body);
     } catch (err) {
@@ -767,8 +1064,7 @@ async function startServer() {
       );
       const safePath = req.path.replace(/[^a-zA-Z0-9/._-]/g, '') || '/';
       const pageUrl = `${baseUrl}${safePath.startsWith('/') ? safePath : `/${safePath}`}`;
-      const defaultOrigin =
-        'https://ais-pre-7e2sgssjjkgmcy7cowr4ne-708842245069.europe-west3.run.app';
+      const defaultOrigin = 'https://strengthandfitness.app';
       const routePreloads = resolvePreloadTagsForPath(safePath, cachedIndexHtml);
       let htmlWithAbsMeta = cachedIndexHtml
         .replace(`<link rel="canonical" href="${defaultOrigin}/"`, `<link rel="canonical" href="${pageUrl}"`)

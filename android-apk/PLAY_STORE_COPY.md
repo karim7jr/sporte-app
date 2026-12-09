@@ -7,8 +7,8 @@
   `Gym & home workouts, weight-loss, disc rehab, nutrition, GPS run & coach sync.`
 - **App Category:** `Health & Fitness`
 - **Contact Email:** `support@strengthandfitness.app`
-- **Website:** `https://ais-pre-7e2sgssjjkgmcy7cowr4ne-708842245069.europe-west3.run.app/download`
-- **Privacy Policy URL:** `https://ais-pre-7e2sgssjjkgmcy7cowr4ne-708842245069.europe-west3.run.app/privacy-policy`
-- **Account Deletion URL:** `https://ais-pre-7e2sgssjjkgmcy7cowr4ne-708842245069.europe-west3.run.app/delete-account`
+- **Website:** `https://strengthandfitness.app/download`
+- **Privacy Policy URL:** `https://strengthandfitness.app/privacy-policy`
+- **Account Deletion URL:** `https://strengthandfitness.app/delete-account`
 - **App Icon (512x512 PNG):** `public/pwa-512x512.png`
 - **Feature Graphic (1024x500 PNG):** `public/play-store-feature.png`

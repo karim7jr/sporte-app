@@ -1,7 +1,30 @@
+import type {
+  AssistantQuotaDeps,
+  AuthUserContext,
+  PaymentBackendDeps,
+} from './backendCore.js';
+import {
+  activateOneTimeTrialInFirestore,
+  cancelUserSubscriptionInFirestore,
+  consumeFirestoreAssistantQuota,
+  findUidByStripeCustomerId,
+  getUserSubscriptionRecord,
+  redeemFreeAccessCodeInFirestore,
+  saveStripeSubscriptionInFirestore,
+  validateFreeAccessCodeInFirestore,
+  verifyFirebaseBearerToken,
+} from './firebaseAdmin.js';
 import { logWarn } from './logger.js';
 import {
+  checkDistributedRateLimit,
+  clearPromoInvalidAttempts,
+  consumeAssistantDailyQuota,
+  getPromoLockoutStatus,
+  recordPromoInvalidAttempt,
+} from './rateLimit.js';
+import {
   buildCorsHeaders,
-  checkMemoryRateLimit,
+  checkOriginOrBearerPolicy,
   generateRequestId,
   isTrustedOrigin,
   publicErrorMessage,
@@ -13,12 +36,181 @@ const MAX_JSON_BODY_BYTES = 128 * 1024;
 
 export {
   buildCorsHeaders,
-  checkMemoryRateLimit,
   isTrustedOrigin,
   publicErrorMessage,
   sanitizePlainJsonObject,
   SECURITY_RESPONSE_HEADERS,
 };
+
+export interface SecurityGuardSuccess {
+  ok: true;
+  requestId: string;
+  origin: string | null;
+  host: string | null;
+  ip: string;
+  auth: AuthUserContext | null;
+}
+
+export async function enforceApiSecurity(
+  request: Request,
+  bucket: string,
+  maxRequestsPerMinute: number,
+  options?: {
+    requireAuth?: boolean;
+    isWebhook?: boolean;
+    keyByIpOnly?: boolean;
+  }
+): Promise<SecurityGuardSuccess | { ok: false; response: Response }> {
+  const requestId = getRequestId(request);
+  const origin = request.headers.get('origin');
+  const referer = request.headers.get('referer');
+  const host =
+    request.headers.get('x-forwarded-host') || request.headers.get('host');
+  const authHeader = request.headers.get('authorization');
+  const hasBearerAuth = Boolean(authHeader && /^Bearer\s+.+/i.test(authHeader.trim()));
+
+  const originCheck = checkOriginOrBearerPolicy({
+    method: request.method,
+    originHeader: origin,
+    refererHeader: referer,
+    hostHeader: host,
+    hasBearerAuth,
+    isWebhook: options?.isWebhook,
+  });
+
+  if (originCheck.allowed === false) {
+    logWarn('api_origin_rejected', {
+      requestId,
+      bucket,
+      origin,
+      host,
+      reason: originCheck.reason,
+    });
+    return {
+      ok: false,
+      response: jsonResponse(
+        {
+          errorCode: originCheck.reason,
+          error:
+            originCheck.reason === 'ORIGIN_REQUIRED'
+              ? 'Missing Origin header or authentication token on state-changing request.'
+              : 'Cross-origin request rejected.',
+        },
+        403,
+        { requestId, origin, host }
+      ),
+    };
+  }
+
+  let verifiedAuth: AuthUserContext | null = null;
+  if (options?.requireAuth || hasBearerAuth) {
+    const authRes = await verifyFirebaseBearerToken(authHeader);
+    if (authRes.ok === false) {
+      if (options?.requireAuth) {
+        logWarn('api_auth_rejected', {
+          requestId,
+          bucket,
+          errorCode: authRes.errorCode,
+        });
+        return {
+          ok: false,
+          response: jsonResponse(
+            {
+              errorCode: authRes.errorCode,
+              error: authRes.error,
+            },
+            authRes.status,
+            { requestId, origin, host }
+          ),
+        };
+      }
+    } else {
+      verifiedAuth = { uid: authRes.uid, email: authRes.email };
+    }
+  }
+
+  const ip = getClientIp(request);
+  const rateIdentifier =
+    options?.keyByIpOnly || !verifiedAuth?.uid
+      ? `ip:${ip}`
+      : `uid:${verifiedAuth.uid}`;
+
+  const rate = await checkDistributedRateLimit({
+    bucket,
+    identifier: rateIdentifier,
+    maxRequests: maxRequestsPerMinute,
+    windowSec: 60,
+  });
+
+  if (rate.allowed === false) {
+    logWarn('api_rate_limited', {
+      requestId,
+      bucket,
+      identifier: rateIdentifier,
+      retryAfterSec: rate.retryAfterSec,
+      provider: rate.provider,
+    });
+    return {
+      ok: false,
+      response: new Response(
+        JSON.stringify({
+          errorCode: 'RATE_LIMITED',
+          retryAfterSec: rate.retryAfterSec,
+          error: 'Too many requests. Please slow down and try again shortly.',
+        }),
+        {
+          status: 429,
+          headers: {
+            'Content-Type': 'application/json; charset=utf-8',
+            'Cache-Control': 'no-store',
+            'Retry-After': String(rate.retryAfterSec),
+            'X-Request-Id': requestId,
+            ...SECURITY_RESPONSE_HEADERS,
+            ...buildCorsHeaders(origin, host),
+          },
+        }
+      ),
+    };
+  }
+
+  return {
+    ok: true,
+    requestId,
+    origin,
+    host,
+    ip,
+    auth: verifiedAuth,
+  };
+}
+
+export function getVercelPaymentDeps(): PaymentBackendDeps {
+  return {
+    getPromoLockoutStatus,
+    recordPromoInvalidAttempt,
+    clearPromoInvalidAttempts,
+    validateFreeCodeInDb: validateFreeAccessCodeInFirestore,
+    activateOneTimeTrial: activateOneTimeTrialInFirestore,
+    redeemFreeAccessCode: redeemFreeAccessCodeInFirestore,
+    saveStripeSubscription: saveStripeSubscriptionInFirestore,
+    findUidByStripeCustomerId,
+    cancelUserSubscription: cancelUserSubscriptionInFirestore,
+  };
+}
+
+export function getVercelAssistantDeps(): AssistantQuotaDeps {
+  return {
+    isUserActivePro: async (uid: string) => {
+      const res = await getUserSubscriptionRecord(uid);
+      return res.ok ? res.isActivePro : false;
+    },
+    consumeQuota: async ({ uid, limit }) =>
+      consumeAssistantDailyQuota({
+        uid,
+        limit,
+        firestoreFallback: consumeFirestoreAssistantQuota,
+      }),
+  };
+}
 
 export function getRequestId(request: Request): string {
   const raw = (request.headers.get('x-request-id') ?? '').trim();
@@ -37,72 +229,6 @@ export function getClientIp(request: Request): string {
   const realIp = (request.headers.get('x-real-ip') ?? '').trim();
   if (realIp) return realIp.slice(0, 64);
   return 'unknown';
-}
-
-export function enforceApiSecurity(
-  request: Request,
-  bucket: string,
-  maxRequestsPerMinute: number
-):
-  | { ok: true; requestId: string; origin: string | null; host: string | null }
-  | { ok: false; response: Response } {
-  const requestId = getRequestId(request);
-  const origin = request.headers.get('origin');
-  const host =
-    request.headers.get('x-forwarded-host') || request.headers.get('host');
-
-  if (origin && !isTrustedOrigin(origin, host)) {
-    logWarn('api_origin_rejected', {
-      requestId,
-      bucket,
-      origin,
-      host,
-    });
-    return {
-      ok: false,
-      response: jsonResponse(
-        {
-          errorCode: 'ORIGIN_NOT_ALLOWED',
-          error: 'Cross-origin request rejected.',
-        },
-        403,
-        { requestId, origin, host }
-      ),
-    };
-  }
-
-  const ip = getClientIp(request);
-  const rate = checkMemoryRateLimit(`${bucket}:${ip}`, maxRequestsPerMinute, 60_000);
-  if (!rate.allowed) {
-    logWarn('api_rate_limited', {
-      requestId,
-      bucket,
-      ip,
-      retryAfterSec: rate.retryAfterSec,
-    });
-    return {
-      ok: false,
-      response: new Response(
-        JSON.stringify({
-          errorCode: 'RATE_LIMITED',
-          error: 'Too many requests. Please slow down and try again shortly.',
-        }),
-        {
-          status: 429,
-          headers: {
-            'Content-Type': 'application/json; charset=utf-8',
-            'Cache-Control': 'no-store',
-            'Retry-After': String(rate.retryAfterSec),
-            'X-Request-Id': requestId,
-            ...SECURITY_RESPONSE_HEADERS,
-            ...buildCorsHeaders(origin, host),
-          },
-        }
-      ),
-    };
-  }
-
-  return { ok: true, requestId, origin, host };
 }
 
 export function corsPreflightResponse(request?: Request): Response {
@@ -125,7 +251,12 @@ export function corsPreflightResponse(request?: Request): Response {
 export function jsonResponse(
   body: unknown,
   status = 200,
-  meta?: { requestId?: string; origin?: string | null; host?: string | null }
+  meta?: {
+    requestId?: string;
+    origin?: string | null;
+    host?: string | null;
+    extraHeaders?: Record<string, string>;
+  }
 ): Response {
   return new Response(JSON.stringify(body), {
     status,
@@ -135,6 +266,7 @@ export function jsonResponse(
       ...(meta?.requestId ? { 'X-Request-Id': meta.requestId } : {}),
       ...SECURITY_RESPONSE_HEADERS,
       ...buildCorsHeaders(meta?.origin, meta?.host),
+      ...(meta?.extraHeaders ?? {}),
     },
   });
 }

@@ -6,16 +6,20 @@ import {
   useRef,
   useState,
 } from 'react';
+import type { User } from 'firebase/auth';
 import {
   ExternalLink,
   Globe,
+  LogIn,
   RotateCcw,
   Send,
   Sparkles,
   X,
 } from 'lucide-react';
 import { getStrings } from '../domain/i18n';
+import { getOptionalFirebaseIdToken } from '../domain/monetization';
 import { Language } from '../domain/types';
+import { getFriendlyAuthError } from '../firebase/authErrors';
 
 interface GroundingSource {
   title: string;
@@ -33,6 +37,8 @@ interface AssistantMessage {
 interface SmartAssistantDrawerProps {
   lang: Language;
   isOpen: boolean;
+  firebaseUser?: User | null;
+  onSignIn?: () => Promise<void>;
   onOpen: () => void;
   onClose: () => void;
 }
@@ -61,6 +67,8 @@ function loadSessionMessages(): AssistantMessage[] {
 export function SmartAssistantDrawer({
   lang,
   isOpen,
+  firebaseUser = null,
+  onSignIn,
   onOpen,
   onClose,
 }: SmartAssistantDrawerProps) {
@@ -109,12 +117,40 @@ export function SmartAssistantDrawer({
     };
   }, []);
 
+  useEffect(() => {
+    if (firebaseUser) {
+      setErrorMsg((prev) => (prev === t.errors.signInRequired ? null : prev));
+    }
+  }, [firebaseUser, t.errors.signInRequired]);
+
+  const handleInlineSignIn = async () => {
+    if (!onSignIn) return;
+    setErrorMsg(null);
+    try {
+      await onSignIn();
+    } catch (err) {
+      setErrorMsg(
+        getFriendlyAuthError(err, getStrings(lang).coach.errors, 'signin')
+      );
+    }
+  };
+
   const sendPrompt = async (
     rawText: string,
     overrideMessages?: AssistantMessage[]
   ) => {
     const clean = rawText.trim();
     if (!clean || loading) return;
+    if (clean.length > 1500) {
+      setErrorMsg(t.errors.messageTooLong);
+      return;
+    }
+
+    const token = await getOptionalFirebaseIdToken();
+    if (!token) {
+      setErrorMsg(t.errors.signInRequired);
+      return;
+    }
 
     const baseMessages = overrideMessages ?? messages;
     const nextUserMsg: AssistantMessage = {
@@ -138,12 +174,15 @@ export function SmartAssistantDrawer({
     try {
       const response = await fetch('/api/assistant/chat', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
         signal: controller.signal,
         body: JSON.stringify({
           lang,
           useWebSearch,
-          messages: conversation.slice(-14).map((m) => ({
+          messages: conversation.slice(-10).map((m) => ({
             role: m.role,
             text: m.text,
           })),
@@ -172,11 +211,22 @@ export function SmartAssistantDrawer({
             ? payload.error.trim()
             : undefined;
 
-        if (payload.errorCode === 'MISSING_API_KEY') {
+        if (payload.errorCode === 'DAILY_QUOTA_EXCEEDED') {
+          setErrorMsg(t.errors.dailyQuotaReached);
+        } else if (payload.errorCode === 'MESSAGE_TOO_LONG') {
+          setErrorMsg(t.errors.messageTooLong);
+        } else if (
+          payload.errorCode === 'AUTH_REQUIRED' ||
+          payload.errorCode === 'INVALID_AUTH_TOKEN' ||
+          payload.errorCode === 'AUTH_TOKEN_EXPIRED' ||
+          payload.errorCode === 'EMAIL_NOT_VERIFIED' ||
+          response.status === 401
+        ) {
+          setErrorMsg(t.errors.signInRequired);
+        } else if (payload.errorCode === 'MISSING_API_KEY') {
           setErrorMsg(t.errors.missingKey);
         } else if (
           payload.errorCode === 'API_KEY_INVALID' ||
-          response.status === 401 ||
           response.status === 403
         ) {
           setErrorMsg(t.errors.invalidKey);
@@ -353,6 +403,28 @@ export function SmartAssistantDrawer({
               </label>
             </div>
 
+            {/* Sign-in Prompt Banner if not authenticated */}
+            {!firebaseUser && onSignIn && (
+              <div className="px-4 sm:px-5 py-3 border-b border-amber-200/80 dark:border-amber-800/60 bg-amber-50/70 dark:bg-amber-950/25 flex flex-wrap items-center justify-between gap-2.5 shrink-0">
+                <div className="min-w-0">
+                  <p className="text-xs font-bold text-slate-900 dark:text-slate-100">
+                    {t.signInPromptTitle}
+                  </p>
+                  <p className="text-[11px] text-slate-600 dark:text-slate-300">
+                    {t.signInPromptBody}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => void handleInlineSignIn()}
+                  className="pressable min-h-[36px] px-3 py-1.5 rounded-lg bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 text-xs font-semibold inline-flex items-center gap-1.5 shrink-0"
+                >
+                  <LogIn className="w-3.5 h-3.5 shrink-0" />
+                  <span>{t.signInBtn}</span>
+                </button>
+              </div>
+            )}
+
             {/* Messages Thread */}
             <div
               ref={scrollRef}
@@ -475,6 +547,7 @@ export function SmartAssistantDrawer({
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
                 onKeyDown={handleKeyDown}
+                maxLength={1500}
                 placeholder={t.inputPlaceholder}
                 className="min-w-0 flex-1 min-h-[44px] max-h-32 px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 dm-input text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 resize-none focus:outline-none focus:ring-2 focus:ring-teal-500"
               />

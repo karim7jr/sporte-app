@@ -200,7 +200,7 @@ service cloud.firestore {
       return data.keys().hasAll(['code', 'scope', 'maxUses', 'usedCount', 'active', 'note', 'createdByUid', 'createdAt', 'updatedAt'])
         && data.keys().hasOnly(['code', 'scope', 'maxUses', 'usedCount', 'active', 'note', 'createdByUid', 'createdAt', 'updatedAt'])
         && data.code == code
-        && code.matches('^[A-Z0-9_-]{4,24}$')
+        && code.matches('^[A-Z0-9_-]{10,24}$')
         && data.scope in ['all', 'athlete', 'coach']
         && data.maxUses is int
         && data.maxUses >= 1
@@ -221,9 +221,9 @@ service cloud.firestore {
       return data.keys().hasAll(['redemptionId', 'code', 'uid', 'planTier', 'createdAt'])
         && data.keys().hasOnly(['redemptionId', 'code', 'uid', 'planTier', 'createdAt'])
         && data.redemptionId == redemptionId
-        && redemptionId.matches('^[a-zA-Z0-9_\\-]{6,160}$')
+        && redemptionId.matches('^[a-zA-Z0-9_\\-]{12,160}$')
         && data.code is string
-        && data.code.matches('^[A-Z0-9_-]{4,24}$')
+        && data.code.matches('^[A-Z0-9_-]{10,24}$')
         && data.uid is string
         && isValidId(data.uid)
         && data.planTier in ['pro_monthly', 'pro_annual', 'coach_monthly']
@@ -320,6 +320,23 @@ service cloud.firestore {
           && incoming().updatedAt == request.time;
         allow delete: if isSignedIn() && isEmailVerified() && isValidId(userId)
           && request.auth.uid == userId;
+      }
+
+      // Subscription state is written ONLY by server Admin SDK (Stripe webhook / verified trial / free-code API).
+      // Clients can read their own subscription document, never write it.
+      match /subscription/{subDocId} {
+        allow get: if isSignedIn() && isEmailVerified() && isValidId(userId)
+          && request.auth.uid == userId
+          && subDocId == 'current';
+        allow list, create, update, delete: if false;
+      }
+
+      // Server-enforced daily AI assistant usage quotas (read-only to owner, server-written only).
+      match /usage/{usageDocId} {
+        allow get: if isSignedIn() && isEmailVerified() && isValidId(userId)
+          && request.auth.uid == userId
+          && isValidId(usageDocId);
+        allow list, create, update, delete: if false;
       }
     }
 
@@ -425,66 +442,37 @@ service cloud.firestore {
     }
 
     match /gift_codes/{code} {
-      allow get: if isSignedIn() && isEmailVerified() && code.matches('^[A-Z0-9_-]{4,24}$');
+      allow get: if isAdmin() && code.matches('^[A-Z0-9_-]{10,24}$');
       allow list: if isAdmin();
       allow create: if isAdmin()
-        && code.matches('^[A-Z0-9_-]{4,24}$')
+        && code.matches('^[A-Z0-9_-]{10,24}$')
         && isValidGiftCode(incoming(), code)
         && incoming().usedCount == 0
         && incoming().createdByUid == request.auth.uid
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
-      allow update: if code.matches('^[A-Z0-9_-]{4,24}$')
+      allow update: if isAdmin()
+        && code.matches('^[A-Z0-9_-]{10,24}$')
         && isValidGiftCode(incoming(), code)
         && incoming().code == existing().code
         && incoming().createdByUid == existing().createdByUid
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
-        && (
-          (
-            isAdmin()
-            && incoming().diff(existing()).affectedKeys().hasOnly(['active', 'maxUses', 'scope', 'note', 'updatedAt'])
-          )
-          || (
-            isSignedIn() && isEmailVerified()
-            && existing().active == true
-            && existing().usedCount < existing().maxUses
-            && incoming().diff(existing()).affectedKeys().hasOnly(['usedCount', 'updatedAt'])
-            && incoming().usedCount == existing().usedCount + 1
-            && !exists(/databases/$(database)/documents/gift_redemptions/$(code + '_' + request.auth.uid))
-            && existsAfter(/databases/$(database)/documents/gift_redemptions/$(code + '_' + request.auth.uid))
-          )
-        );
-      allow delete: if isAdmin() && code.matches('^[A-Z0-9_-]{4,24}$');
+        && incoming().diff(existing()).affectedKeys().hasOnly(['active', 'maxUses', 'scope', 'note', 'updatedAt']);
+      allow delete: if isAdmin() && code.matches('^[A-Z0-9_-]{10,24}$');
     }
 
     match /gift_redemptions/{redemptionId} {
       allow get: if isAdmin()
         || (
           isSignedIn() && isEmailVerified()
-          && (
-            (resource == null && redemptionId.matches('^[A-Z0-9_-]{4,24}_' + request.auth.uid + '$'))
-            || (resource != null && existing().uid == request.auth.uid)
-          )
+          && resource != null
+          && existing().uid == request.auth.uid
         );
       allow list: if isSignedIn() && isEmailVerified()
         && (existing().uid == request.auth.uid || isAdmin());
-      allow create: if isSignedIn() && isEmailVerified()
-        && isValidGiftRedemption(incoming(), redemptionId)
-        && incoming().uid == request.auth.uid
-        && redemptionId == (incoming().code + '_' + request.auth.uid)
-        && incoming().createdAt == request.time
-        && get(/databases/$(database)/documents/gift_codes/$(incoming().code)).data.active == true
-        && get(/databases/$(database)/documents/gift_codes/$(incoming().code)).data.usedCount < get(/databases/$(database)/documents/gift_codes/$(incoming().code)).data.maxUses
-        && (
-          get(/databases/$(database)/documents/gift_codes/$(incoming().code)).data.scope == 'all'
-          || (get(/databases/$(database)/documents/gift_codes/$(incoming().code)).data.scope == 'coach' && incoming().planTier == 'coach_monthly')
-          || (get(/databases/$(database)/documents/gift_codes/$(incoming().code)).data.scope == 'athlete' && incoming().planTier in ['pro_monthly', 'pro_annual'])
-        )
-        && getAfter(/databases/$(database)/documents/gift_codes/$(incoming().code)).data.usedCount == get(/databases/$(database)/documents/gift_codes/$(incoming().code)).data.usedCount + 1;
-      allow update: if false;
-      allow delete: if isSignedIn() && isEmailVerified()
-        && (existing().uid == request.auth.uid || isAdmin());
+      allow create, update: if false;
+      allow delete: if isAdmin();
     }
 
     function isValidAppReleaseConfig(data, configId) {

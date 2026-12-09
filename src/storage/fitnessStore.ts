@@ -130,81 +130,6 @@ function sanitizeReminderSettings(raw?: Partial<ReminderSettings>): ReminderSett
   };
 }
 
-function sanitizeSubscription(
-  raw: unknown,
-  fallbackTier: PlanTier
-): SubscriptionRecord | null {
-  if (fallbackTier === 'free') return null;
-  if (!raw || typeof raw !== 'object') {
-    return {
-      tier: fallbackTier,
-      status: 'active',
-      billingCycle: fallbackTier === 'pro_annual' ? 'annual' : 'monthly',
-      activatedAt: Date.now(),
-      nextBillingAt:
-        Date.now() +
-        (fallbackTier === 'pro_annual' ? 365 : 30) * 86_400_000,
-      amountPaidUsd:
-        fallbackTier === 'pro_annual'
-          ? 24.99
-          : fallbackTier === 'coach_monthly'
-          ? 4.49
-          : 2.99,
-      currency: 'USD',
-      paymentMethodLabel: 'Card',
-      receiptId: 'SF-ACTIVE',
-    };
-  }
-  const obj = raw as Partial<SubscriptionRecord>;
-  const tier: PlanTier =
-    obj.tier === 'pro_monthly' ||
-    obj.tier === 'pro_annual' ||
-    obj.tier === 'coach_monthly'
-      ? obj.tier
-      : fallbackTier;
-  const activatedAt =
-    typeof obj.activatedAt === 'number' && Number.isFinite(obj.activatedAt)
-      ? obj.activatedAt
-      : Date.now();
-  const nextBillingAt =
-    typeof obj.nextBillingAt === 'number' && Number.isFinite(obj.nextBillingAt)
-      ? obj.nextBillingAt
-      : activatedAt + (tier === 'pro_annual' ? 365 : 30) * 86_400_000;
-  const amountPaidUsd =
-    typeof obj.amountPaidUsd === 'number' &&
-    Number.isFinite(obj.amountPaidUsd) &&
-    obj.amountPaidUsd >= 0
-      ? Number(obj.amountPaidUsd.toFixed(2))
-      : tier === 'pro_annual'
-      ? 24.99
-      : tier === 'coach_monthly'
-      ? 4.49
-      : 2.99;
-
-  return {
-    tier,
-    status: obj.status === 'cancelled' ? 'cancelled' : 'active',
-    billingCycle: tier === 'pro_annual' ? 'annual' : 'monthly',
-    activatedAt,
-    nextBillingAt,
-    amountPaidUsd,
-    currency: 'USD',
-    paymentMethodLabel:
-      typeof obj.paymentMethodLabel === 'string' && obj.paymentMethodLabel.trim()
-        ? obj.paymentMethodLabel.trim().slice(0, 60)
-        : 'Card',
-    receiptId:
-      typeof obj.receiptId === 'string' && obj.receiptId.trim()
-        ? obj.receiptId.trim().slice(0, 40)
-        : 'SF-ACTIVE',
-    ...(typeof obj.billingEmail === 'string' && obj.billingEmail.trim()
-      ? { billingEmail: obj.billingEmail.trim().slice(0, 160) }
-      : {}),
-    ...(typeof obj.promoCode === 'string' && obj.promoCode.trim()
-      ? { promoCode: obj.promoCode.trim().slice(0, 32) }
-      : {}),
-  };
-}
 
 export function loadAppData(): AppPersistedData {
   try {
@@ -247,19 +172,14 @@ export function loadAppData(): AppPersistedData {
       typeof rawWaterGoal === 'number' && Number.isFinite(rawWaterGoal)
         ? Math.min(5000, Math.max(1500, Math.round(rawWaterGoal / 250) * 250))
         : 3000;
-    const planTier: PlanTier =
-      parsed.planTier === 'pro_monthly' ||
-      parsed.planTier === 'pro_annual' ||
-      parsed.planTier === 'coach_monthly'
-        ? parsed.planTier
-        : 'free';
     return {
       schemaVersion: CURRENT_SCHEMA_VERSION,
       language: parsed.language === 'en' ? 'en' : 'ar',
       theme: parsed.theme === 'dark' ? 'dark' : 'light',
       weightUnit: parsed.weightUnit === 'lbs' ? 'lbs' : 'kg',
-      planTier,
-      subscription: sanitizeSubscription(parsed.subscription, planTier),
+      // Subscription status is authoritative in Firestore (users/{uid}/subscription/current)
+      planTier: 'free',
+      subscription: null,
       profile: parsed.profile ?? null,
       meals: Array.isArray(parsed.meals) ? parsed.meals : [],
       weights: Array.isArray(parsed.weights) ? parsed.weights : [],
@@ -289,9 +209,17 @@ export function loadAppData(): AppPersistedData {
 
 export function saveAppData(data: AppPersistedData) {
   try {
+    // Strip authoritative subscription fields from client localStorage
+    const { planTier: _ignoredTier, subscription: _ignoredSub, ...safeLocalData } =
+      data;
     localStorage.setItem(
       STORAGE_KEY,
-      JSON.stringify({ ...data, schemaVersion: CURRENT_SCHEMA_VERSION })
+      JSON.stringify({
+        ...safeLocalData,
+        planTier: 'free',
+        subscription: null,
+        schemaVersion: CURRENT_SCHEMA_VERSION,
+      })
     );
   } catch {
     // Ignore storage quota errors

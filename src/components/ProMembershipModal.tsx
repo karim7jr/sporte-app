@@ -1,4 +1,4 @@
-import { FormEvent, useCallback, useEffect, useState } from 'react';
+import { FormEvent, useCallback, useEffect, useRef, useState } from 'react';
 import { User } from 'firebase/auth';
 import { DocumentData, QueryDocumentSnapshot } from 'firebase/firestore';
 import {
@@ -33,6 +33,7 @@ import {
   formatUsd,
   getMonetizationConfig,
   isProPlan,
+  MonetizationApiError,
   OrderSummaryBreakdown,
   PaidPlanTier,
   PaymentGatewayConfig,
@@ -51,17 +52,13 @@ import {
   createAdminGiftCode,
   deleteAdminGiftCode,
   GiftAccessCodeDoc,
-  GiftCodeError,
   GiftCodeScope,
-  hasUserRedeemedGiftCode,
   isDeveloperAdmin,
-  isGiftCodeMatchingPlan,
   listAdminGiftCodes,
-  lookupGiftAccessCode,
   normalizeGiftCodeInput,
-  redeemGiftAccessCode,
   toggleAdminGiftCodeActive,
 } from '../firebase/supportAndGiftsService';
+import { getFriendlyAuthError } from '../firebase/authErrors';
 
 export type CheckoutStep = 'plans' | 'checkout' | 'receipt';
 
@@ -80,7 +77,7 @@ interface ProMembershipModalProps {
   workoutHistory: SavedWorkoutSession[];
   meals: MealEntry[];
   onActivateSubscription: (record: SubscriptionRecord) => void;
-  onDowngradeToFree: () => void;
+  onDowngradeToFree: () => Promise<void> | void;
   onClose: () => void;
 }
 
@@ -143,7 +140,6 @@ export function ProMembershipModal({
   const [appliedPromo, setAppliedPromo] = useState<{
     code: string;
     discountPercent: number;
-    source: 'server' | 'firestore';
   } | null>(null);
   const [promoFeedback, setPromoFeedback] = useState<{
     ok: boolean;
@@ -156,7 +152,9 @@ export function ProMembershipModal({
     defaultEmail ?? subscription?.billingEmail ?? ''
   );
   const [checkoutError, setCheckoutError] = useState<string | null>(null);
+  const [checkoutNeedsSignIn, setCheckoutNeedsSignIn] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isCancelling, setIsCancelling] = useState(false);
   const [stripeHostedUrl, setStripeHostedUrl] = useState<string | null>(null);
   const [latestReceipt, setLatestReceipt] = useState<SubscriptionRecord | null>(
     null
@@ -195,30 +193,68 @@ export function ProMembershipModal({
     }
   }, [isAdmin]);
 
+  const wasOpenRef = useRef(false);
+
   useEffect(() => {
-    if (!isOpen) return;
-    const defaultAthlete =
-      planTier === 'pro_monthly' ? 'pro_monthly' : 'pro_annual';
-    setAthleteCycle(defaultAthlete);
-    const resolvedPlan: PaidPlanTier =
-      initialPlan ??
-      (planTier === 'coach_monthly' ? 'coach_monthly' : defaultAthlete);
-    setSelectedCycle(resolvedPlan);
-    setStep(initialStep);
-    setCheckoutError(null);
-    setStripeHostedUrl(null);
-    setLatestReceipt(null);
-    setPromoFeedback(null);
-    setAppliedPromo(null);
-    setPromoInput('');
-    if (defaultEmail || subscription?.billingEmail || firebaseUser?.email) {
+    if (!isOpen) {
+      wasOpenRef.current = false;
+      return;
+    }
+    if (!wasOpenRef.current) {
+      wasOpenRef.current = true;
+      const defaultAthlete =
+        planTier === 'pro_monthly' ? 'pro_monthly' : 'pro_annual';
+      setAthleteCycle(defaultAthlete);
+      const resolvedPlan: PaidPlanTier =
+        initialPlan ??
+        (planTier === 'coach_monthly' ? 'coach_monthly' : defaultAthlete);
+      setSelectedCycle(resolvedPlan);
+      setStep(initialStep);
+      setCheckoutError(null);
+      setCheckoutNeedsSignIn(false);
+      setStripeHostedUrl(null);
+      setLatestReceipt(null);
+      setPromoFeedback(null);
+      setAppliedPromo(null);
+      setPromoInput('');
       setBillingEmail(
         defaultEmail ?? subscription?.billingEmail ?? firebaseUser?.email ?? ''
       );
     }
+  }, [
+    isOpen,
+    planTier,
+    initialPlan,
+    initialStep,
+    defaultEmail,
+    subscription?.billingEmail,
+    firebaseUser?.email,
+  ]);
 
+  useEffect(() => {
+    if (!isOpen) return;
+    const candidateEmail =
+      defaultEmail ?? subscription?.billingEmail ?? firebaseUser?.email ?? '';
+    if (candidateEmail) {
+      setBillingEmail((prev) => prev || candidateEmail);
+    }
+    if (firebaseUser) {
+      setCheckoutNeedsSignIn(false);
+      setCheckoutError((prev) => (prev === t.checkoutSignInPrompt ? null : prev));
+      setPromoFeedback((prev) => (prev?.needsSignIn ? null : prev));
+    }
+  }, [
+    isOpen,
+    defaultEmail,
+    subscription?.billingEmail,
+    firebaseUser,
+    t.checkoutSignInPrompt,
+  ]);
+
+  useEffect(() => {
+    if (!isOpen) return;
     let active = true;
-    void fetchPaymentGatewayConfig().then((cfg) => {
+    void fetchPaymentGatewayConfig(Boolean(firebaseUser?.uid)).then((cfg) => {
       if (!active) return;
       setGatewayConfig(cfg);
       if (cfg.availableMethods.length > 0 && !cfg.availableMethods.includes('card')) {
@@ -234,16 +270,7 @@ export function ProMembershipModal({
       active = false;
       window.removeEventListener('keydown', onKeyDown);
     };
-  }, [
-    isOpen,
-    planTier,
-    initialPlan,
-    initialStep,
-    defaultEmail,
-    firebaseUser?.email,
-    subscription?.billingEmail,
-    onClose,
-  ]);
+  }, [isOpen, firebaseUser?.uid, onClose]);
 
   useEffect(() => {
     if (isOpen && isAdmin && showAdminGiftPanel) {
@@ -274,8 +301,9 @@ export function ProMembershipModal({
   const startCheckoutForPlan = (targetPlan: PaidPlanTier) => {
     setSelectedCycle(targetPlan);
     setCheckoutError(null);
+    setCheckoutNeedsSignIn(false);
     setStripeHostedUrl(null);
-    if (appliedPromo && appliedPromo.source === 'firestore') {
+    if (appliedPromo && appliedPromo.discountPercent >= 100) {
       setAppliedPromo(null);
       setPromoFeedback(null);
     }
@@ -290,64 +318,25 @@ export function ProMembershipModal({
       return;
     }
     setPromoInput(cleanCode);
+
+    if (!firebaseUser) {
+      setAppliedPromo(null);
+      setPromoFeedback({
+        ok: false,
+        message: t.giftCodeSignInPrompt,
+        needsSignIn: Boolean(onSignIn),
+      });
+      return;
+    }
+
     setCheckingPromo(true);
     setPromoFeedback(null);
     try {
-      // 1. Check Firestore developer-issued gift codes when signed in
-      if (firebaseUser) {
-        try {
-          const giftDoc = await lookupGiftAccessCode(cleanCode);
-          if (giftDoc) {
-            if (!giftDoc.active) {
-              setAppliedPromo(null);
-              setPromoFeedback({ ok: false, message: t.giftCodeInactive });
-              return;
-            }
-            if (giftDoc.usedCount >= giftDoc.maxUses) {
-              setAppliedPromo(null);
-              setPromoFeedback({ ok: false, message: t.giftCodeExhausted });
-              return;
-            }
-            if (!isGiftCodeMatchingPlan(giftDoc.scope, selectedCycle)) {
-              setAppliedPromo(null);
-              setPromoFeedback({ ok: false, message: t.giftCodeWrongPlan });
-              return;
-            }
-            const used = await hasUserRedeemedGiftCode(
-              firebaseUser.uid,
-              cleanCode
-            );
-            if (used) {
-              setAppliedPromo(null);
-              setPromoFeedback({ ok: false, message: t.giftCodeAlreadyUsed });
-              return;
-            }
-            setAppliedPromo({
-              code: giftDoc.code,
-              discountPercent: 100,
-              source: 'firestore',
-            });
-            if (paymentMethod === 'instant') {
-              setPaymentMethod('card');
-            }
-            setPromoFeedback({
-              ok: true,
-              message: t.promoFreeAppliedMsg(giftDoc.code),
-            });
-            return;
-          }
-        } catch {
-          // Fall through to server-side promo validation
-        }
-      }
-
-      // 2. Check server-side promo & FREE_SUBSCRIPTION_CODES
       const res = await validatePromoOnServer(selectedCycle, cleanCode);
       if (res.valid) {
         setAppliedPromo({
           code: res.code,
           discountPercent: res.discountPercent,
-          source: 'server',
         });
         if (res.discountPercent >= 100 && paymentMethod === 'instant') {
           setPaymentMethod('card');
@@ -361,17 +350,32 @@ export function ProMembershipModal({
         });
       } else {
         setAppliedPromo(null);
+        let msg: string = t.promoInvalidMsg;
+        if (res.reason === 'INACTIVE') msg = t.giftCodeInactive;
+        else if (res.reason === 'EXHAUSTED') msg = t.giftCodeExhausted;
+        else if (res.reason === 'WRONG_SCOPE') msg = t.giftCodeWrongPlan;
+        else if (res.reason === 'ALREADY_REDEEMED') msg = t.giftCodeAlreadyUsed;
         setPromoFeedback({
           ok: false,
-          message:
-            !firebaseUser && onSignIn
-              ? t.giftCodeSignInPrompt
-              : t.promoInvalidMsg,
-          needsSignIn: !firebaseUser && Boolean(onSignIn),
+          message: msg,
         });
       }
-    } catch {
+    } catch (err) {
       setAppliedPromo(null);
+      if (err instanceof MonetizationApiError) {
+        if (err.errorCode === 'PROMO_LOCKED_OUT') {
+          setPromoFeedback({ ok: false, message: t.promoLockedOut });
+          return;
+        }
+        if (err.errorCode === 'AUTH_REQUIRED' || err.status === 401) {
+          setPromoFeedback({
+            ok: false,
+            message: t.giftCodeSignInPrompt,
+            needsSignIn: Boolean(onSignIn),
+          });
+          return;
+        }
+      }
       setPromoFeedback({
         ok: false,
         message: t.promoInvalidMsg,
@@ -384,6 +388,13 @@ export function ProMembershipModal({
   const handleConfirmPayment = async (e: FormEvent) => {
     e.preventDefault();
     setCheckoutError(null);
+    setCheckoutNeedsSignIn(false);
+
+    if (!firebaseUser) {
+      setCheckoutError(t.checkoutSignInPrompt);
+      setCheckoutNeedsSignIn(Boolean(onSignIn));
+      return;
+    }
 
     const trimmedEmail = billingEmail.trim();
     if (trimmedEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
@@ -394,25 +405,6 @@ export function ProMembershipModal({
     setIsSubmitting(true);
     setStripeHostedUrl(null);
     try {
-      if (appliedPromo?.source === 'firestore') {
-        if (!firebaseUser) {
-          setCheckoutError(t.giftCodeSignInPrompt);
-          return;
-        }
-        const record = await redeemGiftAccessCode(
-          firebaseUser,
-          appliedPromo.code,
-          selectedCycle
-        );
-        if (trimmedEmail && !record.billingEmail) {
-          record.billingEmail = trimmedEmail;
-        }
-        onActivateSubscription(record);
-        setLatestReceipt(record);
-        setStep('receipt');
-        return;
-      }
-
       const res = await createCheckoutSession({
         planTier: selectedCycle,
         paymentMethod: isFreeCodeApplied ? 'card' : paymentMethod,
@@ -441,23 +433,71 @@ export function ProMembershipModal({
         setStep('receipt');
       }
     } catch (err) {
-      if (err instanceof GiftCodeError) {
-        if (err.reason === 'INACTIVE') setCheckoutError(t.giftCodeInactive);
-        else if (err.reason === 'EXHAUSTED') setCheckoutError(t.giftCodeExhausted);
-        else if (err.reason === 'WRONG_PLAN_SCOPE')
-          setCheckoutError(t.giftCodeWrongPlan);
-        else if (err.reason === 'ALREADY_REDEEMED')
+      if (err instanceof MonetizationApiError) {
+        if (err.errorCode === 'AUTH_REQUIRED' || err.status === 401) {
+          setCheckoutError(t.checkoutSignInPrompt);
+          setCheckoutNeedsSignIn(Boolean(onSignIn));
+          return;
+        }
+        if (err.errorCode === 'TRIAL_ALREADY_USED') {
+          setCheckoutError(t.trialAlreadyUsed);
+          return;
+        }
+        if (err.errorCode === 'CODE_ALREADY_REDEEMED') {
           setCheckoutError(t.giftCodeAlreadyUsed);
-        else setCheckoutError(t.promoInvalidMsg);
-      } else {
-        setCheckoutError(
-          err instanceof Error && err.message
-            ? err.message
-            : t.verifyFailedBanner
-        );
+          return;
+        }
+        if (err.errorCode === 'CODE_EXHAUSTED') {
+          setCheckoutError(t.giftCodeExhausted);
+          return;
+        }
+        if (
+          err.errorCode === 'CODE_WRONG_SCOPE' ||
+          err.errorCode === 'WRONG_PLAN_SCOPE'
+        ) {
+          setCheckoutError(t.giftCodeWrongPlan);
+          return;
+        }
+        if (err.errorCode === 'CODE_INACTIVE') {
+          setCheckoutError(t.giftCodeInactive);
+          return;
+        }
+        if (
+          err.errorCode === 'CODE_NOT_FOUND' ||
+          err.errorCode === 'INVALID_ACCESS_CODE'
+        ) {
+          setCheckoutError(t.promoInvalidMsg);
+          return;
+        }
       }
+      setCheckoutError(
+        err instanceof Error && err.message ? err.message : t.verifyFailedBanner
+      );
     } finally {
       setIsSubmitting(false);
+    }
+  };
+
+  const handleInlineSignIn = async (source: 'promo' | 'checkout') => {
+    if (!onSignIn) return;
+    try {
+      await onSignIn();
+    } catch (err) {
+      const friendly = getFriendlyAuthError(
+        err,
+        getStrings(lang).coach.errors,
+        'signin'
+      );
+      if (source === 'promo') {
+        setPromoFeedback({
+          ok: false,
+          message: friendly,
+          needsSignIn: true,
+        });
+      } else {
+        setCheckoutError(friendly);
+        setCheckoutNeedsSignIn(true);
+      }
     }
   };
 
@@ -774,14 +814,18 @@ export function ProMembershipModal({
                     <button
                       type="button"
                       onClick={() => {
-                        onDowngradeToFree();
-                        onClose();
+                        setIsCancelling(true);
+                        void Promise.resolve(onDowngradeToFree())
+                          .finally(() => {
+                            setIsCancelling(false);
+                            onClose();
+                          });
                       }}
-                      disabled={!isPro}
+                      disabled={!isPro || isCancelling}
                       className={`pressable min-h-[44px] w-full px-4 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition-colors ${
                         !isPro
                           ? 'bg-slate-200 dark:bg-[#1e293c] text-slate-700 dark:text-slate-300 cursor-default'
-                          : 'border border-slate-200 dm-btn-secondary text-slate-700 dark:text-slate-200 hover:bg-slate-100'
+                          : 'border border-slate-200 dm-btn-secondary text-slate-700 dark:text-slate-200 hover:bg-slate-100 disabled:opacity-60'
                       }`}
                     >
                       {!isPro ? t.currentPlan : t.switchToFree}
@@ -927,6 +971,7 @@ export function ProMembershipModal({
                                 )
                               }
                               placeholder={t.adminGiftCodePlaceholder}
+                              minLength={10}
                               maxLength={24}
                               className="w-full min-h-[40px] px-3 rounded-xl border border-slate-200 bg-white dm-input text-xs font-mono uppercase text-slate-900 dark:text-slate-100"
                             />
@@ -1235,7 +1280,7 @@ export function ProMembershipModal({
                         {promoFeedback.needsSignIn && onSignIn && (
                           <button
                             type="button"
-                            onClick={() => void onSignIn()}
+                            onClick={() => void handleInlineSignIn('promo')}
                             className="pressable min-h-[36px] px-3 py-1 rounded-lg bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 text-xs font-semibold inline-flex items-center gap-1.5"
                           >
                             <LogIn className="w-3.5 h-3.5 shrink-0" />
@@ -1325,12 +1370,24 @@ export function ProMembershipModal({
                 )}
 
                 {checkoutError && (
-                  <p
+                  <div
                     role="alert"
-                    className="rounded-xl border border-rose-200 dark:border-rose-900/70 bg-rose-50 dark:bg-rose-950/40 px-3.5 py-2.5 text-xs font-medium text-rose-700 dark:text-rose-300"
+                    className="rounded-xl border border-rose-200 dark:border-rose-900/70 bg-rose-50 dark:bg-rose-950/40 px-3.5 py-2.5 space-y-2"
                   >
-                    {checkoutError}
-                  </p>
+                    <p className="text-xs font-medium text-rose-700 dark:text-rose-300">
+                      {checkoutError}
+                    </p>
+                    {checkoutNeedsSignIn && onSignIn && (
+                      <button
+                        type="button"
+                        onClick={() => void handleInlineSignIn('checkout')}
+                        className="pressable min-h-[36px] px-3 py-1 rounded-lg bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 text-xs font-semibold inline-flex items-center gap-1.5"
+                      >
+                        <LogIn className="w-3.5 h-3.5 shrink-0" />
+                        <span>{t.giftCodeSignInBtn}</span>
+                      </button>
+                    )}
+                  </div>
                 )}
 
                 {stripeHostedUrl ? (

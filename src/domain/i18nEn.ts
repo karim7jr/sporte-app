@@ -152,18 +152,21 @@ export const EN_STRINGS = {
         `Code ${code} applied (${pct}% off).`,
       promoFreeAppliedMsg: (code: string) =>
         `Free access code (${code}) applied — Total due is now $0.00!`,
-      promoInvalidMsg: 'Invalid or inactive code. Check spelling or try FIT20 for 20% off.',
-      giftCodeSignInPrompt: 'Sign in with Google to verify and redeem a developer free access code on your account.',
-      giftCodeSignInBtn: 'Sign in to Redeem Code',
+      promoInvalidMsg: 'Invalid or inactive code. Try FIT20 for 20% off, or check your 10+ character access code.',
+      giftCodeSignInPrompt: 'Sign in with Google to verify codes, start your trial, or manage your subscription.',
+      giftCodeSignInBtn: 'Sign in with Google',
       giftCodeWrongPlan: 'This code is scoped to a different tier (Athlete vs Coach). Switch plan and try again.',
       giftCodeAlreadyUsed: 'You have already redeemed this code on your account.',
       giftCodeExhausted: 'This code has reached its maximum usage limit.',
       giftCodeInactive: 'This access code is currently paused.',
       giftCodeCheckoutBtn: 'Activate Paid Plan Free ($0.00)',
+      trialAlreadyUsed: 'Your 1-month free trial has already been claimed on this account. Continue with a card or promo code.',
+      promoLockedOut: 'Too many invalid code attempts. Please wait 15 minutes before trying again.',
+      checkoutSignInPrompt: 'Please sign in with Google first so your subscription or trial is securely linked to your account.',
       billingHelpLink: 'Currency, payment, or code issue? Contact Support',
       adminGiftPanelTitle: 'Developer Free Access Codes',
-      adminGiftPanelDesc: 'Create 100% free access codes and share them with subscribers to unlock Pro or Coach tiers free.',
-      adminGiftCodePlaceholder: 'Code (e.g. VIP2026)',
+      adminGiftPanelDesc: 'Create 100% free access codes (10–24 characters) and share them with subscribers to unlock Pro or Coach tiers free.',
+      adminGiftCodePlaceholder: 'Code (min 10 chars, e.g. STRENGTH26)',
       adminGiftScopeAll: 'All Paid Plans',
       adminGiftScopeAthlete: 'Athlete Pro Only',
       adminGiftScopeCoach: 'Coach Pro Only',
@@ -598,6 +601,9 @@ export const EN_STRINGS = {
       chronicNoticeTitle: 'Tailored Safely for Chronic Medical Conditions',
       chronicNoticeBody:
         'Low-impact routines with paced breathing and steady progression to protect blood sugar, blood pressure, and joints. Consult your doctor for medication timing.',
+      medicalDisclaimerTitle: 'Important Medical Disclaimer',
+      medicalDisclaimerBody:
+        'All weight-loss routines and calorie targets are for general fitness education only and do not constitute medical advice. If you have diabetes, hypertension, heart disease, asthma, thyroid disorders, or take daily medication, consult your physician before starting.',
       weeksDaysMeta: (weeks: number, days: number) =>
         `${weeks} weeks · ${days} days / week`,
       nutritionPlanLabel: 'Calorie & Nutrition Guidance',
@@ -609,9 +615,9 @@ export const EN_STRINGS = {
       sectionTitle: 'Physical Conditions & Injury Training (Disc & Joints)',
       sectionSubtitle:
         'Safe, structured protocols for lumbar and cervical disc herniation, knee osteoarthritis, shoulder tendon care, and post-inactivity mobility recovery.',
-      medicalNoticeTitle: 'Medical & Joint Safety Reminder',
+      medicalNoticeTitle: 'Medical Disclaimer & Joint Safety Reminder',
       medicalNoticeBody:
-        'Designed to build muscular stability without compressing discs or aggravating sensitive joints. Stop immediately if sharp pain, numbness, or radiating symptoms occur and consult a physician or physiotherapist.',
+        'Educational fitness guidance only—not medical advice or physical therapy prescription. If you have a disc herniation, joint condition, or acute injury, get clearance from your physician or physiotherapist first and stop immediately if sharp pain, tingling, or numbness occurs.',
       filters: {
         all: 'All Conditions',
         disc: 'Lumbar Disc & Lower Back',
@@ -848,31 +854,40 @@ export const EN_STRINGS = {
     },
     assistant: {
       fabLabel: 'AI Assistant',
-      title: 'All-Purpose Smart Assistant',
-      subtitle: 'Ask for anything you need inside or outside the app — everyday help, tech, translation, travel, meals, or live web info.',
+      title: 'Fitness & Nutrition Smart Assistant',
+      subtitle: 'Ask about workouts, progressive overload, healthy recipes & macros, recovery, or how to use Strength and fitness.',
       webSearchLabel: 'Live Web Search',
       newChatBtn: 'New Chat',
       closeBtn: 'Close',
-      inputPlaceholder: 'Ask anything you need inside or outside the app...',
+      inputPlaceholder: 'Ask about workouts, macros, recipes, or app help...',
       sendBtn: 'Send',
       thinking: 'Thinking...',
       sourcesLabel: 'Web Sources',
       webSearchFallbackNote: 'Answered directly via Gemini because Live Web Search reached its temporary quota.',
-      emptyTitle: 'How can I help you today?',
-      emptyBody: 'I can help with workouts & nutrition, plus anything outside the app: daily planning, translation, tech tips, gear comparisons, cooking, or general questions.',
+      emptyTitle: 'How can I help with your training & nutrition today?',
+      emptyBody: 'I am dedicated to workouts, exercise swaps, calories & macros, healthy recipes, GPS runs/smartwatch sync, and Strength and fitness app help.',
       quickPrompts: [
-        'Suggest healthy high-protein meal options when eating out or traveling',
-        'Give me a quick 5-minute routine to relieve neck stiffness at a desk',
-        'Help me build a balanced daily schedule around work, study, and training',
-        'What specs matter most when buying a budget GPS sports watch?',
+        'Suggest a high-protein meal or recipe that fits a clean cutting diet',
+        'What are knee-friendly alternatives to barbell squats?',
+        'How should I split protein, carbs, and fats for lean muscle gain?',
+        'How do I link my Trainee account with a Coach or import health data?',
       ] as readonly string[],
+      signInPromptTitle: 'Sign in to use the Smart Assistant',
+      signInPromptBody: 'To keep your account secure and enforce daily message limits, please sign in with Google first.',
+      signInBtn: 'Sign in with Google',
       errors: {
+        signInRequired:
+          'Google sign-in is required to use the Smart Assistant.',
+        dailyQuotaReached:
+          'You have reached your daily Smart Assistant message quota. Quota resets at UTC midnight (or upgrade to Pro for higher limits).',
+        messageTooLong:
+          'Message exceeds the 1,500-character limit. Please shorten your prompt and try again.',
         missingKey:
           'Smart Assistant is not active yet: GEMINI_API_KEY is not configured in server Environment Variables.',
         invalidKey:
-          'GEMINI_API_KEY is invalid or lacks permission for Google Gemini API. Check the key in server settings.',
+          'Authentication or server access verification failed. Ensure you are signed in and retry.',
         rateLimit:
-          'Temporary Gemini API request limit reached. Please wait a moment and try again.',
+          'Temporary request limit reached. Please wait a moment and try again.',
         serviceBusy:
           'Gemini servers are experiencing high demand right now. Please try again in a moment.',
         endpointNotFound:

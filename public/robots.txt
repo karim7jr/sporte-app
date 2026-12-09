@@ -4,4 +4,4 @@ Allow: /download
 Allow: /privacy-policy
 Allow: /delete-account
 
-Sitemap: https://ais-pre-7e2sgssjjkgmcy7cowr4ne-708842245069.europe-west3.run.app/sitemap.xml
+Sitemap: https://strengthandfitness.app/sitemap.xml

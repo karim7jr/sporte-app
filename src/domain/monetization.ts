@@ -87,6 +87,25 @@ export interface PromoValidationResponse {
   code: string;
   discountPercent: number;
   orderSummary: OrderSummaryBreakdown;
+  reason?: string;
+}
+
+export class MonetizationApiError extends Error {
+  readonly errorCode?: string;
+  readonly status: number;
+  readonly retryAfterSec?: number;
+
+  constructor(
+    message: string,
+    status = 500,
+    errorCode?: string,
+    retryAfterSec?: number
+  ) {
+    super(message);
+    this.status = status;
+    this.errorCode = errorCode;
+    this.retryAfterSec = retryAfterSec;
+  }
 }
 
 export function formatUsd(amountUsd: number): string {
@@ -105,6 +124,32 @@ export function isCoachPlan(tier: PlanTier): boolean {
   return tier === 'coach_monthly';
 }
 
+export async function getOptionalFirebaseIdToken(): Promise<string | null> {
+  try {
+    const { auth } = await import('../firebase/firebaseAuth');
+    if (!auth.currentUser) return null;
+    const token = await auth.currentUser.getIdToken();
+    return token || null;
+  } catch {
+    return null;
+  }
+}
+
+async function getRequiredFirebaseBearerHeaders(): Promise<Record<string, string>> {
+  const token = await getOptionalFirebaseIdToken();
+  if (!token) {
+    throw new MonetizationApiError(
+      'Authentication required. Please sign in with Google first.',
+      401,
+      'AUTH_REQUIRED'
+    );
+  }
+  return {
+    'Content-Type': 'application/json',
+    Authorization: `Bearer ${token}`,
+  };
+}
+
 async function parseApiJson<T>(
   res: Response,
   fallbackError: string
@@ -112,17 +157,18 @@ async function parseApiJson<T>(
   const rawText = await res.text();
   if (!rawText) {
     if (!res.ok) {
-      throw new Error(`${fallbackError} (${res.status})`);
+      throw new MonetizationApiError(`${fallbackError} (${res.status})`, res.status);
     }
     return {} as T;
   }
   try {
     return JSON.parse(rawText) as T;
   } catch {
-    throw new Error(
+    throw new MonetizationApiError(
       res.ok
         ? fallbackError
-        : `${fallbackError} (HTTP ${res.status})`
+        : `${fallbackError} (HTTP ${res.status})`,
+      res.status
     );
   }
 }
@@ -143,8 +189,20 @@ export async function fetchPaymentGatewayConfig(
   const paymentLinkConfigured = Boolean(
     localCfg.stripeMonthlyUrl || localCfg.stripeAnnualUrl
   );
+  const token = await getOptionalFirebaseIdToken();
+  if (!token) {
+    return {
+      stripeConfigured: false,
+      paymentLinkConfigured,
+      availableMethods: ['card', 'wallet', 'instant'],
+    };
+  }
+
   try {
-    const res = await fetch('/api/payments/config', { cache: 'no-store' });
+    const res = await fetch('/api/payments/config', {
+      cache: 'no-store',
+      headers: { Authorization: `Bearer ${token}` },
+    });
     if (!res.ok) throw new Error('Payment config fetch failed');
     const data = await parseApiJson<Partial<PaymentGatewayConfig>>(
       res,
@@ -173,17 +231,26 @@ export async function validatePromoOnServer(
   tier: PaidPlanTier,
   promoCode: string
 ): Promise<PromoValidationResponse> {
+  const headers = await getRequiredFirebaseBearerHeaders();
   const res = await fetch('/api/payments/validate-promo', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers,
     body: JSON.stringify({ planTier: tier, promoCode }),
   });
-  const data = await parseApiJson<PromoValidationResponse & { error?: string }>(
-    res,
-    'Could not verify promo code.'
-  );
+  const data = await parseApiJson<
+    PromoValidationResponse & {
+      error?: string;
+      errorCode?: string;
+      retryAfterSec?: number;
+    }
+  >(res, 'Could not verify promo code.');
   if (!res.ok) {
-    throw new Error(data.error || 'Could not verify promo code.');
+    throw new MonetizationApiError(
+      data.error || 'Could not verify promo code.',
+      res.status,
+      data.errorCode,
+      data.retryAfterSec
+    );
   }
   return data;
 }
@@ -194,17 +261,21 @@ export async function createCheckoutSession(payload: {
   billingEmail?: string;
   promoCode?: string;
 }): Promise<CheckoutSessionResponse> {
+  const headers = await getRequiredFirebaseBearerHeaders();
   const res = await fetch('/api/payments/create-checkout-session', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers,
     body: JSON.stringify(payload),
   });
-  const data = await parseApiJson<CheckoutSessionResponse & { error?: string }>(
-    res,
-    'Checkout service is temporarily unavailable. Please try again.'
-  );
+  const data = await parseApiJson<
+    CheckoutSessionResponse & { error?: string; errorCode?: string }
+  >(res, 'Checkout service is temporarily unavailable. Please try again.');
   if (!res.ok) {
-    throw new Error(data.error || 'Checkout request failed.');
+    throw new MonetizationApiError(
+      data.error || 'Checkout request failed.',
+      res.status,
+      data.errorCode
+    );
   }
   clearPaymentGatewayConfigCache();
   return data;
@@ -213,24 +284,75 @@ export async function createCheckoutSession(payload: {
 export async function verifyStripeCheckoutSession(
   sessionId: string
 ): Promise<{ verified: boolean; subscription?: SubscriptionRecord }> {
+  const headers = await getRequiredFirebaseBearerHeaders();
   const res = await fetch('/api/payments/verify-session', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers,
     body: JSON.stringify({ sessionId }),
   });
   const data = await parseApiJson<{
     verified?: boolean;
     subscription?: SubscriptionRecord;
     error?: string;
+    errorCode?: string;
   }>(res, 'Could not verify payment session.');
   if (!res.ok) {
-    throw new Error(data.error || 'Could not verify payment session.');
+    throw new MonetizationApiError(
+      data.error || 'Could not verify payment session.',
+      res.status,
+      data.errorCode
+    );
   }
   clearPaymentGatewayConfigCache();
   return {
     verified: Boolean(data.verified),
     subscription: data.subscription,
   };
+}
+
+export async function cancelSubscriptionOnServer(): Promise<void> {
+  const headers = await getRequiredFirebaseBearerHeaders();
+  const res = await fetch('/api/payments/cancel', {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({}),
+  });
+  const data = await parseApiJson<{ error?: string; errorCode?: string }>(
+    res,
+    'Could not cancel subscription.'
+  );
+  if (!res.ok) {
+    throw new MonetizationApiError(
+      data.error || 'Could not cancel subscription.',
+      res.status,
+      data.errorCode
+    );
+  }
+  clearPaymentGatewayConfigCache();
+}
+
+export async function cleanupAccountServerDocs(): Promise<void> {
+  const token = await getOptionalFirebaseIdToken();
+  if (!token) return;
+  const res = await fetch('/api/account/cleanup', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify({}),
+  });
+  if (!res.ok) {
+    const data = await parseApiJson<{ error?: string; errorCode?: string }>(
+      res,
+      'Could not clean up subscription records.'
+    );
+    throw new MonetizationApiError(
+      data.error || 'Could not clean up subscription records.',
+      res.status,
+      data.errorCode
+    );
+  }
 }
 
 export type SupportTicketCategory = 'bug' | 'billing' | 'code' | 'other';

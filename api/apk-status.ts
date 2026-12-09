@@ -11,8 +11,8 @@ export function OPTIONS(request: Request) {
   return corsPreflightResponse(request);
 }
 
-export function GET(request: Request) {
-  const guard = enforceApiSecurity(request, 'apk_status', 60);
+export async function GET(request: Request) {
+  const guard = await enforceApiSecurity(request, 'apk_status', 60);
   if (guard.ok === false) return guard.response;
 
   try {

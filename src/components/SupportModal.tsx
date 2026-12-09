@@ -1,4 +1,4 @@
-import { FormEvent, useCallback, useEffect, useState } from 'react';
+import { FormEvent, useCallback, useEffect, useRef, useState } from 'react';
 import { User } from 'firebase/auth';
 import { DocumentData, QueryDocumentSnapshot } from 'firebase/firestore';
 import {
@@ -123,12 +123,24 @@ export function SupportModal({
     }
   }, [isAdmin]);
 
+  const wasOpenRef = useRef(false);
+
+  useEffect(() => {
+    if (!isOpen) {
+      wasOpenRef.current = false;
+      return;
+    }
+    if (!wasOpenRef.current) {
+      wasOpenRef.current = true;
+      setCategory(defaultCategory);
+      setSubject(defaultSubject);
+      setFormError(null);
+      setSubmittedTicket(null);
+    }
+  }, [isOpen, defaultCategory, defaultSubject]);
+
   useEffect(() => {
     if (!isOpen) return;
-    setCategory(defaultCategory);
-    setSubject(defaultSubject);
-    setFormError(null);
-    setSubmittedTicket(null);
     if (firebaseUser?.displayName) {
       setSenderName((prev) => prev || firebaseUser.displayName || '');
     }
@@ -139,22 +151,16 @@ export function SupportModal({
     if (isAdmin) {
       void loadAdminTickets();
     }
+  }, [isOpen, firebaseUser, isAdmin, loadMyTickets, loadAdminTickets]);
 
+  useEffect(() => {
+    if (!isOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [
-    isOpen,
-    defaultCategory,
-    defaultSubject,
-    firebaseUser,
-    isAdmin,
-    loadMyTickets,
-    loadAdminTickets,
-    onClose,
-  ]);
+  }, [isOpen, onClose]);
 
   if (!isOpen) return null;
 

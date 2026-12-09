@@ -15,6 +15,37 @@ export function isProdMode(): boolean {
   );
 }
 
+export const INLINE_PREPAINT_SCRIPT_SHA256 =
+  'sha256-07rhG6VSkmDN4TzqqIqMtWP1+UCz3gXuIaCQKNDAKEU=';
+
+export function buildContentSecurityPolicy(options?: {
+  upgradeInsecureRequests?: boolean;
+  allowAiStudioFraming?: boolean;
+}): string {
+  const frameAncestors = options?.allowAiStudioFraming
+    ? "frame-ancestors 'self' https://aistudio.google.com"
+    : "frame-ancestors 'self'";
+  const directives = [
+    "default-src 'self'",
+    "base-uri 'self'",
+    "object-src 'none'",
+    frameAncestors,
+    "form-action 'self' https://checkout.stripe.com",
+    `script-src 'self' '${INLINE_PREPAINT_SCRIPT_SHA256}' https://apis.google.com https://pagead2.googlesyndication.com https://partner.googleadservices.com https://tpc.googlesyndication.com https://www.googletagservices.com https://*.adtrafficquality.google`,
+    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+    "font-src 'self' data: https://fonts.gstatic.com",
+    "img-src 'self' data: blob: https://i.ytimg.com https://*.googleusercontent.com https://pagead2.googlesyndication.com https://googleads.g.doubleclick.net https://tpc.googlesyndication.com https://*.adtrafficquality.google",
+    "connect-src 'self' https://*.googleapis.com https://firestore.googleapis.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://www.googleapis.com https://api.stripe.com https://pagead2.googlesyndication.com https://googleads.g.doubleclick.net https://*.adtrafficquality.google",
+    "frame-src 'self' https://www.youtube-nocookie.com https://checkout.stripe.com https://js.stripe.com https://serious-ability-5drm3.firebaseapp.com https://accounts.google.com https://googleads.g.doubleclick.net https://tpc.googlesyndication.com https://*.adtrafficquality.google",
+    "worker-src 'self' blob:",
+    "manifest-src 'self'",
+  ];
+  if (options?.upgradeInsecureRequests !== false) {
+    directives.push('upgrade-insecure-requests');
+  }
+  return `${directives.join('; ')};`;
+}
+
 export const SECURITY_RESPONSE_HEADERS: Record<string, string> = {
   'X-Content-Type-Options': 'nosniff',
   'Referrer-Policy': 'strict-origin-when-cross-origin',
@@ -32,7 +63,6 @@ function getConfiguredAllowedOrigins(): Set<string> {
   const rawList = [
     process.env.ALLOWED_ORIGINS ?? '',
     process.env.APP_URL ?? '',
-    process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : '',
     process.env.VERCEL_PROJECT_PRODUCTION_URL
       ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
       : '',
@@ -58,7 +88,7 @@ export function isTrustedOrigin(
   originHeader: string | null | undefined,
   hostHeader?: string | null
 ): boolean {
-  if (!originHeader) return true;
+  if (!originHeader) return false;
   let parsed: URL;
   try {
     parsed = new URL(originHeader);
@@ -70,31 +100,73 @@ export function isTrustedOrigin(
   }
 
   const normalizedOrigin = parsed.origin.toLowerCase();
-  const normalizedHost = (hostHeader ?? '').split(',')[0].trim().toLowerCase();
-  if (normalizedHost && parsed.host.toLowerCase() === normalizedHost) {
-    return true;
-  }
-
   if (getConfiguredAllowedOrigins().has(normalizedOrigin)) {
     return true;
   }
 
+  const normalizedHost = (hostHeader ?? '').split(',')[0].trim().toLowerCase();
   const hostname = parsed.hostname.toLowerCase();
-  if (
-    parsed.protocol === 'https:' &&
-    (hostname.endsWith('.run.app') || hostname.endsWith('.vercel.app'))
-  ) {
-    return true;
+  const isLocal = hostname === 'localhost' || hostname === '127.0.0.1';
+  if (normalizedHost && parsed.host.toLowerCase() === normalizedHost) {
+    if (!isProdMode() || isLocal || parsed.protocol === 'https:') {
+      return true;
+    }
   }
 
-  if (
-    !isProdMode() &&
-    (hostname === 'localhost' || hostname === '127.0.0.1')
-  ) {
+  if (!isProdMode() && isLocal) {
     return true;
   }
 
   return false;
+}
+
+export function checkOriginOrBearerPolicy(params: {
+  method: string;
+  originHeader: string | null | undefined;
+  refererHeader?: string | null | undefined;
+  hostHeader?: string | null;
+  hasBearerAuth: boolean;
+  isWebhook?: boolean;
+}): { allowed: true } | { allowed: false; reason: string } {
+  if (params.isWebhook) {
+    return { allowed: true };
+  }
+  if (params.originHeader) {
+    return isTrustedOrigin(params.originHeader, params.hostHeader)
+      ? { allowed: true }
+      : { allowed: false, reason: 'ORIGIN_NOT_ALLOWED' };
+  }
+
+  const upperMethod = (params.method || 'GET').toUpperCase();
+  const isStateChanging =
+    upperMethod === 'POST' ||
+    upperMethod === 'PUT' ||
+    upperMethod === 'PATCH' ||
+    upperMethod === 'DELETE';
+
+  if (!isStateChanging) {
+    return { allowed: true };
+  }
+
+  // Missing Origin on state-changing requests:
+  // Do NOT treat missing Origin as automatically trusted.
+  // Require a verified Bearer token (or a same-site trusted Referer in non-token flows).
+  if (params.hasBearerAuth) {
+    return { allowed: true };
+  }
+
+  if (params.refererHeader) {
+    try {
+      const refOrigin = new URL(params.refererHeader).origin;
+      if (isTrustedOrigin(refOrigin, params.hostHeader)) {
+        return { allowed: true };
+      }
+    } catch {
+      return { allowed: false, reason: 'ORIGIN_REQUIRED' };
+    }
+  }
+
+  return { allowed: false, reason: 'ORIGIN_REQUIRED' };
 }
 
 export function buildCorsHeaders(

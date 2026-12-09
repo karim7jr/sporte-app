@@ -122,6 +122,7 @@ import { isOfflineOrNetworkError } from './firebase/networkErrors';
 const loadFirebaseAuth = () => import('firebase/auth');
 const loadFirebaseAuthClient = () => import('./firebase/firebaseAuth');
 const loadCoachService = () => import('./firebase/coachService');
+const loadSubscriptionService = () => import('./firebase/subscriptionService');
 import { useAndroidHealthBridge } from './hooks/useAndroidHealthBridge';
 import { useOfflineSync } from './hooks/useOfflineSync';
 import { isRunningInsideNativeApk } from './hooks/usePWAInstall';
@@ -310,6 +311,9 @@ export default function App() {
   const [paymentStatusBanner, setPaymentStatusBanner] = useState<
     'verifying' | 'verified' | 'cancelled' | 'verify_failed' | null
   >(null);
+  const [pendingStripeSessionId, setPendingStripeSessionId] = useState<string | null>(
+    null
+  );
   const [showAssistant, setShowAssistant] = useState(false);
   const [showUpdateModal, setShowUpdateModal] = useState(() => {
     if (typeof window === 'undefined') return false;
@@ -487,33 +491,48 @@ export default function App() {
     }
 
     if (paymentState === 'success' && sessionId) {
-      let active = true;
+      setAuthRequested(true);
       setPaymentStatusBanner('verifying');
-      void import('./domain/monetization')
-        .then(({ verifyStripeCheckoutSession }) =>
-          verifyStripeCheckoutSession(sessionId)
-        )
-        .then((result) => {
-          if (!active) return;
-          if (result.verified && result.subscription) {
-            setData((prev) => ({
-              ...prev,
-              planTier: result.subscription!.tier,
-              subscription: result.subscription!,
-            }));
-            setPaymentStatusBanner('verified');
-          } else {
-            setPaymentStatusBanner('verify_failed');
-          }
-        })
-        .catch(() => {
-          if (active) setPaymentStatusBanner('verify_failed');
-        });
-      return () => {
-        active = false;
-      };
+      setPendingStripeSessionId(sessionId);
     }
   }, []);
+
+  useEffect(() => {
+    if (!pendingStripeSessionId || authLoading) return;
+    if (!firebaseUser) {
+      setPaymentStatusBanner('verify_failed');
+      setPendingStripeSessionId(null);
+      return;
+    }
+
+    let active = true;
+    const sessionId = pendingStripeSessionId;
+    setPendingStripeSessionId(null);
+    void import('./domain/monetization')
+      .then(({ verifyStripeCheckoutSession }) =>
+        verifyStripeCheckoutSession(sessionId)
+      )
+      .then((result) => {
+        if (!active) return;
+        if (result.verified && result.subscription) {
+          setData((prev) => ({
+            ...prev,
+            planTier: result.subscription!.tier,
+            subscription: result.subscription!,
+          }));
+          setPaymentStatusBanner('verified');
+        } else {
+          setPaymentStatusBanner('verify_failed');
+        }
+      })
+      .catch(() => {
+        if (active) setPaymentStatusBanner('verify_failed');
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [pendingStripeSessionId, authLoading, firebaseUser]);
 
   useEffect(() => {
     const onPopState = () => {
@@ -574,6 +593,7 @@ export default function App() {
       activeTab === 'coach' ||
       appRoute === 'delete-account' ||
       showProModal ||
+      showAssistant ||
       showSupportModal ||
       showUpdateModal
     ) {
@@ -602,6 +622,7 @@ export default function App() {
     activeTab,
     appRoute,
     showProModal,
+    showAssistant,
     showSupportModal,
     showUpdateModal,
   ]);
@@ -664,6 +685,11 @@ export default function App() {
             setAccount(null);
             setAccountLoadError(null);
             setAccountLoading(false);
+            setData((prev) =>
+              prev.planTier === 'free' && prev.subscription === null
+                ? prev
+                : { ...prev, planTier: 'free', subscription: null }
+            );
           } else {
             setAccountLoading(true);
             setAccountLoadError(null);
@@ -788,6 +814,42 @@ export default function App() {
       unsubAcc();
     };
   }, [firebaseUser, handleAsyncError, accountRetryNonce, isApkAuthMode]);
+
+  useEffect(() => {
+    if (isApkAuthMode || !firebaseUser) {
+      return;
+    }
+
+    let cancelled = false;
+    let unsubSub: () => void = () => {};
+
+    void loadSubscriptionService()
+      .then(({ subscribeUserSubscription }) => {
+        if (cancelled) return;
+        unsubSub = subscribeUserSubscription(
+          firebaseUser.uid,
+          (snapshot) => {
+            if (cancelled) return;
+            setData((prev) => ({
+              ...prev,
+              planTier: snapshot.planTier,
+              subscription: snapshot.subscription,
+            }));
+          },
+          () => {
+            // Keep safe free fallback if subscription rules reject or offline
+          }
+        );
+      })
+      .catch(() => {
+        // Ignore transient dynamic import failures
+      });
+
+    return () => {
+      cancelled = true;
+      unsubSub();
+    };
+  }, [firebaseUser, isApkAuthMode]);
 
   const [deloadSuggested, setDeloadSuggested] = useState(false);
 
@@ -994,6 +1056,11 @@ export default function App() {
     ]);
     clearAccountCaches(firebaseUser?.uid);
     writeAuthHint(false);
+    setData((prev) => ({
+      ...prev,
+      planTier: 'free',
+      subscription: null,
+    }));
     await signOut(auth);
   };
 
@@ -1059,13 +1126,21 @@ export default function App() {
     }));
   }, []);
 
-  const handleDowngradeToFree = useCallback(() => {
+  const handleDowngradeToFree = useCallback(async () => {
+    if (firebaseUser) {
+      try {
+        const { cancelSubscriptionOnServer } = await import('./domain/monetization');
+        await cancelSubscriptionOnServer();
+      } catch {
+        // Proceed with local UI reset; Firestore listener remains authoritative
+      }
+    }
     setData((prev) => ({
       ...prev,
       planTier: 'free',
       subscription: null,
     }));
-  }, []);
+  }, [firebaseUser]);
 
   const handleSaveProfile = (profile: UserProfile) => {
     setData((prev) => ({ ...prev, profile }));
@@ -2212,6 +2287,8 @@ export default function App() {
         <SmartAssistantDrawer
           lang={lang}
           isOpen={showAssistant}
+          firebaseUser={firebaseUser}
+          onSignIn={handleSignIn}
           onOpen={() => setShowAssistant(true)}
           onClose={() => setShowAssistant(false)}
         />

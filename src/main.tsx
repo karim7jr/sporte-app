@@ -1,5 +1,6 @@
 import { createRoot } from 'react-dom/client';
 import { ErrorBoundary } from './components/ErrorBoundary.tsx';
+import { installGlobalErrorHandlers } from './utils/errorReporter.ts';
 import './index.css';
 
 type InitialRouteKind = 'website' | 'privacy' | 'delete-account' | 'app';
@@ -95,8 +96,6 @@ void bootstrap().finally(() => {
           (window as unknown as { requestIdleCallback: (fn: () => void) => void }).requestIdleCallback(cb)
       : (cb: () => void) => setTimeout(cb, 1500);
   schedule(() => {
-    void import('./utils/errorReporter.ts').then(({ installGlobalErrorHandlers }) => {
-      installGlobalErrorHandlers();
-    });
+    installGlobalErrorHandlers();
   });
 });

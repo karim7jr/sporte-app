@@ -840,7 +840,7 @@ async function deleteTraineeSubcollectionPaginated(
 
 async function deleteUserOwnedRootCollectionPaginated(
   uid: string,
-  collectionName: 'gift_redemptions' | 'support_tickets'
+  collectionName: 'support_tickets'
 ): Promise<void> {
   const colRef = collection(db, collectionName);
   while (true) {
@@ -893,8 +893,12 @@ export async function deleteOwnAccountAndCloudData(
       await deleteTraineeSubcollectionPaginated(user.uid, 'sessions');
       await deleteTraineeSubcollectionPaginated(user.uid, 'coach_notes');
     }
-    await deleteUserOwnedRootCollectionPaginated(user.uid, 'gift_redemptions');
     await deleteUserOwnedRootCollectionPaginated(user.uid, 'support_tickets');
+
+    const { cleanupAccountServerDocs } = await import('../domain/monetization');
+    await cleanupAccountServerDocs().catch(() => {
+      // Proceed with user-owned cloud deletions if server admin docs are absent
+    });
 
     const batch = writeBatch(db);
     batch.delete(doc(db, 'users', user.uid, 'private', 'info'));

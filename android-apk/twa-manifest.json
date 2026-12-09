@@ -1,6 +1,6 @@
 {
   "packageId": "com.strengthandfitness.app",
-  "host": "ais-pre-7e2sgssjjkgmcy7cowr4ne-708842245069.europe-west3.run.app",
+  "host": "strengthandfitness.app",
   "name": "Strength and fitness",
   "launcherName": "Strength and fitness",
   "display": "standalone",
@@ -13,9 +13,9 @@
   "backgroundColor": "#090d14",
   "enableNotifications": true,
   "startUrl": "/",
-  "iconUrl": "https://ais-pre-7e2sgssjjkgmcy7cowr4ne-708842245069.europe-west3.run.app/pwa-512x512.png",
-  "maskableIconUrl": "https://ais-pre-7e2sgssjjkgmcy7cowr4ne-708842245069.europe-west3.run.app/pwa-maskable-512x512.png",
-  "monochromeIconUrl": "https://ais-pre-7e2sgssjjkgmcy7cowr4ne-708842245069.europe-west3.run.app/pwa-192x192.png",
+  "iconUrl": "https://strengthandfitness.app/pwa-512x512.png",
+  "maskableIconUrl": "https://strengthandfitness.app/pwa-maskable-512x512.png",
+  "monochromeIconUrl": "https://strengthandfitness.app/pwa-192x192.png",
   "splashScreenFadeOutDuration": 300,
   "signingKey": {
     "path": "./strength-fitness-release.keystore",
@@ -28,11 +28,11 @@
       "name": "البحث عن التحديثات",
       "shortName": "التحديثات",
       "url": "/?open=updates",
-      "chosenIconUrl": "https://ais-pre-7e2sgssjjkgmcy7cowr4ne-708842245069.europe-west3.run.app/pwa-192x192.png"
+      "chosenIconUrl": "https://strengthandfitness.app/pwa-192x192.png"
     }
   ],
   "generatorApp": "bubblewrap-cli",
-  "webManifestUrl": "https://ais-pre-7e2sgssjjkgmcy7cowr4ne-708842245069.europe-west3.run.app/manifest.webmanifest",
+  "webManifestUrl": "https://strengthandfitness.app/manifest.webmanifest",
   "fallbackType": "customtabs",
   "features": {},
   "alphaDependencies": {

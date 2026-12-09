@@ -11,8 +11,10 @@ export function OPTIONS(request: Request) {
   return corsPreflightResponse(request);
 }
 
-export function GET(request: Request) {
-  const guard = enforceApiSecurity(request, 'payments_config', 60);
+export async function GET(request: Request) {
+  const guard = await enforceApiSecurity(request, 'payments_config', 60, {
+    requireAuth: true,
+  });
   if (guard.ok === false) return guard.response;
 
   try {

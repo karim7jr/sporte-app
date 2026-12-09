@@ -10,20 +10,26 @@ export const DEFAULT_ANDROID_APK_URL =
   'https://github.com/karim7jr/sporte-app/releases/download/v2.0.1/Strength.and.fitness.apk';
 export const DEFAULT_ANDROID_APK_VERSION = '2.0.1';
 
+export const ASSISTANT_MAX_INPUT_CHARS = 1500;
+export const ASSISTANT_MAX_HISTORY_MESSAGES = 10;
+export const ASSISTANT_DAILY_QUOTA_FREE = 30;
+export const ASSISTANT_DAILY_QUOTA_PRO = 200;
+export const MIN_FREE_ACCESS_CODE_LENGTH = 10;
+
 export const APP_RELEASE_HIGHLIGHTS = {
   ar: [
     'أكواد اشتراك مجاني 100% ($0.00) يُنشئها المطور لتفعيل باقات Pro والمدرب مجاناً للمشتركين',
     'مركز الدعم الفني والتواصل المباشر (إيميل، اتصال/واتساب، وتذاكر أعطال ومشاكل العملات والدفع)',
     'باقات Pro مع تجربة مجانية شهر كامل للمدربين ($4.49/شهرياً بدون إعلانات) والرياضيين ($2.99/شهرياً أو $24.99/سنوياً)',
     'برامج التنحيف (للأصحاء والأمراض المزمنة) + تدريب الديسك والإصابات الجسدية + 41 وصفة صحية',
-    'مركز التحديثات الفوري للتطبيق و APK، المساعد الذكي الشامل، التمارين المنزلية، والساعة الذكية والركض GPS',
+    'مركز التحديثات الفوري للتطبيق و APK، المساعد الذكي للّياقة والتغذية، التمارين المنزلية، والساعة الذكية والركض GPS',
   ],
   en: [
     'Developer-issued 100% Free Access Codes ($0.00) to unlock Athlete Pro or Coach Pro for subscribers',
     'Support & Help Center with direct email, phone/WhatsApp links, and bug/currency/billing ticket tracking',
     '1-month free trials for Coach Pro ($4.49/mo, ad-free) and Athlete Pro ($2.99/mo or $24.99/yr)',
     'Weight-Loss tracks (Healthy & Chronic Care), Disc & Physical Rehab, and 41 macro-balanced healthy recipes',
-    'Instant App & Android APK Update Center, Smart AI Assistant, home workouts, and smartwatch & GPS runs',
+    'Instant App & Android APK Update Center, Fitness & Nutrition Smart Assistant, home workouts, and smartwatch & GPS runs',
   ],
 } as const;
 
@@ -43,6 +49,7 @@ export interface SubscriptionRecord {
   receiptId: string;
   billingEmail?: string;
   promoCode?: string;
+  trialUsedAt?: number | null;
 }
 
 export interface PlanPricingSpec {
@@ -93,6 +100,102 @@ export interface OrderSummaryBreakdown {
   discountPercent: number;
 }
 
+export interface AuthUserContext {
+  uid: string;
+  email: string | null;
+}
+
+export interface PaymentBackendDeps {
+  getPromoLockoutStatus?: (
+    identifier: string
+  ) => Promise<{ locked: boolean; retryAfterSec: number }>;
+  recordPromoInvalidAttempt?: (
+    identifier: string
+  ) => Promise<{ lockedNow: boolean; retryAfterSec: number }>;
+  clearPromoInvalidAttempts?: (identifier: string) => Promise<void>;
+  validateFreeCodeInDb?: (input: {
+    code: string;
+    tier: PaidPlanTier;
+    uid?: string | null;
+    envFreeCodeMatched: boolean;
+  }) => Promise<{ valid: boolean; reason?: string }>;
+  activateOneTimeTrial?: (input: {
+    uid: string;
+    tier: 'pro_monthly' | 'coach_monthly';
+    billingEmail?: string;
+    receiptId: string;
+  }) => Promise<
+    | { ok: true; subscription: SubscriptionRecord }
+    | {
+        ok: false;
+        status: number;
+        errorCode: string;
+        missingEnvVar?: string;
+        error: string;
+      }
+  >;
+  redeemFreeAccessCode?: (input: {
+    uid: string;
+    code: string;
+    tier: PaidPlanTier;
+    billingCycle: 'monthly' | 'annual';
+    intervalDays: number;
+    billingEmail?: string;
+    receiptId: string;
+    envFreeCodeMatched: boolean;
+  }) => Promise<
+    | { ok: true; subscription: SubscriptionRecord }
+    | {
+        ok: false;
+        status: number;
+        errorCode: string;
+        missingEnvVar?: string;
+        error: string;
+      }
+  >;
+  saveStripeSubscription?: (input: {
+    uid: string;
+    subscription: SubscriptionRecord;
+    stripeCustomerId?: string;
+    stripeSubscriptionId?: string;
+    stripeSessionId?: string;
+  }) => Promise<
+    | { ok: true; subscription: SubscriptionRecord }
+    | {
+        ok: false;
+        status: number;
+        errorCode: string;
+        missingEnvVar?: string;
+        error: string;
+      }
+  >;
+  findUidByStripeCustomerId?: (customerId: string) => Promise<string | null>;
+  cancelUserSubscription?: (uid: string) => Promise<
+    | { ok: true; subscription: SubscriptionRecord }
+    | {
+        ok: false;
+        status: number;
+        errorCode: string;
+        missingEnvVar?: string;
+        error: string;
+      }
+  >;
+}
+
+export interface AssistantQuotaDeps {
+  isUserActivePro?: (uid: string) => Promise<boolean>;
+  consumeQuota?: (input: {
+    uid: string;
+    limit: number;
+  }) => Promise<{
+    allowed: boolean;
+    used: number;
+    limit: number;
+    remaining: number;
+    resetAtIso: string;
+  }>;
+}
+
 export function computeOrderSummary(
   tier: PaidPlanTier,
   discountPercent: number = 0,
@@ -123,6 +226,7 @@ export function computeOrderSummary(
 export interface BackendResult<T = unknown> {
   status: number;
   body: T;
+  headers?: Record<string, string>;
 }
 
 interface ChatTurnInput {
@@ -158,8 +262,11 @@ export function createGeminiClient(): GoogleGenAI | null {
   });
 }
 
-function sanitizeMessages(raw: unknown): ChatTurnInput[] {
-  if (!Array.isArray(raw)) return [];
+function sanitizeMessages(raw: unknown): {
+  messages: ChatTurnInput[];
+  tooLong: boolean;
+} {
+  if (!Array.isArray(raw)) return { messages: [], tooLong: false };
   const cleaned: ChatTurnInput[] = [];
   for (const item of raw) {
     if (!item || typeof item !== 'object') continue;
@@ -170,13 +277,20 @@ function sanitizeMessages(raw: unknown): ChatTurnInput[] {
       typeof text === 'string' &&
       text.trim().length > 0
     ) {
+      const trimmed = text.trim();
+      if (role === 'user' && trimmed.length > ASSISTANT_MAX_INPUT_CHARS) {
+        return { messages: [], tooLong: true };
+      }
       cleaned.push({
         role,
-        text: text.trim().slice(0, 4000),
+        text: trimmed.slice(0, ASSISTANT_MAX_INPUT_CHARS),
       });
     }
   }
-  return cleaned.slice(-16);
+  return {
+    messages: cleaned.slice(-ASSISTANT_MAX_HISTORY_MESSAGES),
+    tooLong: false,
+  };
 }
 
 function extractGroundingSources(
@@ -401,20 +515,32 @@ function getFreeSubscriptionCodeSet(): Set<string> {
       .toUpperCase()
       .replace(/[^A-Z0-9_-]/g, '')
       .slice(0, 24);
-    if (clean.length >= 4) {
+    if (clean.length >= MIN_FREE_ACCESS_CODE_LENGTH) {
       set.add(clean);
     }
   }
   return set;
 }
 
+export function isEnvFreeSubscriptionCode(cleanCode: string): boolean {
+  if (cleanCode.length < MIN_FREE_ACCESS_CODE_LENGTH) return false;
+  let matched = false;
+  for (const secretCode of getFreeSubscriptionCodeSet()) {
+    if (timingSafeEqualString(cleanCode, secretCode)) {
+      matched = true;
+    }
+  }
+  return matched;
+}
+
 export function normalizePromoCode(raw: unknown): {
   code: string;
   discountPercent: number;
   valid: boolean;
+  isEnvFreeCode: boolean;
 } {
   if (typeof raw !== 'string') {
-    return { code: '', discountPercent: 0, valid: false };
+    return { code: '', discountPercent: 0, valid: false, isEnvFreeCode: false };
   }
   const clean = raw
     .trim()
@@ -422,19 +548,14 @@ export function normalizePromoCode(raw: unknown): {
     .replace(/[^A-Z0-9_-]/g, '')
     .slice(0, 24);
   if (!clean) {
-    return { code: '', discountPercent: 0, valid: false };
+    return { code: '', discountPercent: 0, valid: false, isEnvFreeCode: false };
   }
-  let matchedFreeCode = false;
-  for (const secretCode of getFreeSubscriptionCodeSet()) {
-    if (timingSafeEqualString(clean, secretCode)) {
-      matchedFreeCode = true;
-    }
-  }
-  if (matchedFreeCode) {
+  if (isEnvFreeSubscriptionCode(clean)) {
     return {
       code: clean,
       discountPercent: 100,
       valid: true,
+      isEnvFreeCode: true,
     };
   }
   const pct = SERVER_PROMO_CODES[clean] ?? 0;
@@ -442,6 +563,7 @@ export function normalizePromoCode(raw: unknown): {
     code: clean,
     discountPercent: pct,
     valid: pct > 0,
+    isEnvFreeCode: false,
   };
 }
 
@@ -463,49 +585,120 @@ export function getPaymentsConfigPayload() {
   };
 }
 
-export function validatePromoPayload(rawBody: unknown): BackendResult<{
-  valid?: boolean;
-  code?: string;
-  discountPercent?: number;
-  orderSummary?: OrderSummaryBreakdown;
-  error?: string;
-}> {
+export async function validatePromoPayload(
+  rawBody: unknown,
+  deps: PaymentBackendDeps = {},
+  context?: { uid?: string | null; lockoutKey?: string }
+): Promise<
+  BackendResult<{
+    valid?: boolean;
+    code?: string;
+    discountPercent?: number;
+    orderSummary?: OrderSummaryBreakdown;
+    reason?: string;
+    errorCode?: string;
+    retryAfterSec?: number;
+    error?: string;
+  }>
+> {
+  const lockoutKey = context?.lockoutKey || (context?.uid ? `uid:${context.uid}` : 'ip:unknown');
+  if (deps.getPromoLockoutStatus) {
+    const lock = await deps.getPromoLockoutStatus(lockoutKey);
+    if (lock.locked) {
+      return {
+        status: 429,
+        headers: { 'Retry-After': String(lock.retryAfterSec) },
+        body: {
+          errorCode: 'PROMO_LOCKED_OUT',
+          retryAfterSec: lock.retryAfterSec,
+          error:
+            'Too many invalid code attempts. Please wait 15 minutes before trying again.',
+        },
+      };
+    }
+  }
+
   const body = (rawBody ?? {}) as { planTier?: unknown; promoCode?: unknown };
   const tier = parsePaidTier(body.planTier);
   if (!tier) {
     return { status: 400, body: { error: 'Invalid plan tier.' } };
   }
+
   const promo = normalizePromoCode(body.promoCode);
+  let valid = promo.valid;
+  let discountPercent = promo.discountPercent;
+  let reason: string | undefined;
+
+  if (promo.isEnvFreeCode && deps.validateFreeCodeInDb) {
+    const dbCheck = await deps.validateFreeCodeInDb({
+      code: promo.code,
+      tier,
+      uid: context?.uid,
+      envFreeCodeMatched: true,
+    });
+    valid = dbCheck.valid;
+    discountPercent = dbCheck.valid ? 100 : 0;
+    reason = dbCheck.reason;
+  } else if (
+    !valid &&
+    promo.code.length >= MIN_FREE_ACCESS_CODE_LENGTH &&
+    deps.validateFreeCodeInDb
+  ) {
+    const dbCheck = await deps.validateFreeCodeInDb({
+      code: promo.code,
+      tier,
+      uid: context?.uid,
+      envFreeCodeMatched: false,
+    });
+    if (dbCheck.valid) {
+      valid = true;
+      discountPercent = 100;
+    } else {
+      reason = dbCheck.reason;
+    }
+  } else if (!valid && promo.code.length > 0 && promo.code.length < MIN_FREE_ACCESS_CODE_LENGTH) {
+    reason = 'MIN_LENGTH_10';
+  }
+
+  if (promo.code) {
+    if (valid) {
+      await deps.clearPromoInvalidAttempts?.(lockoutKey);
+    } else if (deps.recordPromoInvalidAttempt) {
+      const attemptRes = await deps.recordPromoInvalidAttempt(lockoutKey);
+      if (attemptRes.lockedNow) {
+        return {
+          status: 429,
+          headers: { 'Retry-After': String(attemptRes.retryAfterSec) },
+          body: {
+            errorCode: 'PROMO_LOCKED_OUT',
+            retryAfterSec: attemptRes.retryAfterSec,
+            error:
+              'Too many invalid code attempts. Temporarily locked for 15 minutes.',
+          },
+        };
+      }
+    }
+  }
+
   const orderSummary = computeOrderSummary(
     tier,
-    promo.discountPercent,
-    promo.valid ? promo.code : null
+    discountPercent,
+    valid ? promo.code : null
   );
   return {
     status: 200,
     body: {
-      valid: promo.valid,
+      valid,
       code: promo.code,
-      discountPercent: promo.discountPercent,
+      discountPercent,
       orderSummary,
+      ...(reason && !valid ? { reason } : {}),
     },
   };
 }
 
 function buildReceiptId(prefix = 'SF'): string {
   return `${prefix}-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
-}
-
-function formatPaymentMethodLabel(
-  method: PaymentMethodId,
-  viaStripe: boolean,
-  isFreeCode: boolean
-): string {
-  if (isFreeCode) return 'Access Code (100% Free)';
-  if (viaStripe) return 'Stripe Checkout';
-  if (method === 'wallet') return 'Apple Pay / Google Pay';
-  if (method === 'instant') return 'Trial (1 Month)';
-  return 'Card';
 }
 
 export function resolveSafeBaseUrl(
@@ -546,7 +739,9 @@ export function resolveSafeBaseUrl(
 
 export async function createCheckoutSessionPayload(
   rawBody: unknown,
-  baseUrl: string
+  baseUrl: string,
+  auth: AuthUserContext | null | undefined,
+  deps: PaymentBackendDeps = {}
 ): Promise<
   BackendResult<{
     mode?: 'stripe' | 'direct';
@@ -559,12 +754,21 @@ export async function createCheckoutSessionPayload(
     error?: string;
   }>
 > {
+  if (!auth?.uid) {
+    return {
+      status: 401,
+      body: {
+        errorCode: 'AUTH_REQUIRED',
+        error: 'Authentication required. Please sign in with your Google account.',
+      },
+    };
+  }
+
   const body = (rawBody ?? {}) as {
     planTier?: unknown;
     paymentMethod?: unknown;
     billingEmail?: unknown;
     promoCode?: unknown;
-    requireStripe?: unknown;
   };
 
   const tier = parsePaidTier(body.planTier);
@@ -576,7 +780,7 @@ export async function createCheckoutSessionPayload(
   }
 
   const paymentMethod = parsePaymentMethod(body.paymentMethod);
-  let billingEmail: string | undefined;
+  let billingEmail: string | undefined = auth.email || undefined;
   if (
     typeof body.billingEmail === 'string' &&
     body.billingEmail.trim().length > 0
@@ -592,6 +796,124 @@ export async function createCheckoutSessionPayload(
   }
 
   const promo = normalizePromoCode(body.promoCode);
+  let isDbFreeCode = false;
+  if (
+    !promo.valid &&
+    promo.code.length >= MIN_FREE_ACCESS_CODE_LENGTH &&
+    deps.validateFreeCodeInDb
+  ) {
+    const dbCheck = await deps.validateFreeCodeInDb({
+      code: promo.code,
+      tier,
+      uid: auth.uid,
+      envFreeCodeMatched: false,
+    });
+    if (dbCheck.valid) {
+      isDbFreeCode = true;
+    }
+  }
+
+  const isFreeAccessCode = promo.isEnvFreeCode || isDbFreeCode;
+
+  // 1) Server-enforced 100% Free Access Code redemption (written only via Admin SDK)
+  if (isFreeAccessCode) {
+    if (!deps.redeemFreeAccessCode) {
+      return {
+        status: 503,
+        body: {
+          errorCode: 'FIREBASE_ADMIN_UNCONFIGURED',
+          missingEnvVar: 'FIREBASE_SERVICE_ACCOUNT',
+          error:
+            'Server database credentials are required to redeem free access codes.',
+        },
+      };
+    }
+    const spec = PLAN_CATALOG[tier];
+    const redeemed = await deps.redeemFreeAccessCode({
+      uid: auth.uid,
+      code: promo.code,
+      tier,
+      billingCycle: spec.billingCycle,
+      intervalDays: spec.intervalDays,
+      billingEmail,
+      receiptId: buildReceiptId('FREE'),
+      envFreeCodeMatched: promo.isEnvFreeCode,
+    });
+    if (redeemed.ok === false) {
+      return {
+        status: redeemed.status,
+        body: {
+          errorCode: redeemed.errorCode,
+          ...(redeemed.missingEnvVar ? { missingEnvVar: redeemed.missingEnvVar } : {}),
+          error: redeemed.error,
+        },
+      };
+    }
+    const orderSummary = computeOrderSummary(tier, 100, promo.code);
+    return {
+      status: 200,
+      body: {
+        mode: 'direct',
+        subscription: redeemed.subscription,
+        orderSummary,
+      },
+    };
+  }
+
+  // 2) Single-use 1-month trial per UID enforced via Firestore transaction + trialUsedAt
+  if (paymentMethod === 'instant') {
+    if (!deps.activateOneTimeTrial) {
+      return {
+        status: 503,
+        body: {
+          errorCode: 'FIREBASE_ADMIN_UNCONFIGURED',
+          missingEnvVar: 'FIREBASE_SERVICE_ACCOUNT',
+          error: 'Server database credentials are required to activate trials.',
+        },
+      };
+    }
+    const effectiveTier: 'pro_monthly' | 'coach_monthly' =
+      tier === 'coach_monthly' ? 'coach_monthly' : 'pro_monthly';
+    const trialRes = await deps.activateOneTimeTrial({
+      uid: auth.uid,
+      tier: effectiveTier,
+      billingEmail,
+      receiptId: buildReceiptId(
+        effectiveTier === 'coach_monthly' ? 'COACHTRIAL' : 'TRIAL'
+      ),
+    });
+    if (trialRes.ok === false) {
+      return {
+        status: trialRes.status,
+        body: {
+          errorCode: trialRes.errorCode,
+          ...(trialRes.missingEnvVar ? { missingEnvVar: trialRes.missingEnvVar } : {}),
+          error: trialRes.error,
+        },
+      };
+    }
+    const effectiveSummary: OrderSummaryBreakdown = {
+      tier: effectiveTier,
+      baseCents: 0,
+      discountCents: 0,
+      totalCents: 0,
+      baseUsd: 0,
+      discountUsd: 0,
+      totalUsd: 0,
+      promoCode: null,
+      discountPercent: 0,
+    };
+    return {
+      status: 200,
+      body: {
+        mode: 'direct',
+        subscription: trialRes.subscription,
+        orderSummary: effectiveSummary,
+      },
+    };
+  }
+
+  // 3) Paid Stripe Checkout ONLY (no client/fallback bypass)
   const orderSummary = computeOrderSummary(
     tier,
     promo.discountPercent,
@@ -599,15 +921,7 @@ export async function createCheckoutSessionPayload(
   );
   const spec = PLAN_CATALOG[tier];
   const stripeSecret = getStripeSecretKey();
-  const isFreeAccessCode =
-    orderSummary.totalCents === 0 && Boolean(orderSummary.promoCode);
-
-  if (
-    !stripeSecret &&
-    body.requireStripe === true &&
-    paymentMethod !== 'instant' &&
-    orderSummary.totalCents > 0
-  ) {
+  if (!stripeSecret) {
     return {
       status: 503,
       body: {
@@ -619,175 +933,115 @@ export async function createCheckoutSessionPayload(
     };
   }
 
-  if (stripeSecret && paymentMethod !== 'instant' && orderSummary.totalCents > 0) {
-    try {
-      const params = new URLSearchParams();
-      params.set('mode', 'subscription');
+  try {
+    const params = new URLSearchParams();
+    params.set('mode', 'subscription');
+    params.set(
+      'success_url',
+      `${baseUrl}/?payment=success&session_id={CHECKOUT_SESSION_ID}`
+    );
+    params.set('cancel_url', `${baseUrl}/?payment=cancelled`);
+    params.set('client_reference_id', auth.uid);
+    params.set('metadata[uid]', auth.uid);
+    params.set('metadata[planTier]', tier);
+    params.set('subscription_data[metadata][uid]', auth.uid);
+    params.set('subscription_data[metadata][planTier]', tier);
+    if (orderSummary.promoCode) {
+      params.set('metadata[promoCode]', orderSummary.promoCode);
+      params.set('subscription_data[metadata][promoCode]', orderSummary.promoCode);
+    }
+    if (billingEmail) {
+      params.set('customer_email', billingEmail);
+    }
+
+    const priceId =
+      tier === 'pro_annual'
+        ? (process.env.STRIPE_PRICE_ANNUAL ?? '').trim()
+        : tier === 'coach_monthly'
+        ? (process.env.STRIPE_PRICE_COACH_MONTHLY ?? '').trim()
+        : (process.env.STRIPE_PRICE_MONTHLY ?? '').trim();
+
+    if (priceId && !orderSummary.promoCode) {
+      params.set('line_items[0][price]', priceId);
+      params.set('line_items[0][quantity]', '1');
+    } else {
+      params.set('line_items[0][quantity]', '1');
+      params.set('line_items[0][price_data][currency]', 'usd');
       params.set(
-        'success_url',
-        `${baseUrl}/?payment=success&session_id={CHECKOUT_SESSION_ID}`
+        'line_items[0][price_data][unit_amount]',
+        String(orderSummary.totalCents)
       );
-      params.set('cancel_url', `${baseUrl}/?payment=cancelled`);
-      params.set('metadata[planTier]', tier);
-      if (orderSummary.promoCode) {
-        params.set('metadata[promoCode]', orderSummary.promoCode);
-      }
-      if (billingEmail) {
-        params.set('customer_email', billingEmail);
-      }
-
-      const priceId =
+      params.set(
+        'line_items[0][price_data][recurring][interval]',
+        spec.billingCycle === 'annual' ? 'year' : 'month'
+      );
+      params.set(
+        'line_items[0][price_data][product_data][name]',
         tier === 'pro_annual'
-          ? (process.env.STRIPE_PRICE_ANNUAL ?? '').trim()
+          ? 'Strength and fitness Pro (Annual)'
           : tier === 'coach_monthly'
-          ? (process.env.STRIPE_PRICE_COACH_MONTHLY ?? '').trim()
-          : (process.env.STRIPE_PRICE_MONTHLY ?? '').trim();
+          ? 'Strength and fitness Coach Pro (Monthly)'
+          : 'Strength and fitness Pro (Monthly)'
+      );
+    }
 
-      if (priceId && !orderSummary.promoCode) {
-        params.set('line_items[0][price]', priceId);
-        params.set('line_items[0][quantity]', '1');
-      } else {
-        params.set('line_items[0][quantity]', '1');
-        params.set('line_items[0][price_data][currency]', 'usd');
-        params.set(
-          'line_items[0][price_data][unit_amount]',
-          String(orderSummary.totalCents)
-        );
-        params.set(
-          'line_items[0][price_data][recurring][interval]',
-          spec.billingCycle === 'annual' ? 'year' : 'month'
-        );
-        params.set(
-          'line_items[0][price_data][product_data][name]',
-          tier === 'pro_annual'
-            ? 'Strength and fitness Pro (Annual)'
-            : tier === 'coach_monthly'
-            ? 'Strength and fitness Coach Pro (Monthly)'
-            : 'Strength and fitness Pro (Monthly)'
-        );
-      }
+    const stripeRes = await fetch('https://api.stripe.com/v1/checkout/sessions', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${stripeSecret}`,
+        'Content-Type': 'application/x-www-form-urlencoded',
+      },
+      body: params.toString(),
+    });
 
-      const stripeRes = await fetch('https://api.stripe.com/v1/checkout/sessions', {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${stripeSecret}`,
-          'Content-Type': 'application/x-www-form-urlencoded',
-        },
-        body: params.toString(),
-      });
-
-      const rawStripeText = await stripeRes.text();
-      let sessionData: {
-        id?: string;
-        url?: string;
-        error?: { message?: string };
-      } = {};
-      try {
-        sessionData = rawStripeText
-          ? (JSON.parse(rawStripeText) as typeof sessionData)
-          : {};
-      } catch {
-        sessionData = {};
-      }
-
-      if (!stripeRes.ok || !sessionData.url || !sessionData.id) {
-        return {
-          status: 502,
-          body: {
-            error:
-              sessionData.error?.message ||
-              'Unable to initialize secure payment checkout right now.',
-          },
-        };
-      }
-
-      return {
-        status: 200,
-        body: {
-          mode: 'stripe',
-          checkoutUrl: sessionData.url,
-          sessionId: sessionData.id,
-          orderSummary,
-        },
-      };
+    const rawStripeText = await stripeRes.text();
+    let sessionData: {
+      id?: string;
+      url?: string;
+      error?: { message?: string };
+    } = {};
+    try {
+      sessionData = rawStripeText
+        ? (JSON.parse(rawStripeText) as typeof sessionData)
+        : {};
     } catch {
+      sessionData = {};
+    }
+
+    if (!stripeRes.ok || !sessionData.url || !sessionData.id) {
       return {
         status: 502,
         body: {
-          error: 'Payment service temporarily unreachable. Please try again.',
+          error:
+            sessionData.error?.message ||
+            'Unable to initialize secure payment checkout right now.',
         },
       };
     }
+
+    return {
+      status: 200,
+      body: {
+        mode: 'stripe',
+        checkoutUrl: sessionData.url,
+        sessionId: sessionData.id,
+        orderSummary,
+      },
+    };
+  } catch {
+    return {
+      status: 502,
+      body: {
+        error: 'Payment service temporarily unreachable. Please try again.',
+      },
+    };
   }
-
-  const now = Date.now();
-  const isTrial = paymentMethod === 'instant' && !isFreeAccessCode;
-  const effectiveTier: PaidPlanTier = isTrial
-    ? tier === 'coach_monthly'
-      ? 'coach_monthly'
-      : 'pro_monthly'
-    : tier;
-  const effectiveSpec = PLAN_CATALOG[effectiveTier];
-  const effectiveSummary = isTrial
-    ? {
-        ...orderSummary,
-        tier: effectiveTier,
-        baseCents: 0,
-        discountCents: 0,
-        totalCents: 0,
-        baseUsd: 0,
-        discountUsd: 0,
-        totalUsd: 0,
-        promoCode: null,
-        discountPercent: 0,
-      }
-    : orderSummary;
-
-  const subscription: SubscriptionRecord = {
-    tier: effectiveTier,
-    status: 'active',
-    billingCycle: effectiveSpec.billingCycle,
-    activatedAt: now,
-    nextBillingAt: now + effectiveSpec.intervalDays * 86_400_000,
-    amountPaidUsd: effectiveSummary.totalUsd,
-    currency: 'USD',
-    paymentMethodLabel: formatPaymentMethodLabel(
-      paymentMethod,
-      false,
-      isFreeAccessCode
-    ),
-    receiptId: buildReceiptId(
-      isFreeAccessCode
-        ? 'FREE'
-        : isTrial
-        ? effectiveTier === 'coach_monthly'
-          ? 'COACHTRIAL'
-          : 'TRIAL'
-        : effectiveTier === 'coach_monthly'
-        ? 'COACH'
-        : 'SF'
-    ),
-    ...(billingEmail ? { billingEmail } : {}),
-    ...(!isTrial && effectiveSummary.promoCode
-      ? { promoCode: effectiveSummary.promoCode }
-      : {}),
-  };
-
-  return {
-    status: 200,
-    body: {
-      mode: 'direct',
-      subscription,
-      orderSummary: effectiveSummary,
-      ...(!stripeSecret && paymentMethod !== 'instant' && orderSummary.totalCents > 0
-        ? { missingEnvVar: 'STRIPE_SECRET_KEY' }
-        : {}),
-    },
-  };
 }
 
 export async function verifyStripeSessionPayload(
-  rawBody: unknown
+  rawBody: unknown,
+  auth: AuthUserContext | null | undefined,
+  deps: PaymentBackendDeps = {}
 ): Promise<
   BackendResult<{
     verified?: boolean;
@@ -797,6 +1051,16 @@ export async function verifyStripeSessionPayload(
     error?: string;
   }>
 > {
+  if (!auth?.uid) {
+    return {
+      status: 401,
+      body: {
+        errorCode: 'AUTH_REQUIRED',
+        error: 'Authentication required to verify checkout session.',
+      },
+    };
+  }
+
   const body = (rawBody ?? {}) as { sessionId?: unknown };
   const sessionId =
     typeof body.sessionId === 'string' ? body.sessionId.trim() : '';
@@ -839,8 +1103,11 @@ export async function verifyStripeSessionPayload(
       status?: string;
       payment_status?: string;
       amount_total?: number;
+      client_reference_id?: string | null;
+      customer?: string | null;
+      subscription?: string | null;
       customer_details?: { email?: string };
-      metadata?: { planTier?: string; promoCode?: string };
+      metadata?: { uid?: string; planTier?: string; promoCode?: string };
     } = {};
     try {
       session = rawVerifyText
@@ -854,6 +1121,18 @@ export async function verifyStripeSessionPayload(
       return {
         status: 502,
         body: { error: 'Unable to verify payment session.' },
+      };
+    }
+
+    const sessionOwnerUid =
+      (session.client_reference_id || session.metadata?.uid || '').trim();
+    if (!sessionOwnerUid || sessionOwnerUid !== auth.uid) {
+      return {
+        status: 403,
+        body: {
+          errorCode: 'SESSION_USER_MISMATCH',
+          error: 'This payment session does not belong to the signed-in account.',
+        },
       };
     }
 
@@ -889,6 +1168,31 @@ export async function verifyStripeSessionPayload(
         : {}),
     };
 
+    if (deps.saveStripeSubscription) {
+      const saved = await deps.saveStripeSubscription({
+        uid: auth.uid,
+        subscription,
+        stripeCustomerId:
+          typeof session.customer === 'string' ? session.customer : undefined,
+        stripeSubscriptionId:
+          typeof session.subscription === 'string'
+            ? session.subscription
+            : undefined,
+        stripeSessionId: session.id,
+      });
+      if (saved.ok === false) {
+        return {
+          status: saved.status,
+          body: {
+            errorCode: saved.errorCode,
+            ...(saved.missingEnvVar ? { missingEnvVar: saved.missingEnvVar } : {}),
+            error: saved.error,
+          },
+        };
+      }
+      return { status: 200, body: { verified: true, subscription: saved.subscription } };
+    }
+
     return { status: 200, body: { verified: true, subscription } };
   } catch {
     return {
@@ -896,6 +1200,232 @@ export async function verifyStripeSessionPayload(
       body: { error: 'Payment verification failed. Please retry.' },
     };
   }
+}
+
+export function verifyStripeWebhookSignature(
+  rawBody: string,
+  signatureHeader: string | null | undefined,
+  webhookSecret: string,
+  toleranceSeconds = 300
+): boolean {
+  if (!rawBody || !signatureHeader || !webhookSecret) return false;
+  const parts = signatureHeader.split(',');
+  let timestamp = 0;
+  const signatures: string[] = [];
+  for (const part of parts) {
+    const idx = part.indexOf('=');
+    if (idx <= 0) continue;
+    const key = part.slice(0, idx).trim();
+    const val = part.slice(idx + 1).trim();
+    if (key === 't') {
+      const parsedTs = Number(val);
+      if (Number.isFinite(parsedTs)) timestamp = parsedTs;
+    } else if (key === 'v1' && /^[0-9a-f]{64}$/i.test(val)) {
+      signatures.push(val.toLowerCase());
+    }
+  }
+  if (!timestamp || signatures.length === 0) return false;
+  const ageSeconds = Math.abs(Math.floor(Date.now() / 1000) - timestamp);
+  if (ageSeconds > toleranceSeconds) return false;
+
+  const expected = crypto
+    .createHmac('sha256', webhookSecret)
+    .update(`${timestamp}.${rawBody}`, 'utf8')
+    .digest('hex');
+
+  return signatures.some((sig) => timingSafeEqualString(sig, expected));
+}
+
+export async function processStripeWebhookPayload(
+  rawBody: string,
+  signatureHeader: string | null | undefined,
+  deps: PaymentBackendDeps
+): Promise<
+  BackendResult<{
+    received?: boolean;
+    eventType?: string;
+    handled?: boolean;
+    errorCode?: string;
+    error?: string;
+  }>
+> {
+  const webhookSecret = (process.env.STRIPE_WEBHOOK_SECRET ?? '').trim();
+  if (!webhookSecret) {
+    return {
+      status: 503,
+      body: {
+        errorCode: 'MISSING_ENV_VAR',
+        error: 'STRIPE_WEBHOOK_SECRET is not configured.',
+      },
+    };
+  }
+
+  if (!verifyStripeWebhookSignature(rawBody, signatureHeader, webhookSecret)) {
+    return {
+      status: 400,
+      body: {
+        errorCode: 'INVALID_STRIPE_SIGNATURE',
+        error: 'Invalid Stripe webhook signature.',
+      },
+    };
+  }
+
+  let event: {
+    type?: string;
+    data?: { object?: Record<string, unknown> };
+  };
+  try {
+    event = JSON.parse(rawBody) as typeof event;
+  } catch {
+    return {
+      status: 400,
+      body: { errorCode: 'INVALID_JSON', error: 'Malformed Stripe webhook JSON.' },
+    };
+  }
+
+  const eventType = event.type ?? '';
+  const obj = event.data?.object ?? {};
+
+  if (eventType === 'checkout.session.completed') {
+    const paymentStatus = String(obj.payment_status ?? '');
+    const status = String(obj.status ?? '');
+    if (paymentStatus !== 'paid' && status !== 'complete') {
+      return { status: 200, body: { received: true, eventType, handled: false } };
+    }
+    const metadata = (obj.metadata ?? {}) as Record<string, unknown>;
+    const uid =
+      (typeof obj.client_reference_id === 'string' && obj.client_reference_id) ||
+      (typeof metadata.uid === 'string' ? metadata.uid : '');
+    if (!uid || !deps.saveStripeSubscription) {
+      return { status: 200, body: { received: true, eventType, handled: false } };
+    }
+    const tier = parsePaidTier(metadata.planTier) ?? 'pro_monthly';
+    const spec = PLAN_CATALOG[tier];
+    const now = Date.now();
+    const amountTotal =
+      typeof obj.amount_total === 'number' && obj.amount_total >= 0
+        ? Number((obj.amount_total / 100).toFixed(2))
+        : spec.priceUsd;
+    const customerDetails = (obj.customer_details ?? {}) as { email?: string };
+    const sessionId = typeof obj.id === 'string' ? obj.id : 'WEBHOOK';
+    const subscription: SubscriptionRecord = {
+      tier,
+      status: 'active',
+      billingCycle: spec.billingCycle,
+      activatedAt: now,
+      nextBillingAt: now + spec.intervalDays * 86_400_000,
+      amountPaidUsd: amountTotal,
+      currency: 'USD',
+      paymentMethodLabel: 'Stripe Checkout',
+      receiptId: `STR-${sessionId.slice(-8).toUpperCase()}`,
+      ...(typeof customerDetails.email === 'string'
+        ? { billingEmail: customerDetails.email }
+        : {}),
+      ...(typeof metadata.promoCode === 'string'
+        ? { promoCode: metadata.promoCode }
+        : {}),
+    };
+    const res = await deps.saveStripeSubscription({
+      uid,
+      subscription,
+      stripeCustomerId:
+        typeof obj.customer === 'string' ? obj.customer : undefined,
+      stripeSubscriptionId:
+        typeof obj.subscription === 'string' ? obj.subscription : undefined,
+      stripeSessionId: sessionId,
+    });
+    if (res.ok === false) {
+      return {
+        status: res.status,
+        body: { errorCode: res.errorCode, error: res.error },
+      };
+    }
+    return { status: 200, body: { received: true, eventType, handled: true } };
+  }
+
+  if (eventType === 'invoice.paid') {
+    const parentSubMeta = (
+      (obj.parent as { subscription_details?: { metadata?: Record<string, unknown> } })
+        ?.subscription_details?.metadata ??
+      (obj.subscription_details as { metadata?: Record<string, unknown> })?.metadata ??
+      (obj.metadata as Record<string, unknown>) ??
+      {}
+    );
+    const customerId = typeof obj.customer === 'string' ? obj.customer : '';
+    const uid =
+      (typeof parentSubMeta.uid === 'string' && parentSubMeta.uid) ||
+      (customerId && deps.findUidByStripeCustomerId
+        ? await deps.findUidByStripeCustomerId(customerId)
+        : null);
+    if (!uid || !deps.saveStripeSubscription) {
+      return { status: 200, body: { received: true, eventType, handled: false } };
+    }
+    const tier = parsePaidTier(parentSubMeta.planTier) ?? 'pro_monthly';
+    const spec = PLAN_CATALOG[tier];
+    const now = Date.now();
+    const lines = ((obj.lines as { data?: Array<{ period?: { end?: number } }> })?.data ?? []);
+    const periodEndSec = lines[0]?.period?.end;
+    const nextBillingAt =
+      typeof periodEndSec === 'number' && periodEndSec > 0
+        ? periodEndSec * 1000
+        : now + spec.intervalDays * 86_400_000;
+    const amountPaidUsd =
+      typeof obj.amount_paid === 'number' && obj.amount_paid >= 0
+        ? Number((obj.amount_paid / 100).toFixed(2))
+        : spec.priceUsd;
+    const invoiceId = typeof obj.id === 'string' ? obj.id : 'INVOICE';
+    const subscription: SubscriptionRecord = {
+      tier,
+      status: 'active',
+      billingCycle: spec.billingCycle,
+      activatedAt: now,
+      nextBillingAt,
+      amountPaidUsd,
+      currency: 'USD',
+      paymentMethodLabel: 'Stripe Checkout',
+      receiptId: `INV-${invoiceId.slice(-8).toUpperCase()}`,
+      ...(typeof obj.customer_email === 'string'
+        ? { billingEmail: obj.customer_email }
+        : {}),
+    };
+    const res = await deps.saveStripeSubscription({
+      uid,
+      subscription,
+      stripeCustomerId: customerId || undefined,
+      stripeSubscriptionId:
+        typeof obj.subscription === 'string' ? obj.subscription : undefined,
+    });
+    if (res.ok === false) {
+      return {
+        status: res.status,
+        body: { errorCode: res.errorCode, error: res.error },
+      };
+    }
+    return { status: 200, body: { received: true, eventType, handled: true } };
+  }
+
+  if (eventType === 'customer.subscription.deleted') {
+    const metadata = (obj.metadata ?? {}) as Record<string, unknown>;
+    const customerId = typeof obj.customer === 'string' ? obj.customer : '';
+    const uid =
+      (typeof metadata.uid === 'string' && metadata.uid) ||
+      (customerId && deps.findUidByStripeCustomerId
+        ? await deps.findUidByStripeCustomerId(customerId)
+        : null);
+    if (!uid || !deps.cancelUserSubscription) {
+      return { status: 200, body: { received: true, eventType, handled: false } };
+    }
+    const res = await deps.cancelUserSubscription(uid);
+    if (res.ok === false) {
+      return {
+        status: res.status,
+        body: { errorCode: res.errorCode, error: res.error },
+      };
+    }
+    return { status: 200, body: { received: true, eventType, handled: true } };
+  }
+
+  return { status: 200, body: { received: true, eventType, handled: false } };
 }
 
 export function createSupportTicketPayload(rawBody: unknown): BackendResult<{
@@ -973,17 +1503,35 @@ export function createSupportTicketPayload(rawBody: unknown): BackendResult<{
 }
 
 export async function generateAssistantChatPayload(
-  rawBody: unknown
+  rawBody: unknown,
+  auth: AuthUserContext | null | undefined,
+  deps: AssistantQuotaDeps = {}
 ): Promise<
   BackendResult<{
     reply?: string;
     sources?: GroundingSource[];
     webSearchFallback?: boolean;
+    quota?: {
+      used: number;
+      limit: number;
+      remaining: number;
+      resetAtIso: string;
+    };
     errorCode?: string;
     missingEnvVar?: string;
     error?: string;
   }>
 > {
+  if (!auth?.uid) {
+    return {
+      status: 401,
+      body: {
+        errorCode: 'AUTH_REQUIRED',
+        error: 'Authentication required. Please sign in to use the Smart Assistant.',
+      },
+    };
+  }
+
   const body = (rawBody ?? {}) as {
     messages?: unknown;
     prompt?: unknown;
@@ -991,16 +1539,36 @@ export async function generateAssistantChatPayload(
     lang?: unknown;
     useWebSearch?: unknown;
   };
-  let messages = sanitizeMessages(body.messages);
+  const parsedMsgs = sanitizeMessages(body.messages);
+  if (parsedMsgs.tooLong) {
+    return {
+      status: 400,
+      body: {
+        errorCode: 'MESSAGE_TOO_LONG',
+        error: `Message exceeds maximum length of ${ASSISTANT_MAX_INPUT_CHARS} characters.`,
+      },
+    };
+  }
+
+  let messages = parsedMsgs.messages;
   if (messages.length === 0) {
-    const fallbackPrompt =
+    const rawFallback =
       typeof body.prompt === 'string'
         ? body.prompt.trim()
         : typeof body.message === 'string'
         ? body.message.trim()
         : '';
-    if (fallbackPrompt) {
-      messages = [{ role: 'user', text: fallbackPrompt.slice(0, 4000) }];
+    if (rawFallback.length > ASSISTANT_MAX_INPUT_CHARS) {
+      return {
+        status: 400,
+        body: {
+          errorCode: 'MESSAGE_TOO_LONG',
+          error: `Message exceeds maximum length of ${ASSISTANT_MAX_INPUT_CHARS} characters.`,
+        },
+      };
+    }
+    if (rawFallback) {
+      messages = [{ role: 'user', text: rawFallback }];
     }
   }
   if (messages.length === 0 || messages[messages.length - 1]?.role !== 'user') {
@@ -1011,6 +1579,44 @@ export async function generateAssistantChatPayload(
         error: 'A non-empty user message is required.',
       },
     };
+  }
+
+  const lang = body.lang === 'en' ? 'en' : 'ar';
+
+  let quotaInfo:
+    | { used: number; limit: number; remaining: number; resetAtIso: string }
+    | undefined;
+  if (deps.consumeQuota) {
+    const isPro = deps.isUserActivePro
+      ? await deps.isUserActivePro(auth.uid)
+      : false;
+    const dailyLimit = isPro
+      ? ASSISTANT_DAILY_QUOTA_PRO
+      : ASSISTANT_DAILY_QUOTA_FREE;
+    const quota = await deps.consumeQuota({
+      uid: auth.uid,
+      limit: dailyLimit,
+    });
+    quotaInfo = {
+      used: quota.used,
+      limit: quota.limit,
+      remaining: quota.remaining,
+      resetAtIso: quota.resetAtIso,
+    };
+    if (!quota.allowed) {
+      return {
+        status: 429,
+        headers: { 'Retry-After': '3600' },
+        body: {
+          errorCode: 'DAILY_QUOTA_EXCEEDED',
+          quota: quotaInfo,
+          error:
+            lang === 'ar'
+              ? `بلغت الحد اليومي للرسائل (${quota.limit} رسالة/يوم). يُعاد ضبط الرصيد يومياً، ويمكن لباقة Pro رفع الحد إلى ${ASSISTANT_DAILY_QUOTA_PRO} رسالة.`
+              : `Daily Smart Assistant limit reached (${quota.limit} messages/day). Quota resets daily, and Pro raises your limit to ${ASSISTANT_DAILY_QUOTA_PRO}/day.`,
+        },
+      };
+    }
   }
 
   let ai: GoogleGenAI | null = null;
@@ -1031,22 +1637,23 @@ export async function generateAssistantChatPayload(
     };
   }
 
-  const lang = body.lang === 'en' ? 'en' : 'ar';
   const useWebSearch = body.useWebSearch === true;
 
   const systemInstruction =
     lang === 'ar'
       ? [
-          'أنت المساعد الذكي الشامل لتطبيق "Strength and fitness".',
-          'تساعد المستخدمين في كل ما يحتاجونه داخل التطبيق (التمارين، التغذية، الوصفات، الساعة الذكية والركض) وكذلك في أي شيء يحتاجونه خارج التطبيق (أسئلة يومية، معرفة عامة، نصائح تقنية، ترجمة، تسوق أدوات، تخطيط يومي، مطاعم صحية، أو معلومات حديثة).',
-          'أجب بلغة المستخدم نفسها (العربية افتراضياً ما لم يكتب بالإنجليزية)، وبأسلوب عملي واضح ومباشر بنقاط منظمة دون حشو.',
-          'إذا سألك المستخدم عن حالة طبية طارئة أو تشخيص طبي دقيق، قدّم إرشاداً آمناً وانصحه بمراجعة طبيب مختص.',
+          'أنت المساعد الذكي المتخصص لتطبيق "Strength and fitness".',
+          'نطاقك حصري ومحدود بموضوعات اللياقة البدنية وتدريبات القوة والكارديو، التمارين المنزلية وتصحيح الأداء، برامج التنحيف وإعادة التأهيل الآمن للديسك والإصابات، التغذية وحساب السعرات والماكروز والوصفات الصحية، الاستشفاء والنوم، تتبع الساعة الذكية والركض عبر GPS، والمساعدة في استخدام ميزات وإعدادات واشتراكات ودعم تطبيق Strength and fitness.',
+          'إذا طرح المستخدم سؤالاً خارج هذا النطاق (مثل البرمجة، السياسة، الأعمال المالية، الفروض المدرسية، كتابة الأكواد، أو الدردشة العامة غير المرتبطة باللياقة والتغذية والتطبيق)، اعتذر بلباقة وباختصار وأوضح أنك مخصص لمساعدة المستخدمين في اللياقة والتغذية والوصفات واستخدام التطبيق فقط.',
+          'أجب بلغة المستخدم نفسها بنقاط واضحة وعملية دون حشو.',
+          'في الحالات الطبية أو الإصابات أو الأمراض المزمنة، قدّم إرشاداً آمناً فقط وانصح دائماً بمراجعة الطبيب المختص قبل البدء أو التعديل.',
         ].join(' ')
       : [
-          'You are the all-purpose Smart Assistant for the "Strength and fitness" app.',
-          'Help users with anything inside the app (workouts, nutrition, recipes, smartwatch & running) AND anything they need outside the app (everyday tasks, general knowledge, tech help, translation, gear shopping, daily planning, healthy dining, or general information).',
-          'Reply in the same language the user writes in, concisely and practically with clear bullet points when useful.',
-          'For urgent medical or clinical questions, give safe general guidance and advise consulting a qualified healthcare professional.',
+          'You are the dedicated Fitness, Nutrition & App Assistant for "Strength and fitness".',
+          'Your scope is strictly limited to strength & fitness training, home workouts, exercise form, healthy & chronic-condition weight-loss guidance, safe disc/injury rehab training, nutrition, calorie/macro calculations, healthy recipes, recovery, smartwatch/GPS running, and Strength and fitness app support.',
+          'If a user asks about unrelated topics (such as programming, politics, school homework, finance, legal advice, or general off-topic chat), politely decline in one or two sentences and offer to help with workouts, nutrition, recipes, or app questions instead.',
+          'Reply concisely in the user’s language using practical bullet points when helpful.',
+          'For medical conditions, injuries, or chronic illnesses, provide cautious general fitness guidance only and advise consulting a qualified physician before training.',
         ].join(' ');
 
   try {
@@ -1147,6 +1754,7 @@ export async function generateAssistantChatPayload(
       body: {
         reply,
         sources,
+        ...(quotaInfo ? { quota: quotaInfo } : {}),
         ...(webSearchFallback ? { webSearchFallback: true } : {}),
       },
     };
@@ -1170,6 +1778,10 @@ export function getRuntimeHealthPayload(rootDir = process.cwd()) {
   const stripeConfigured = Boolean(
     process.env.STRIPE_SECRET_KEY?.trim().startsWith('sk_')
   );
+  const upstashConfigured = Boolean(
+    process.env.UPSTASH_REDIS_REST_URL?.trim() &&
+      process.env.UPSTASH_REDIS_REST_TOKEN?.trim()
+  );
   let distReady = false;
   let firebaseConfigValid = false;
   try {
@@ -1191,9 +1803,18 @@ export function getRuntimeHealthPayload(rootDir = process.cwd()) {
   } catch {
     firebaseConfigValid = false;
   }
+  const nodeEnv = (process.env.NODE_ENV ?? '').trim().toLowerCase();
   const isProd =
-    (process.env.NODE_ENV ?? '').trim().toLowerCase() === 'production' ||
-    Boolean(process.env.VERCEL || process.env.K_SERVICE || process.env.K_REVISION);
+    nodeEnv === 'production'
+      ? true
+      : nodeEnv === 'development' || nodeEnv === 'test'
+      ? false
+      : Boolean(
+          process.env.VERCEL ||
+            process.env.VERCEL_ENV === 'production' ||
+            process.env.K_SERVICE ||
+            process.env.K_REVISION
+        );
 
   return {
     ok: true,
@@ -1206,12 +1827,14 @@ export function getRuntimeHealthPayload(rootDir = process.cwd()) {
     env: {
       GEMINI_API_KEY: geminiConfigured,
       STRIPE_SECRET_KEY: stripeConfigured,
+      UPSTASH_REDIS: upstashConfigured,
     },
     checks: {
       distReady,
       firebaseConfigValid,
       geminiConfigured,
       stripeConfigured,
+      upstashConfigured,
     },
   };
 }
@@ -1283,4 +1906,3 @@ export function normalizeClientErrorReport(
     },
   };
 }
-

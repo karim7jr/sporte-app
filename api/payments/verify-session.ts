@@ -2,6 +2,7 @@ import { verifyStripeSessionPayload } from '../_lib/backendCore.js';
 import {
   corsPreflightResponse,
   enforceApiSecurity,
+  getVercelPaymentDeps,
   jsonResponse,
   publicErrorMessage,
   readJsonBody,
@@ -13,7 +14,9 @@ export function OPTIONS(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const guard = enforceApiSecurity(request, 'verify_session', 20);
+  const guard = await enforceApiSecurity(request, 'verify_session', 15, {
+    requireAuth: true,
+  });
   if (guard.ok === false) return guard.response;
 
   try {
@@ -21,9 +24,16 @@ export async function POST(request: Request) {
     if (parsed.ok === false) {
       return parsed.response;
     }
-    const result = await verifyStripeSessionPayload(parsed.data);
+    const result = await verifyStripeSessionPayload(
+      parsed.data,
+      guard.auth,
+      getVercelPaymentDeps()
+    );
     if (result.status === 200 && (result.body as { verified?: boolean })?.verified) {
-      logInfo('checkout_session_verified', { requestId: guard.requestId });
+      logInfo('checkout_session_verified', {
+        requestId: guard.requestId,
+        uid: guard.auth?.uid,
+      });
     }
     return jsonResponse(result.body, result.status, guard);
   } catch (err) {

@@ -13,7 +13,7 @@ export function OPTIONS(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const guard = enforceApiSecurity(request, 'support_ticket', 10);
+  const guard = await enforceApiSecurity(request, 'support_ticket', 10);
   if (guard.ok === false) return guard.response;
 
   try {

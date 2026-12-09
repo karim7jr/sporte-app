@@ -5,6 +5,7 @@ import {
 import {
   corsPreflightResponse,
   enforceApiSecurity,
+  getVercelPaymentDeps,
   jsonResponse,
   publicErrorMessage,
   readJsonBody,
@@ -16,7 +17,9 @@ export function OPTIONS(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const guard = enforceApiSecurity(request, 'checkout_session', 15);
+  const guard = await enforceApiSecurity(request, 'checkout_session', 12, {
+    requireAuth: true,
+  });
   if (guard.ok === false) return guard.response;
 
   try {
@@ -33,10 +36,16 @@ export async function POST(request: Request) {
       request.headers.get('x-forwarded-proto') ||
       reqUrl.protocol.replace(/:$/, '');
     const baseUrl = resolveSafeBaseUrl(host, proto);
-    const result = await createCheckoutSessionPayload(parsed.data, baseUrl);
+    const result = await createCheckoutSessionPayload(
+      parsed.data,
+      baseUrl,
+      guard.auth,
+      getVercelPaymentDeps()
+    );
     if (result.status === 200) {
       logInfo('checkout_session_created', {
         requestId: guard.requestId,
+        uid: guard.auth?.uid,
         mode: (result.body as { mode?: string })?.mode,
       });
     } else if (result.status >= 500) {
@@ -45,7 +54,10 @@ export async function POST(request: Request) {
         status: result.status,
       });
     }
-    return jsonResponse(result.body, result.status, guard);
+    return jsonResponse(result.body, result.status, {
+      ...guard,
+      extraHeaders: result.headers,
+    });
   } catch (err) {
     logError('api_checkout_session_failed', err, { requestId: guard.requestId });
     return jsonResponse(
