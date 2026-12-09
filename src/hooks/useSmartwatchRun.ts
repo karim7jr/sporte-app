@@ -9,14 +9,25 @@ import { RunTrackPoint, SavedRunSession } from '../domain/types';
 export interface SmartwatchState {
   supported: boolean;
   isIos: boolean;
+  isEmbeddedIframe: boolean;
+  bluetoothAvailable: boolean;
   connecting: boolean;
   connected: boolean;
+  hasLiveTelemetry: boolean;
   deviceName: string | null;
   batteryPct: number | null;
   liveHeartRateBpm: number | null;
   liveCadenceSpm: number | null;
   liveWatchSpeedKmh: number | null;
-  errorKey: 'unsupported' | 'cancelled' | 'failed' | null;
+  errorKey:
+    | 'unsupported'
+    | 'cancelled'
+    | 'iframe_blocked'
+    | 'permission_denied'
+    | 'security_blocked'
+    | 'adapter_unavailable'
+    | 'failed'
+    | null;
 }
 
 export interface LiveRunState {
@@ -57,13 +68,34 @@ interface BleDeviceLike extends EventTarget {
 
 interface NavigatorWithBluetooth extends Navigator {
   bluetooth?: {
+    getAvailability?: () => Promise<boolean>;
     requestDevice: (options: {
-      filters?: Array<{ services?: Array<string | number> }>;
+      filters?: Array<{ services?: Array<string | number>; namePrefix?: string }>;
       acceptAllDevices?: boolean;
       optionalServices?: Array<string | number>;
     }) => Promise<BleDeviceLike>;
   };
 }
+
+interface DocumentWithPolicy extends Document {
+  permissionsPolicy?: { allowsFeature?: (feature: string) => boolean };
+  featurePolicy?: { allowsFeature?: (feature: string) => boolean };
+}
+
+const STANDARD_WATCH_FILTERS: Array<{ services: string[] }> = [
+  { services: ['heart_rate'] },
+  { services: ['running_speed_and_cadence'] },
+];
+
+const OPTIONAL_WATCH_SERVICES: Array<string | number> = [
+  'heart_rate',
+  'running_speed_and_cadence',
+  'battery_service',
+  'fitness_machine',
+  'cycling_speed_and_cadence',
+  'device_information',
+  'generic_access',
+];
 
 function parseHeartRateMeasurement(dataView: DataView): number | null {
   if (dataView.byteLength < 2) return null;
@@ -103,8 +135,48 @@ function detectIosDevice(): boolean {
   return hasClassicIosUa || isIpadOsDesktopUa;
 }
 
+function detectEmbeddedIframe(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    return window.self !== window.top;
+  } catch {
+    return true;
+  }
+}
+
+function isBluetoothAllowedByPolicy(): boolean {
+  if (typeof document === 'undefined') return true;
+  const doc = document as DocumentWithPolicy;
+  try {
+    if (typeof doc.permissionsPolicy?.allowsFeature === 'function') {
+      return doc.permissionsPolicy.allowsFeature('bluetooth');
+    }
+    if (typeof doc.featurePolicy?.allowsFeature === 'function') {
+      return doc.featurePolicy.allowsFeature('bluetooth');
+    }
+  } catch {
+    // Ignore unsupported policy API checks
+  }
+  return true;
+}
+
+async function connectGattWithRetry(gatt: BleServerLike): Promise<BleServerLike> {
+  if (gatt.connected) return gatt;
+  try {
+    return await gatt.connect();
+  } catch (firstErr) {
+    const errName = firstErr instanceof Error ? firstErr.name : '';
+    if (errName === 'SecurityError' || errName === 'NotAllowedError') {
+      throw firstErr;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 350));
+    return await gatt.connect();
+  }
+}
+
 export function useSmartwatchRun(bodyWeightKg: number = 72) {
   const isIosDevice = detectIosDevice();
+  const isEmbeddedIframe = detectEmbeddedIframe();
   const bleSupported =
     !isIosDevice &&
     typeof navigator !== 'undefined' &&
@@ -113,8 +185,11 @@ export function useSmartwatchRun(bodyWeightKg: number = 72) {
   const [watch, setWatch] = useState<SmartwatchState>({
     supported: bleSupported,
     isIos: isIosDevice,
+    isEmbeddedIframe,
+    bluetoothAvailable: bleSupported,
     connecting: false,
     connected: false,
+    hasLiveTelemetry: false,
     deviceName: null,
     batteryPct: null,
     liveHeartRateBpm: null,
@@ -139,11 +214,37 @@ export function useSmartwatchRun(bodyWeightKg: number = 72) {
   const bleDeviceRef = useRef<BleDeviceLike | null>(null);
   const hrCharRef = useRef<BleCharacteristicLike | null>(null);
   const rscCharRef = useRef<BleCharacteristicLike | null>(null);
+  const disconnectedHandlerRef = useRef<(() => void) | null>(null);
+  const hrChangedHandlerRef = useRef<((ev: Event) => void) | null>(null);
+  const rscChangedHandlerRef = useRef<((ev: Event) => void) | null>(null);
   const watchIdRef = useRef<number | null>(null);
   const accumulatedSecRef = useRef(0);
   const segmentStartMsRef = useRef<number | null>(null);
   const runStatusRef = useRef<LiveRunState['status']>('idle');
   runStatusRef.current = run.status;
+
+  useEffect(() => {
+    if (!bleSupported) return;
+    const nav = navigator as NavigatorWithBluetooth;
+    let active = true;
+    if (typeof nav.bluetooth?.getAvailability === 'function') {
+      void nav.bluetooth
+        .getAvailability()
+        .then((available) => {
+          if (!active) return;
+          setWatch((prev) => ({
+            ...prev,
+            bluetoothAvailable: available,
+          }));
+        })
+        .catch(() => {
+          // Keep default true if browser blocks getAvailability
+        });
+    }
+    return () => {
+      active = false;
+    };
+  }, [bleSupported]);
 
   const stopGpsWatch = useCallback(() => {
     if (
@@ -156,18 +257,50 @@ export function useSmartwatchRun(bodyWeightKg: number = 72) {
     }
   }, []);
 
-  const disconnectWatch = useCallback(() => {
+  const cleanupBleSession = useCallback(() => {
+    if (hrCharRef.current && hrChangedHandlerRef.current) {
+      hrCharRef.current.removeEventListener(
+        'characteristicvaluechanged',
+        hrChangedHandlerRef.current
+      );
+      void hrCharRef.current.stopNotifications?.().catch(() => undefined);
+    }
+    if (rscCharRef.current && rscChangedHandlerRef.current) {
+      rscCharRef.current.removeEventListener(
+        'characteristicvaluechanged',
+        rscChangedHandlerRef.current
+      );
+      void rscCharRef.current.stopNotifications?.().catch(() => undefined);
+    }
+    if (bleDeviceRef.current && disconnectedHandlerRef.current) {
+      bleDeviceRef.current.removeEventListener(
+        'gattserverdisconnected',
+        disconnectedHandlerRef.current
+      );
+    }
     const dev = bleDeviceRef.current;
     if (dev?.gatt?.connected) {
-      dev.gatt.disconnect();
+      try {
+        dev.gatt.disconnect();
+      } catch {
+        // Ignore disconnect errors
+      }
     }
     bleDeviceRef.current = null;
     hrCharRef.current = null;
     rscCharRef.current = null;
+    disconnectedHandlerRef.current = null;
+    hrChangedHandlerRef.current = null;
+    rscChangedHandlerRef.current = null;
+  }, []);
+
+  const disconnectWatch = useCallback(() => {
+    cleanupBleSession();
     setWatch((prev) => ({
       ...prev,
       connecting: false,
       connected: false,
+      hasLiveTelemetry: false,
       deviceName: null,
       batteryPct: null,
       liveHeartRateBpm: null,
@@ -175,17 +308,14 @@ export function useSmartwatchRun(bodyWeightKg: number = 72) {
       liveWatchSpeedKmh: null,
       errorKey: null,
     }));
-  }, []);
+  }, [cleanupBleSession]);
 
   useEffect(() => {
     return () => {
       stopGpsWatch();
-      const dev = bleDeviceRef.current;
-      if (dev?.gatt?.connected) {
-        dev.gatt.disconnect();
-      }
+      cleanupBleSession();
     };
-  }, [stopGpsWatch]);
+  }, [stopGpsWatch, cleanupBleSession]);
 
   // Timestamp-accurate 1s ticker while run is active
   useEffect(() => {
@@ -201,137 +331,211 @@ export function useSmartwatchRun(bodyWeightKg: number = 72) {
     return () => window.clearInterval(id);
   }, [run.status]);
 
-  const connectSmartwatch = useCallback(async () => {
-    const nav = navigator as NavigatorWithBluetooth;
-    if (isIosDevice || !nav.bluetooth) {
-      setWatch((prev) => ({ ...prev, errorKey: 'unsupported' }));
-      return false;
-    }
+  const connectSmartwatch = useCallback(
+    async (options?: { scanAllDevices?: boolean }) => {
+      const nav = navigator as NavigatorWithBluetooth;
+      if (isIosDevice || !nav.bluetooth) {
+        setWatch((prev) => ({ ...prev, errorKey: 'unsupported' }));
+        return false;
+      }
 
-    setWatch((prev) => ({ ...prev, connecting: true, errorKey: null }));
-    try {
-      const device = await nav.bluetooth.requestDevice({
-        filters: [
-          { services: ['heart_rate'] },
-          { services: ['running_speed_and_cadence'] },
-        ],
-        optionalServices: [
-          'heart_rate',
-          'running_speed_and_cadence',
-          'battery_service',
-        ],
-      });
+      if (typeof window !== 'undefined' && !window.isSecureContext) {
+        setWatch((prev) => ({ ...prev, errorKey: 'security_blocked' }));
+        return false;
+      }
 
-      const onDisconnected = () => {
+      if (!isBluetoothAllowedByPolicy()) {
+        setWatch((prev) => ({
+          ...prev,
+          errorKey: isEmbeddedIframe ? 'iframe_blocked' : 'security_blocked',
+        }));
+        return false;
+      }
+
+      cleanupBleSession();
+      setWatch((prev) => ({
+        ...prev,
+        connecting: true,
+        hasLiveTelemetry: false,
+        errorKey: null,
+      }));
+
+      try {
+        const device = await nav.bluetooth.requestDevice(
+          options?.scanAllDevices
+            ? {
+                acceptAllDevices: true,
+                optionalServices: OPTIONAL_WATCH_SERVICES,
+              }
+            : {
+                filters: STANDARD_WATCH_FILTERS,
+                optionalServices: OPTIONAL_WATCH_SERVICES,
+              }
+        );
+
+        const onDisconnected = () => {
+          setWatch((prev) => ({
+            ...prev,
+            connecting: false,
+            connected: false,
+            hasLiveTelemetry: false,
+            liveHeartRateBpm: null,
+            liveCadenceSpm: null,
+            liveWatchSpeedKmh: null,
+          }));
+        };
+        disconnectedHandlerRef.current = onDisconnected;
+        device.addEventListener('gattserverdisconnected', onDisconnected);
+        bleDeviceRef.current = device;
+
+        if (!device.gatt) {
+          throw new Error('GATT unavailable');
+        }
+        const server = await connectGattWithRetry(device.gatt);
+
+        let hrSubscribed = false;
+        let rscSubscribed = false;
+        let initialBpm: number | null = null;
+
+        // Heart Rate Service (0x180D)
+        try {
+          const hrService = await server.getPrimaryService('heart_rate');
+          const hrChar = await hrService.getCharacteristic(
+            'heart_rate_measurement'
+          );
+          const onHrChanged = (ev: Event) => {
+            const target = ev.target as BleCharacteristicLike;
+            if (!target.value) return;
+            const bpm = parseHeartRateMeasurement(target.value);
+            if (bpm === null) return;
+            setWatch((prev) => ({
+              ...prev,
+              liveHeartRateBpm: bpm,
+              hasLiveTelemetry: true,
+            }));
+            if (runStatusRef.current === 'running') {
+              setRun((prev) => ({
+                ...prev,
+                hrSamples: [...prev.hrSamples.slice(-600), bpm],
+              }));
+            }
+          };
+          hrChangedHandlerRef.current = onHrChanged;
+          hrChar.addEventListener('characteristicvaluechanged', onHrChanged);
+          await hrChar.startNotifications();
+          hrCharRef.current = hrChar;
+          hrSubscribed = true;
+          if (typeof hrChar.readValue === 'function') {
+            try {
+              const firstHrVal = await hrChar.readValue();
+              initialBpm = parseHeartRateMeasurement(firstHrVal);
+            } catch {
+              // Notify-only heart rate characteristic is normal
+            }
+          }
+        } catch {
+          // Watch may expose RSC without HR or require HR Broadcast mode
+        }
+
+        // Running Speed and Cadence Service (0x1814)
+        try {
+          const rscService = await server.getPrimaryService(
+            'running_speed_and_cadence'
+          );
+          const rscChar = await rscService.getCharacteristic('rsc_measurement');
+          const onRscChanged = (ev: Event) => {
+            const target = ev.target as BleCharacteristicLike;
+            if (!target.value) return;
+            const parsed = parseRscMeasurement(target.value);
+            if (!parsed) return;
+            setWatch((prev) => ({
+              ...prev,
+              liveCadenceSpm: parsed.cadenceSpm,
+              liveWatchSpeedKmh: parsed.speedKmh,
+              hasLiveTelemetry: true,
+            }));
+            if (runStatusRef.current === 'running') {
+              setRun((prev) => ({
+                ...prev,
+                cadenceSamples: [
+                  ...prev.cadenceSamples.slice(-600),
+                  parsed.cadenceSpm,
+                ],
+              }));
+            }
+          };
+          rscChangedHandlerRef.current = onRscChanged;
+          rscChar.addEventListener('characteristicvaluechanged', onRscChanged);
+          await rscChar.startNotifications();
+          rscCharRef.current = rscChar;
+          rscSubscribed = true;
+        } catch {
+          // Optional service
+        }
+
+        // Battery Service (0x180F)
+        let batteryPct: number | null = null;
+        try {
+          const battService = await server.getPrimaryService('battery_service');
+          const battChar = await battService.getCharacteristic('battery_level');
+          const val = battChar.readValue ? await battChar.readValue() : null;
+          if (val && val.byteLength >= 1) {
+            batteryPct = Math.min(100, Math.max(0, val.getUint8(0)));
+          }
+        } catch {
+          // Battery service optional
+        }
+
+        setWatch((prev) => ({
+          ...prev,
+          supported: true,
+          isIos: false,
+          isEmbeddedIframe,
+          connecting: false,
+          connected: Boolean(server.connected),
+          hasLiveTelemetry: hrSubscribed || rscSubscribed,
+          deviceName: device.name || 'Smartwatch',
+          batteryPct,
+          liveHeartRateBpm: initialBpm,
+          liveCadenceSpm: null,
+          liveWatchSpeedKmh: null,
+          errorKey: null,
+        }));
+        return true;
+      } catch (err) {
+        cleanupBleSession();
+        const name = err instanceof Error ? err.name : '';
+        const msg = (err instanceof Error ? err.message : String(err)).toLowerCase();
+        let errorKey: SmartwatchState['errorKey'] = 'failed';
+        if (name === 'NotFoundError' || name === 'AbortError') {
+          errorKey = 'cancelled';
+        } else if (
+          name === 'SecurityError' ||
+          msg.includes('permissions policy') ||
+          msg.includes('disallowed by')
+        ) {
+          errorKey = isEmbeddedIframe ? 'iframe_blocked' : 'security_blocked';
+        } else if (name === 'NotAllowedError') {
+          errorKey = 'permission_denied';
+        } else if (
+          name === 'NotSupportedError' ||
+          msg.includes('bluetooth adapter not available')
+        ) {
+          errorKey = 'adapter_unavailable';
+        }
+
         setWatch((prev) => ({
           ...prev,
           connecting: false,
           connected: false,
-          liveHeartRateBpm: null,
-          liveCadenceSpm: null,
-          liveWatchSpeedKmh: null,
+          hasLiveTelemetry: false,
+          errorKey,
         }));
-      };
-      device.addEventListener('gattserverdisconnected', onDisconnected);
-      bleDeviceRef.current = device;
-
-      if (!device.gatt) {
-        throw new Error('GATT unavailable');
+        return false;
       }
-      const server = await device.gatt.connect();
-
-      // Heart Rate Service (0x180D)
-      try {
-        const hrService = await server.getPrimaryService('heart_rate');
-        const hrChar = await hrService.getCharacteristic('heart_rate_measurement');
-        await hrChar.startNotifications();
-        hrChar.addEventListener('characteristicvaluechanged', (ev: Event) => {
-          const target = ev.target as BleCharacteristicLike;
-          if (!target.value) return;
-          const bpm = parseHeartRateMeasurement(target.value);
-          if (bpm === null) return;
-          setWatch((prev) => ({ ...prev, liveHeartRateBpm: bpm }));
-          if (runStatusRef.current === 'running') {
-            setRun((prev) => ({
-              ...prev,
-              hrSamples: [...prev.hrSamples.slice(-600), bpm],
-            }));
-          }
-        });
-        hrCharRef.current = hrChar;
-      } catch {
-        // Watch may expose RSC without HR
-      }
-
-      // Running Speed and Cadence Service (0x1814)
-      try {
-        const rscService = await server.getPrimaryService(
-          'running_speed_and_cadence'
-        );
-        const rscChar = await rscService.getCharacteristic('rsc_measurement');
-        await rscChar.startNotifications();
-        rscChar.addEventListener('characteristicvaluechanged', (ev: Event) => {
-          const target = ev.target as BleCharacteristicLike;
-          if (!target.value) return;
-          const parsed = parseRscMeasurement(target.value);
-          if (!parsed) return;
-          setWatch((prev) => ({
-            ...prev,
-            liveCadenceSpm: parsed.cadenceSpm,
-            liveWatchSpeedKmh: parsed.speedKmh,
-          }));
-          if (runStatusRef.current === 'running') {
-            setRun((prev) => ({
-              ...prev,
-              cadenceSamples: [
-                ...prev.cadenceSamples.slice(-600),
-                parsed.cadenceSpm,
-              ],
-            }));
-          }
-        });
-        rscCharRef.current = rscChar;
-      } catch {
-        // Optional service
-      }
-
-      // Battery Service (0x180F)
-      let batteryPct: number | null = null;
-      try {
-        const battService = await server.getPrimaryService('battery_service');
-        const battChar = await battService.getCharacteristic('battery_level');
-        const val = battChar.readValue ? await battChar.readValue() : null;
-        if (val && val.byteLength >= 1) {
-          batteryPct = Math.min(100, Math.max(0, val.getUint8(0)));
-        }
-      } catch {
-        // Battery service optional
-      }
-
-      setWatch({
-        supported: true,
-        isIos: false,
-        connecting: false,
-        connected: true,
-        deviceName: device.name || 'Smartwatch',
-        batteryPct,
-        liveHeartRateBpm: null,
-        liveCadenceSpm: null,
-        liveWatchSpeedKmh: null,
-        errorKey: null,
-      });
-      return true;
-    } catch (err) {
-      const name = err instanceof Error ? err.name : '';
-      setWatch((prev) => ({
-        ...prev,
-        connecting: false,
-        connected: false,
-        errorKey: name === 'NotFoundError' ? 'cancelled' : 'failed',
-      }));
-      return false;
-    }
-  }, [isIosDevice]);
+    },
+    [cleanupBleSession, isEmbeddedIframe, isIosDevice]
+  );
 
   const startGpsWatch = useCallback(() => {
     if (typeof navigator === 'undefined' || !navigator.geolocation) {

@@ -821,16 +821,30 @@ export const AR_STRINGS = {
       watchTitle: 'ربط الساعة الذكية (Bluetooth)',
       watchSubtitle: 'اربط ساعتك الذكية أو حزام النبض لبث نبض القلب وسرعة الخطو مباشرة أثناء الركض.',
       connectWatchBtn: 'ربط الساعة الذكية',
+      scanAllWatchesBtn: 'بحث عن كل الساعات القريبة',
       connectingWatchBtn: 'جارٍ البحث عن الساعة...',
       disconnectWatchBtn: 'فصل الساعة',
+      watchOpenStandaloneBtn: 'فتح الموقع في نافذة مستقلة لربط الساعة',
       watchConnected: (name: string) => `متصل بـ ${name}`,
       watchNotConnected: 'غير متصل بساعة حالياً',
       watchUnsupportedNote:
         'الربط المباشر عبر Web Bluetooth غير متاح في هذا المتصفح أو داخل نافذة المعاينة؛ هذه الميزة متاحة لأجهزة Android والكمبيوتر فقط (عبر Chrome أو Edge). يمكنك استخدام GPS الهاتف أو استيراد ملف GPX / TCX من ساعتك.',
       watchIosUnsupportedNote:
         'ربط الساعة بالبلوتوث غير متاح على أجهزة آيفون وآيباد (iOS) لأن متصفح Safari لا يدعم تقنية Web Bluetooth من طرف Apple؛ هذه الميزة متاحة لأجهزة Android والكمبيوتر فقط. يمكنك استخدام تتبع GPS من الهاتف أو استيراد ملف GPX / TCX من ساعتك.',
-      watchCancelled: 'تم إلغاء اختيار الساعة الذكية.',
-      watchFailed: 'تعذر الاتصال بالساعة. تأكد من تفعيل البلوتوث وبث نبض القلب (HR Broadcast) في الساعة.',
+      watchIframeBlocked:
+        'البلوتوث محظور داخل نافذة المعاينة المضمنة. افتح الموقع في نافذة متصفح مستقلة (Chrome أو Edge) لربط الساعة بنجاح.',
+      watchPermissionDenied:
+        'تم رفض إذن البلوتوث. فعّل البلوتوث على جهازك واسمح للمتصفح بالوصول إلى البلوتوث من إعدادات الموقع.',
+      watchAdapterUnavailable:
+        'لم يتم اكتشاف بلوتوث نشط على هذا الجهاز. تأكد من تشغيل البلوتوث ثم حاول مجدداً.',
+      watchSecurityBlocked:
+        'يتطلب ربط الساعة فتح الموقع عبر رابط HTTPS آمن وفي نافذة متصفح رئيسية تدعم Web Bluetooth.',
+      watchNoHrServiceNotice: (name: string) =>
+        `تم الاتصال بـ ${name} عبر البلوتوث، لكن الساعة لا تبث نبض القلب القياسي (HR Broadcast) حالياً. فعّل «بث نبض القلب» في إعدادات ساعتك لعرض النبض المباشر، أو اعتمد على GPS / استيراد GPX-TCX.`,
+      watchCancelled:
+        'تم إلغاء الاختيار أو لم تظهر ساعتك في القائمة القياسية — جرّب «بحث عن كل الساعات القريبة» مع تفعيل بث نبض القلب.',
+      watchFailed:
+        'تعذر الاتصال بالساعة. تأكد من تفعيل البلوتوث وبث نبض القلب (HR Broadcast) في الساعة، أو جرّب «بحث عن كل الساعات القريبة».',
       liveBpmLabel: 'نبض القلب المباشر',
       liveCadenceLabel: 'معدل الخطو',
       batteryLabel: 'البطارية',

@@ -49,7 +49,8 @@ export function buildContentSecurityPolicy(options?: {
 export const SECURITY_RESPONSE_HEADERS: Record<string, string> = {
   'X-Content-Type-Options': 'nosniff',
   'Referrer-Policy': 'strict-origin-when-cross-origin',
-  'Permissions-Policy': 'camera=(), microphone=(), geolocation=(self)',
+  'Permissions-Policy':
+    'camera=(), microphone=(), geolocation=(self), bluetooth=(self)',
   ...(isProdMode()
     ? {
         'Strict-Transport-Security':

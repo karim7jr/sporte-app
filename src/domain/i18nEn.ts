@@ -795,16 +795,30 @@ export const EN_STRINGS = {
       watchTitle: 'Smartwatch Connection (Bluetooth)',
       watchSubtitle: 'Pair your smartwatch or heart-rate strap to stream live BPM and running cadence.',
       connectWatchBtn: 'Connect Smartwatch',
+      scanAllWatchesBtn: 'Scan All Nearby Watches',
       connectingWatchBtn: 'Scanning for Watch...',
       disconnectWatchBtn: 'Disconnect',
+      watchOpenStandaloneBtn: 'Open Site in Full Tab to Pair Watch',
       watchConnected: (name: string) => `Connected to ${name}`,
       watchNotConnected: 'No watch connected',
       watchUnsupportedNote:
         'Direct Web Bluetooth is unavailable in this browser or preview frame. This feature is available on Android and Desktop (Chrome/Edge) only. You can still use phone GPS tracking or import a GPX / TCX watch file.',
       watchIosUnsupportedNote:
         'Smartwatch Bluetooth pairing is unavailable on iPhone and iPad (iOS) because Apple Safari does not support Web Bluetooth. This feature is available on Android and Desktop only. You can still use phone GPS tracking or import a GPX / TCX file from your watch.',
-      watchCancelled: 'Smartwatch pairing was cancelled.',
-      watchFailed: 'Could not pair with watch. Enable Bluetooth and Heart Rate Broadcast on your smartwatch.',
+      watchIframeBlocked:
+        'Web Bluetooth is blocked inside an embedded preview frame. Open the site in a standalone Chrome or Edge tab to connect your watch.',
+      watchPermissionDenied:
+        'Bluetooth permission was denied. Turn on device Bluetooth and allow Bluetooth access in your browser site settings.',
+      watchAdapterUnavailable:
+        'No active Bluetooth radio was detected on this device. Enable Bluetooth and try again.',
+      watchSecurityBlocked:
+        'Smartwatch pairing requires opening the site over a secure HTTPS top-level browser window.',
+      watchNoHrServiceNotice: (name: string) =>
+        `Paired with ${name}, but the watch is not currently broadcasting standard BLE Heart Rate (HR Broadcast). Enable HR Broadcast on your watch for live BPM, or use GPS / GPX-TCX.`,
+      watchCancelled:
+        'Selection cancelled or your watch did not advertise HR Broadcast — try "Scan All Nearby Watches".',
+      watchFailed:
+        'Could not pair with watch. Enable Bluetooth and Heart Rate Broadcast on your smartwatch, or try "Scan All Nearby Watches".',
       liveBpmLabel: 'Live Heart Rate',
       liveCadenceLabel: 'Cadence',
       batteryLabel: 'Battery',

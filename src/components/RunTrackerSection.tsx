@@ -6,6 +6,7 @@ import {
   Bluetooth,
   BluetoothOff,
   CheckCircle2,
+  ExternalLink,
   Flame,
   Footprints,
   HeartPulse,
@@ -226,19 +227,30 @@ export function RunTrackerSection({
                 <span>{t.disconnectWatchBtn}</span>
               </button>
             ) : !watch.isIos && watch.supported ? (
-              <button
-                type="button"
-                disabled={watch.connecting}
-                onClick={() => void connectSmartwatch()}
-                className="min-h-[44px] px-4 py-2 rounded-xl bg-slate-900 dark:bg-slate-100 hover:bg-slate-800 dark:hover:bg-slate-200 text-white dark:text-slate-900 text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-60 transition-colors"
-              >
-                <Bluetooth className="w-4 h-4" />
-                <span>
-                  {watch.connecting
-                    ? t.connectingWatchBtn
-                    : t.connectWatchBtn}
-                </span>
-              </button>
+              <>
+                <button
+                  type="button"
+                  disabled={watch.connecting}
+                  onClick={() => void connectSmartwatch()}
+                  className="min-h-[44px] px-4 py-2 rounded-xl bg-slate-900 dark:bg-slate-100 hover:bg-slate-800 dark:hover:bg-slate-200 text-white dark:text-slate-900 text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-60 transition-colors"
+                >
+                  <Bluetooth className="w-4 h-4" />
+                  <span>
+                    {watch.connecting
+                      ? t.connectingWatchBtn
+                      : t.connectWatchBtn}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  disabled={watch.connecting}
+                  onClick={() => void connectSmartwatch({ scanAllDevices: true })}
+                  className="min-h-[44px] px-3.5 py-2 rounded-xl border border-slate-200 bg-white dm-btn-secondary hover:bg-slate-50 text-slate-700 dark:text-slate-200 text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-60 transition-colors"
+                >
+                  <Watch className="w-4 h-4 text-teal-600 dark:text-teal-400" />
+                  <span>{t.scanAllWatchesBtn}</span>
+                </button>
+              </>
             ) : null}
 
             <input
@@ -264,10 +276,45 @@ export function RunTrackerSection({
             <BluetoothOff className="w-4 h-4 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
             <span>{t.watchIosUnsupportedNote}</span>
           </div>
-        ) : (!watch.supported || watch.errorKey === 'unsupported') && (
+        ) : (!watch.supported || watch.errorKey === 'unsupported') ? (
           <div className="flex items-start gap-2.5 rounded-xl border border-slate-200/80 bg-slate-50 dm-block px-3.5 py-2.5 text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
             <BluetoothOff className="w-4 h-4 shrink-0 mt-0.5 text-slate-500 dark:text-slate-400" />
             <span>{t.watchUnsupportedNote}</span>
+          </div>
+        ) : !watch.bluetoothAvailable && !watch.connected && !watch.errorKey ? (
+          <div className="flex items-start gap-2.5 rounded-xl border border-amber-200/90 dark:border-amber-800/70 bg-amber-50/80 dark:bg-amber-950/30 px-3.5 py-2.5 text-xs text-amber-900 dark:text-amber-200 leading-relaxed">
+            <BluetoothOff className="w-4 h-4 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
+            <span>{t.watchAdapterUnavailable}</span>
+          </div>
+        ) : null}
+
+        {watch.connected && !watch.hasLiveTelemetry && watch.deviceName && (
+          <div className="flex items-start gap-2.5 rounded-xl border border-amber-200/90 dark:border-amber-800/70 bg-amber-50/80 dark:bg-amber-950/30 px-3.5 py-2.5 text-xs text-amber-900 dark:text-amber-200 leading-relaxed">
+            <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
+            <span>{t.watchNoHrServiceNotice(watch.deviceName)}</span>
+          </div>
+        )}
+
+        {watch.errorKey === 'iframe_blocked' && (
+          <div
+            role="alert"
+            className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-amber-200/90 dark:border-amber-800/70 bg-amber-50/80 dark:bg-amber-950/30 px-3.5 py-2.5 text-xs text-amber-900 dark:text-amber-200 leading-relaxed"
+          >
+            <div className="flex items-start gap-2 min-w-0 flex-1">
+              <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
+              <span>{t.watchIframeBlocked}</span>
+            </div>
+            {typeof window !== 'undefined' && (
+              <a
+                href={window.location.href}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="min-h-[36px] px-3 py-1.5 rounded-lg bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 text-xs font-semibold inline-flex items-center gap-1.5 shrink-0"
+              >
+                <span>{t.watchOpenStandaloneBtn}</span>
+                <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+              </a>
+            )}
           </div>
         )}
 
@@ -277,8 +324,26 @@ export function RunTrackerSection({
           </p>
         )}
 
+        {watch.errorKey === 'permission_denied' && (
+          <p role="alert" className="text-xs font-medium text-rose-600 dark:text-rose-400">
+            {t.watchPermissionDenied}
+          </p>
+        )}
+
+        {watch.errorKey === 'adapter_unavailable' && (
+          <p role="alert" className="text-xs font-medium text-amber-700 dark:text-amber-400">
+            {t.watchAdapterUnavailable}
+          </p>
+        )}
+
+        {watch.errorKey === 'security_blocked' && (
+          <p role="alert" className="text-xs font-medium text-rose-600 dark:text-rose-400">
+            {t.watchSecurityBlocked}
+          </p>
+        )}
+
         {watch.errorKey === 'failed' && (
-          <p className="text-xs font-medium text-rose-600 dark:text-rose-400">
+          <p role="alert" className="text-xs font-medium text-rose-600 dark:text-rose-400">
             {t.watchFailed}
           </p>
         )}
