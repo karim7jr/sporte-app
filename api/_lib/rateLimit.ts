@@ -10,21 +10,67 @@ const memoryLockoutStore = new Map<
 const memoryQuotaStore = new Map<string, number>();
 
 let cachedRedis: Redis | null | undefined;
+let redisBackoffUntil = 0;
 const ratelimiters = new Map<string, Ratelimit>();
 
 const PROMO_MAX_INVALID_ATTEMPTS = 5;
 const PROMO_FAILURE_WINDOW_SEC = 15 * 60;
 const PROMO_LOCKOUT_DURATION_SEC = 15 * 60;
+const UPSTASH_OPERATION_TIMEOUT_MS = 1500;
+const UPSTASH_BACKOFF_DURATION_MS = 60_000;
+
+export function isValidUpstashRestUrl(rawUrl: string | undefined | null): boolean {
+  const trimmed = (rawUrl ?? '').trim();
+  if (!trimmed || trimmed.length > 512) return false;
+  if (
+    trimmed.includes('<') ||
+    trimmed.includes('>') ||
+    trimmed.includes('your-') ||
+    trimmed.includes('example.com')
+  ) {
+    return false;
+  }
+  try {
+    const parsed = new URL(trimmed);
+    return (
+      (parsed.protocol === 'https:' || parsed.protocol === 'http:') &&
+      Boolean(parsed.hostname)
+    );
+  } catch {
+    return false;
+  }
+}
+
+async function withRedisTimeout<T>(op: () => Promise<T>): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      op(),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => {
+          reject(new Error('Upstash Redis request timed out'));
+        }, UPSTASH_OPERATION_TIMEOUT_MS);
+      }),
+    ]);
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+  }
+}
 
 function getUpstashRedis(): Redis | null {
+  if (Date.now() < redisBackoffUntil) return null;
   if (cachedRedis !== undefined) return cachedRedis;
   const url = (process.env.UPSTASH_REDIS_REST_URL ?? '').trim();
   const token = (process.env.UPSTASH_REDIS_REST_TOKEN ?? '').trim();
-  if (!url || !token) {
+  if (!token || !isValidUpstashRestUrl(url)) {
     cachedRedis = null;
     return null;
   }
-  cachedRedis = new Redis({ url, token });
+  try {
+    cachedRedis = new Redis({ url, token });
+  } catch {
+    cachedRedis = null;
+  }
   return cachedRedis;
 }
 
@@ -90,7 +136,7 @@ export async function checkDistributedRateLimit(input: {
   const limiter = getUpstashLimiter(input.bucket, input.maxRequests, windowSec);
   if (limiter) {
     try {
-      const res = await limiter.limit(input.identifier);
+      const res = await withRedisTimeout(() => limiter.limit(input.identifier));
       if (!res.success) {
         const retryAfterSec = Math.max(
           1,
@@ -104,7 +150,8 @@ export async function checkDistributedRateLimit(input: {
         provider: 'upstash',
       };
     } catch {
-      // Fall through to memory limiter if Redis is temporarily unreachable
+      redisBackoffUntil = Date.now() + UPSTASH_BACKOFF_DURATION_MS;
+      // Fall through to memory limiter if Redis is invalid or unreachable
     }
   }
 
@@ -126,12 +173,13 @@ export async function getPromoLockoutStatus(identifier: string): Promise<{
   if (redis) {
     try {
       const lockKey = `sf_promo_lock:${identifier}`;
-      const ttl = await redis.ttl(lockKey);
+      const ttl = await withRedisTimeout(() => redis.ttl(lockKey));
       if (ttl > 0) {
         return { locked: true, retryAfterSec: ttl };
       }
       return { locked: false, retryAfterSec: 0 };
     } catch {
+      redisBackoffUntil = Date.now() + UPSTASH_BACKOFF_DURATION_MS;
       // Fallback below
     }
   }
@@ -155,16 +203,21 @@ export async function recordPromoInvalidAttempt(identifier: string): Promise<{
     try {
       const failKey = `sf_promo_fail:${identifier}`;
       const lockKey = `sf_promo_lock:${identifier}`;
-      const count = await redis.incr(failKey);
+      const count = await withRedisTimeout(() => redis.incr(failKey));
       if (count === 1) {
-        await redis.expire(failKey, PROMO_FAILURE_WINDOW_SEC);
+        await withRedisTimeout(() =>
+          redis.expire(failKey, PROMO_FAILURE_WINDOW_SEC)
+        );
       }
       if (count >= PROMO_MAX_INVALID_ATTEMPTS) {
-        await redis.set(lockKey, '1', { ex: PROMO_LOCKOUT_DURATION_SEC });
+        await withRedisTimeout(() =>
+          redis.set(lockKey, '1', { ex: PROMO_LOCKOUT_DURATION_SEC })
+        );
         return { lockedNow: true, retryAfterSec: PROMO_LOCKOUT_DURATION_SEC };
       }
       return { lockedNow: false, retryAfterSec: 0 };
     } catch {
+      redisBackoffUntil = Date.now() + UPSTASH_BACKOFF_DURATION_MS;
       // Fallback below
     }
   }
@@ -193,8 +246,11 @@ export async function clearPromoInvalidAttempts(
   const redis = getUpstashRedis();
   if (redis) {
     try {
-      await redis.del(`sf_promo_fail:${identifier}`, `sf_promo_lock:${identifier}`);
+      await withRedisTimeout(() =>
+        redis.del(`sf_promo_fail:${identifier}`, `sf_promo_lock:${identifier}`)
+      );
     } catch {
+      redisBackoffUntil = Date.now() + UPSTASH_BACKOFF_DURATION_MS;
       // Best-effort cleanup
     }
   }
@@ -244,7 +300,7 @@ export async function consumeAssistantDailyQuota(input: {
   if (redis) {
     try {
       const key = `sf_ai_quota:${input.uid}:${dayKey}`;
-      const currentRaw = await redis.get<number>(key);
+      const currentRaw = await withRedisTimeout(() => redis.get<number>(key));
       const current = typeof currentRaw === 'number' ? currentRaw : Number(currentRaw ?? 0);
       if (current >= input.limit) {
         return {
@@ -255,9 +311,9 @@ export async function consumeAssistantDailyQuota(input: {
           resetAtIso,
         };
       }
-      const next = await redis.incr(key);
+      const next = await withRedisTimeout(() => redis.incr(key));
       if (next === 1) {
-        await redis.expire(key, secondsUntilReset);
+        await withRedisTimeout(() => redis.expire(key, secondsUntilReset));
       }
       if (next > input.limit) {
         return {
@@ -276,6 +332,7 @@ export async function consumeAssistantDailyQuota(input: {
         resetAtIso,
       };
     } catch {
+      redisBackoffUntil = Date.now() + UPSTASH_BACKOFF_DURATION_MS;
       // Fall through to Firestore fallback
     }
   }

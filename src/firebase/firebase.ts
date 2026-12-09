@@ -14,8 +14,7 @@ function createFirestoreInstance(): Firestore {
     return initializeFirestore(
       app,
       {
-        experimentalAutoDetectLongPolling: true,
-        experimentalLongPollingOptions: { timeoutSeconds: 8 },
+        experimentalForceLongPolling: true,
         ignoreUndefinedProperties: true,
         localCache: memoryLocalCache(),
       },
@@ -85,16 +84,38 @@ async function testConnection() {
   if (typeof navigator !== 'undefined' && !navigator.onLine) {
     return;
   }
+  const connectionDoc = doc(db, 'test', 'connection');
   try {
-    await getDocFromServer(doc(db, 'test', 'connection'));
-  } catch (error) {
+    await getDocFromServer(connectionDoc);
+  } catch (firstError) {
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
       return;
     }
+    const firstMsg =
+      firstError instanceof Error ? firstError.message.toLowerCase() : '';
+    if (firstMsg.includes('client is offline') || firstMsg.includes('unavailable')) {
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        return;
+      }
+      try {
+        await getDocFromServer(connectionDoc);
+        return;
+      } catch (retryError) {
+        if (
+          !import.meta.env.PROD &&
+          retryError instanceof Error &&
+          retryError.message.includes('the client is offline')
+        ) {
+          console.error('Please check your Firebase configuration.');
+        }
+        return;
+      }
+    }
     if (
       !import.meta.env.PROD &&
-      error instanceof Error &&
-      error.message.includes('the client is offline')
+      firstError instanceof Error &&
+      firstError.message.includes('the client is offline')
     ) {
       console.error('Please check your Firebase configuration.');
     }

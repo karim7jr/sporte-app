@@ -1778,10 +1778,26 @@ export function getRuntimeHealthPayload(rootDir = process.cwd()) {
   const stripeConfigured = Boolean(
     process.env.STRIPE_SECRET_KEY?.trim().startsWith('sk_')
   );
-  const upstashConfigured = Boolean(
-    process.env.UPSTASH_REDIS_REST_URL?.trim() &&
-      process.env.UPSTASH_REDIS_REST_TOKEN?.trim()
-  );
+  const rawUpstashUrl = (process.env.UPSTASH_REDIS_REST_URL ?? '').trim();
+  const rawUpstashToken = (process.env.UPSTASH_REDIS_REST_TOKEN ?? '').trim();
+  let upstashUrlValid = false;
+  if (
+    rawUpstashUrl &&
+    !rawUpstashUrl.includes('<') &&
+    !rawUpstashUrl.includes('>') &&
+    !rawUpstashUrl.includes('your-') &&
+    !rawUpstashUrl.includes('example.com')
+  ) {
+    try {
+      const parsedUpstash = new URL(rawUpstashUrl);
+      upstashUrlValid =
+        (parsedUpstash.protocol === 'https:' || parsedUpstash.protocol === 'http:') &&
+        Boolean(parsedUpstash.hostname);
+    } catch {
+      upstashUrlValid = false;
+    }
+  }
+  const upstashConfigured = Boolean(upstashUrlValid && rawUpstashToken);
   let distReady = false;
   let firebaseConfigValid = false;
   try {
