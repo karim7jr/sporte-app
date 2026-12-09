@@ -231,24 +231,24 @@ export function RunTrackerSection({
                 <button
                   type="button"
                   disabled={watch.connecting}
-                  onClick={() => void connectSmartwatch()}
+                  onClick={() => void connectSmartwatch({ scanAllDevices: true })}
                   className="min-h-[44px] px-4 py-2 rounded-xl bg-slate-900 dark:bg-slate-100 hover:bg-slate-800 dark:hover:bg-slate-200 text-white dark:text-slate-900 text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-60 transition-colors"
                 >
                   <Bluetooth className="w-4 h-4" />
                   <span>
                     {watch.connecting
                       ? t.connectingWatchBtn
-                      : t.connectWatchBtn}
+                      : t.scanAllWatchesBtn}
                   </span>
                 </button>
                 <button
                   type="button"
                   disabled={watch.connecting}
-                  onClick={() => void connectSmartwatch({ scanAllDevices: true })}
+                  onClick={() => void connectSmartwatch({ scanAllDevices: false })}
                   className="min-h-[44px] px-3.5 py-2 rounded-xl border border-slate-200 bg-white dm-btn-secondary hover:bg-slate-50 text-slate-700 dark:text-slate-200 text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-60 transition-colors"
                 >
                   <Watch className="w-4 h-4 text-teal-600 dark:text-teal-400" />
-                  <span>{t.scanAllWatchesBtn}</span>
+                  <span>{t.connectWatchBtn}</span>
                 </button>
               </>
             ) : null}
@@ -270,6 +270,13 @@ export function RunTrackerSection({
             </button>
           </div>
         </div>
+
+        {!watch.isIos && watch.supported && !watch.connected && (
+          <div className="flex items-start gap-2.5 rounded-xl border border-teal-200/80 dark:border-teal-800/70 bg-teal-50/70 dark:bg-teal-950/25 px-3.5 py-2.5 text-xs text-teal-900 dark:text-teal-200 leading-relaxed">
+            <Bluetooth className="w-4 h-4 shrink-0 mt-0.5 text-teal-600 dark:text-teal-400" />
+            <span>{t.watchPreScanTip}</span>
+          </div>
+        )}
 
         {watch.isIos ? (
           <div className="flex items-start gap-2.5 rounded-xl border border-amber-200/90 dark:border-amber-800/70 bg-amber-50/80 dark:bg-amber-950/30 px-3.5 py-2.5 text-xs text-amber-900 dark:text-amber-200 leading-relaxed">
@@ -321,6 +328,12 @@ export function RunTrackerSection({
         {watch.errorKey === 'cancelled' && (
           <p className="text-xs font-medium text-amber-700 dark:text-amber-400">
             {t.watchCancelled}
+          </p>
+        )}
+
+        {watch.errorKey === 'timeout' && (
+          <p role="alert" className="text-xs font-medium text-rose-600 dark:text-rose-400">
+            {t.watchTimeoutError}
           </p>
         )}
 

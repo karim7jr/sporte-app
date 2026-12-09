@@ -794,13 +794,15 @@ export const EN_STRINGS = {
     running: {
       watchTitle: 'Smartwatch Connection (Bluetooth)',
       watchSubtitle: 'Pair your smartwatch or heart-rate strap to stream live BPM and running cadence.',
-      connectWatchBtn: 'Connect Smartwatch',
-      scanAllWatchesBtn: 'Scan All Nearby Watches',
-      connectingWatchBtn: 'Scanning for Watch...',
+      connectWatchBtn: 'Smart Filter (HR & Fitness)',
+      scanAllWatchesBtn: 'Scan All Nearby Devices (Compatibility)',
+      connectingWatchBtn: 'Scanning & Connecting Watch...',
       disconnectWatchBtn: 'Disconnect',
       watchOpenStandaloneBtn: 'Open Site in Full Tab to Pair Watch',
       watchConnected: (name: string) => `Connected to ${name}`,
       watchNotConnected: 'No watch connected',
+      watchPreScanTip:
+        'Before scanning: turn on Location (GPS) and Bluetooth on your device, and temporarily disconnect/close your watch companion app (such as Samsung Wearable, Huawei Health, or Zepp), since many watches allow only one Bluetooth connection at a time.',
       watchUnsupportedNote:
         'Direct Web Bluetooth is unavailable in this browser or preview frame. This feature is available on Android and Desktop (Chrome/Edge) only. You can still use phone GPS tracking or import a GPX / TCX watch file.',
       watchIosUnsupportedNote:
@@ -808,17 +810,19 @@ export const EN_STRINGS = {
       watchIframeBlocked:
         'Web Bluetooth is blocked inside an embedded preview frame. Open the site in a standalone Chrome or Edge tab to connect your watch.',
       watchPermissionDenied:
-        'Bluetooth permission was denied. Turn on device Bluetooth and allow Bluetooth access in your browser site settings.',
+        'Bluetooth permission was denied. Enable Bluetooth and Location (GPS) on your device and allow Bluetooth access in browser site settings.',
       watchAdapterUnavailable:
-        'No active Bluetooth radio was detected on this device. Enable Bluetooth and try again.',
+        'No active Bluetooth radio was detected on this device. Enable Bluetooth and Location, then try again.',
       watchSecurityBlocked:
         'Smartwatch pairing requires opening the site over a secure HTTPS top-level browser window.',
+      watchTimeoutError:
+        'Watch connection timed out. Keep the watch close, temporarily disconnect it from its companion phone app, and try again.',
       watchNoHrServiceNotice: (name: string) =>
-        `Paired with ${name}, but the watch is not currently broadcasting standard BLE Heart Rate (HR Broadcast). Enable HR Broadcast on your watch for live BPM, or use GPS / GPX-TCX.`,
+        `Paired with ${name}, but the watch does not support or has not enabled standard BLE GATT Heart Rate right now. Enable HR Broadcast on your watch for live BPM, or use GPS / GPX-TCX.`,
       watchCancelled:
-        'Selection cancelled or your watch did not advertise HR Broadcast — try "Scan All Nearby Watches".',
+        'Selection cancelled or no device appeared. Ensure Location (GPS) and Bluetooth are on, temporarily disconnect your companion app, and try "Scan All Nearby Devices (Compatibility)".',
       watchFailed:
-        'Could not pair with watch. Enable Bluetooth and Heart Rate Broadcast on your smartwatch, or try "Scan All Nearby Watches".',
+        'Could not connect to the watch. It may be occupied by its official phone app or not exposing standard BLE GATT Heart Rate — close the companion app, check GPS & Bluetooth, and retry.',
       liveBpmLabel: 'Live Heart Rate',
       liveCadenceLabel: 'Cadence',
       batteryLabel: 'Battery',
