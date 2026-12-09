@@ -124,8 +124,7 @@ export function WeeklyFrequencyCard({
                 height={size}
                 viewBox={`0 0 ${size} ${size}`}
                 className="-rotate-90"
-                role="img"
-                aria-label={t.sessionsOfGoal(completedCount, weeklyGoal)}
+                aria-hidden="true"
               >
                 <circle
                   cx={size / 2}
@@ -148,7 +147,13 @@ export function WeeklyFrequencyCard({
                 />
               </svg>
               <div className="absolute inset-0 flex flex-col items-center justify-center">
-                <span className="font-mono text-xl font-bold tabular-nums text-slate-900 dark:text-slate-50">
+                <span className="sr-only">
+                  {t.sessionsOfGoal(completedCount, weeklyGoal)}
+                </span>
+                <span
+                  aria-hidden="true"
+                  className="font-mono text-xl font-bold tabular-nums text-slate-900 dark:text-slate-50"
+                >
                   {completedCount}/{weeklyGoal}
                 </span>
               </div>
@@ -218,7 +223,7 @@ export function WeeklyFrequencyCard({
 
         {/* Goal Stepper + Action */}
         <div className="flex flex-wrap items-center justify-between lg:justify-end gap-3">
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-2">
             <span className="text-xs text-slate-600 dark:text-slate-300 me-1">
               {t.weeklyGoalLabel}
             </span>

@@ -250,7 +250,7 @@ export function DailyRecoveryCard({
                   {t.sleepQualities[sleepQuality - 1]}
                 </span>
               </div>
-              <div className="grid grid-cols-5 gap-1.5">
+              <div className="grid grid-cols-5 gap-2">
                 {([1, 2, 3, 4, 5] as const).map((val) => {
                   const active = sleepQuality === val;
                   return (
@@ -281,7 +281,7 @@ export function DailyRecoveryCard({
                   {t.sorenessLevels[sorenessLevel - 1]}
                 </span>
               </div>
-              <div className="grid grid-cols-5 gap-1.5">
+              <div className="grid grid-cols-5 gap-2">
                 {([1, 2, 3, 4, 5] as const).map((val) => {
                   const active = sorenessLevel === val;
                   return (

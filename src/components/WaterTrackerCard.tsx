@@ -55,13 +55,13 @@ export function WaterTrackerCard({
             </p>
           </div>
 
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={() => onUpdateWaterGoal(Math.max(1500, dailyWaterGoalMl - 250))}
               disabled={dailyWaterGoalMl <= 1500}
               aria-label={t.decreaseGoal}
-              className="pressable min-h-[40px] min-w-[40px] rounded-xl border border-slate-200 dm-btn-secondary text-slate-700 dark:text-slate-200 hover:bg-slate-50 disabled:opacity-40 flex items-center justify-center"
+              className="pressable min-h-[44px] min-w-[44px] rounded-xl border border-slate-200 dm-btn-secondary text-slate-700 dark:text-slate-200 hover:bg-slate-50 disabled:opacity-40 flex items-center justify-center"
             >
               <Minus className="w-3.5 h-3.5" />
             </button>
@@ -76,7 +76,7 @@ export function WaterTrackerCard({
               onClick={() => onUpdateWaterGoal(Math.min(5000, dailyWaterGoalMl + 250))}
               disabled={dailyWaterGoalMl >= 5000}
               aria-label={t.increaseGoal}
-              className="pressable min-h-[40px] min-w-[40px] rounded-xl border border-slate-200 dm-btn-secondary text-slate-700 dark:text-slate-200 hover:bg-slate-50 disabled:opacity-40 flex items-center justify-center"
+              className="pressable min-h-[44px] min-w-[44px] rounded-xl border border-slate-200 dm-btn-secondary text-slate-700 dark:text-slate-200 hover:bg-slate-50 disabled:opacity-40 flex items-center justify-center"
             >
               <Plus className="w-3.5 h-3.5" />
             </button>
@@ -202,49 +202,49 @@ export function WaterTrackerCard({
 
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => onAddWater(-250)}
-              disabled={todayWaterMl <= 0}
-              className="pressable min-h-[40px] px-3 py-1.5 rounded-xl border border-slate-200 dm-btn-secondary text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 disabled:opacity-40 inline-flex items-center gap-1.5"
-            >
-              <Minus className="w-3.5 h-3.5 shrink-0" />
-              <span>{t.undo250}</span>
-            </button>
-            {todayWaterMl > 0 && (
               <button
                 type="button"
-                onClick={onResetWater}
-                className="pressable min-h-[40px] px-3 py-1.5 rounded-xl text-xs font-semibold text-slate-600 dark:text-slate-300 hover:text-rose-700 dark:hover:text-rose-400 hover:bg-slate-50 dark:hover:bg-[#1e293c] inline-flex items-center gap-1.5"
+                onClick={() => onAddWater(-250)}
+                disabled={todayWaterMl <= 0}
+                className="pressable min-h-[44px] px-3.5 py-2 rounded-xl border border-slate-200 dm-btn-secondary text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 disabled:opacity-40 inline-flex items-center gap-1.5"
               >
-                <RotateCcw className="w-3.5 h-3.5 shrink-0" />
-                <span>{t.resetToday}</span>
+                <Minus className="w-3.5 h-3.5 shrink-0" />
+                <span>{t.undo250}</span>
               </button>
-            )}
-          </div>
+              {todayWaterMl > 0 && (
+                <button
+                  type="button"
+                  onClick={onResetWater}
+                  className="pressable min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-semibold text-slate-600 dark:text-slate-300 hover:text-rose-700 dark:hover:text-rose-400 hover:bg-slate-50 dark:hover:bg-[#1e293c] inline-flex items-center gap-1.5"
+                >
+                  <RotateCcw className="w-3.5 h-3.5 shrink-0" />
+                  <span>{t.resetToday}</span>
+                </button>
+              )}
+            </div>
 
-          <div className="flex items-center gap-3">
-            {onOpenReminders && (
-              <button
-                type="button"
-                onClick={onOpenReminders}
-                className="min-h-[40px] px-2 py-1.5 rounded-xl text-xs font-semibold text-sky-700 dark:text-sky-300 hover:underline inline-flex items-center gap-1.5"
-              >
-                <Bell className="w-3.5 h-3.5 shrink-0" />
-                <span>{reminderBtnLabel}</span>
-              </button>
-            )}
-            {onNavigateToGuide && (
-              <button
-                type="button"
-                onClick={onNavigateToGuide}
-                className="min-h-[40px] px-2 py-1.5 rounded-xl text-xs font-semibold text-teal-700 dark:text-teal-300 hover:underline inline-flex items-center gap-1.5"
-              >
-                <BookOpenCheck className="w-3.5 h-3.5 shrink-0" />
-                <span>{t.openGuideBtn}</span>
-              </button>
-            )}
-          </div>
+            <div className="flex items-center gap-2">
+              {onOpenReminders && (
+                <button
+                  type="button"
+                  onClick={onOpenReminders}
+                  className="min-h-[44px] px-2.5 py-2 rounded-xl text-xs font-semibold text-sky-700 dark:text-sky-300 hover:underline inline-flex items-center gap-1.5"
+                >
+                  <Bell className="w-3.5 h-3.5 shrink-0" />
+                  <span>{reminderBtnLabel}</span>
+                </button>
+              )}
+              {onNavigateToGuide && (
+                <button
+                  type="button"
+                  onClick={onNavigateToGuide}
+                  className="min-h-[44px] px-2.5 py-2 rounded-xl text-xs font-semibold text-teal-700 dark:text-teal-300 hover:underline inline-flex items-center gap-1.5"
+                >
+                  <BookOpenCheck className="w-3.5 h-3.5 shrink-0" />
+                  <span>{t.openGuideBtn}</span>
+                </button>
+              )}
+            </div>
         </div>
       </div>
     </section>

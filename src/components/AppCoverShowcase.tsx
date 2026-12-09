@@ -22,7 +22,7 @@ export function AppCoverShowcase({
       className="relative overflow-hidden rounded-2xl border border-slate-800 dark:border-[#26354d] bg-slate-950 text-white shadow-sm dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.06),0_12px_30px_-10px_rgba(0,0,0,0.65)]"
     >
       {!coverFailed ? (
-        <picture>
+        <picture aria-hidden="true">
           <source
             media="(max-width: 640px)"
             srcSet="/hero-cover-sm.webp"
@@ -35,7 +35,8 @@ export function AppCoverShowcase({
           />
           <img
             src="/hero-cover.webp"
-            alt={cover.title}
+            alt=""
+            aria-hidden="true"
             width={1280}
             height={714}
             loading="eager"
@@ -61,7 +62,7 @@ export function AppCoverShowcase({
 
       <div className="relative z-10 flex flex-col sm:flex-row sm:items-end justify-between gap-4 p-5 sm:p-7 min-h-[168px] sm:min-h-[195px]">
         <div className="flex items-start sm:items-center gap-3.5 sm:gap-4 max-w-2xl">
-          <picture className="shrink-0">
+          <picture aria-hidden="true" className="shrink-0">
             <source
               srcSet="/app-logo-xs.webp 64w, /app-logo-thumb.webp 128w"
               sizes="64px"
@@ -69,7 +70,8 @@ export function AppCoverShowcase({
             />
             <img
               src="/app-logo-thumb.webp"
-              alt={t.appName}
+              alt=""
+              aria-hidden="true"
               width={64}
               height={64}
               decoding="async"

@@ -51,13 +51,14 @@ function ComplianceHeader({
         <button
           type="button"
           onClick={onBackToApp}
-          className="inline-flex items-center gap-2 text-sm font-bold text-slate-900 dark:text-slate-50 hover:text-teal-600 dark:hover:text-teal-400 transition-colors min-w-0"
+          className="min-h-[44px] inline-flex items-center gap-2 text-sm font-bold text-slate-900 dark:text-slate-50 hover:text-teal-600 dark:hover:text-teal-400 transition-colors min-w-0"
         >
-          <picture className="shrink-0">
+          <picture aria-hidden="true" className="shrink-0">
             <source srcSet="/app-logo-xs.webp 64w, /app-logo-thumb.webp 128w" sizes="28px" type="image/webp" />
             <img
               src="/app-logo-xs.webp"
-              alt="Strength and fitness"
+              alt=""
+              aria-hidden="true"
               width={28}
               height={28}
               decoding="async"
@@ -67,14 +68,14 @@ function ComplianceHeader({
           <span className="truncate">Strength and fitness</span>
         </button>
 
-        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+        <div className="flex items-center gap-2 shrink-0">
           <a
             href="/privacy-policy"
             onClick={(e) => {
               e.preventDefault();
               onNavigatePrivacy();
             }}
-            className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+            className={`min-h-[44px] px-2.5 py-2 rounded-lg text-xs font-semibold inline-flex items-center transition-colors ${
               activePage === 'privacy'
                 ? 'bg-teal-50 dark:bg-teal-950/60 text-teal-700 dark:text-teal-300'
                 : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#1a2333]'
@@ -88,7 +89,7 @@ function ComplianceHeader({
               e.preventDefault();
               onNavigateDeleteAccount();
             }}
-            className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+            className={`min-h-[44px] px-2.5 py-2 rounded-lg text-xs font-semibold inline-flex items-center transition-colors ${
               activePage === 'delete-account'
                 ? 'bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300'
                 : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#1a2333]'
@@ -100,14 +101,14 @@ function ComplianceHeader({
             type="button"
             onClick={onToggleTheme}
             aria-label={theme === 'dark' ? 'Light mode' : 'Dark mode'}
-            className="min-h-[36px] min-w-[36px] rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#1e293c] flex items-center justify-center"
+            className="min-h-[44px] min-w-[44px] rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#1e293c] flex items-center justify-center"
           >
             {theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
           </button>
           <button
             type="button"
             onClick={onToggleLanguage}
-            className="min-h-[36px] px-2.5 py-1 rounded-lg bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 text-xs font-semibold inline-flex items-center gap-1"
+            className="min-h-[44px] px-3 py-2 rounded-lg bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 text-xs font-semibold inline-flex items-center gap-1"
           >
             <Globe className="w-3.5 h-3.5 shrink-0" />
             <span>{isAr ? 'EN' : 'عربي'}</span>
@@ -239,7 +240,7 @@ export function PrivacyPolicyPage({
           <button
             type="button"
             onClick={onBackToApp}
-            className="min-h-[40px] px-3.5 py-2 rounded-xl border border-slate-200 dark:border-[#243247] bg-white dm-btn-secondary text-xs font-semibold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1.5"
+            className="min-h-[44px] px-4 py-2 rounded-xl border border-slate-200 dark:border-[#243247] bg-white dm-btn-secondary text-xs font-semibold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1.5"
           >
             <ArrowLeft className="w-3.5 h-3.5 shrink-0" />
             <span>{isAr ? 'العودة إلى التطبيق' : 'Back to App'}</span>
@@ -293,7 +294,7 @@ export function PrivacyPolicyPage({
               <Mail className="w-4 h-4 text-teal-600 dark:text-teal-400 shrink-0" />
               <a
                 href={`mailto:${DEVELOPER_EMAIL}`}
-                className="font-semibold text-teal-700 dark:text-teal-300 hover:underline"
+                className="min-h-[44px] inline-flex items-center font-semibold text-teal-700 dark:text-teal-300 hover:underline"
               >
                 {DEVELOPER_EMAIL}
               </a>
@@ -409,7 +410,7 @@ export function DeleteAccountPage({
         <button
           type="button"
           onClick={onBackToApp}
-          className="min-h-[40px] px-3.5 py-2 rounded-xl border border-slate-200 dark:border-[#243247] bg-white dm-btn-secondary text-xs font-semibold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1.5"
+          className="min-h-[44px] px-4 py-2 rounded-xl border border-slate-200 dark:border-[#243247] bg-white dm-btn-secondary text-xs font-semibold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1.5"
         >
           <ArrowLeft className="w-3.5 h-3.5 shrink-0" />
           <span>{isAr ? 'العودة إلى التطبيق' : 'Back to App'}</span>
@@ -513,12 +514,12 @@ export function DeleteAccountPage({
                 </p>
               </div>
 
-              <label className="flex items-start gap-2.5 text-xs sm:text-sm text-slate-700 dark:text-slate-300 cursor-pointer">
+              <label className="min-h-[44px] flex items-center gap-2.5 text-xs sm:text-sm text-slate-700 dark:text-slate-300 cursor-pointer">
                 <input
                   type="checkbox"
                   checked={wipeLocalData}
                   onChange={(e) => setWipeLocalData(e.target.checked)}
-                  className="mt-1 w-4 h-4 rounded border-slate-300 text-rose-600 focus:ring-rose-500"
+                  className="w-6 h-6 shrink-0 rounded border-slate-300 text-rose-600 focus:ring-rose-500"
                 />
                 <span>
                   {isAr
@@ -582,12 +583,12 @@ export function DeleteAccountPage({
                 ? 'هل تحتاج إلى المساعدة أو طلب حذف يدوي عبر البريد؟'
                 : 'Need manual assistance deleting your data?'}
             </p>
-            <p className="flex flex-wrap items-center gap-3">
+            <p className="flex flex-wrap items-center gap-x-3 gap-y-1">
               <span>
                 {isAr ? 'تواصل معنا عبر البريد الإلكتروني: ' : 'Contact us at '}
                 <a
                   href={`mailto:${DEVELOPER_EMAIL}?subject=Delete%20Strength%20and%20fitness%20Account`}
-                  className="font-semibold text-teal-700 dark:text-teal-300 hover:underline"
+                  className="min-h-[44px] inline-flex items-center font-semibold text-teal-700 dark:text-teal-300 hover:underline"
                 >
                   {DEVELOPER_EMAIL}
                 </a>
@@ -596,7 +597,7 @@ export function DeleteAccountPage({
                 <button
                   type="button"
                   onClick={onOpenSupport}
-                  className="font-semibold text-teal-700 dark:text-teal-300 hover:underline"
+                  className="min-h-[44px] px-2 inline-flex items-center font-semibold text-teal-700 dark:text-teal-300 hover:underline"
                 >
                   {isAr ? 'أو افتح مركز الدعم الفني' : 'Or open Support Center'}
                 </button>

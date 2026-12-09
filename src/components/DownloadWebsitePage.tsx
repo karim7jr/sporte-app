@@ -213,7 +213,7 @@ export function DownloadWebsitePage({
       <header className="sticky top-0 z-30 h-16 border-b border-slate-200 bg-white/90 dm-nav backdrop-blur-md">
         <div className="max-w-6xl mx-auto h-full px-3 sm:px-6 flex items-center justify-between gap-2 sm:gap-4">
           <div className="flex items-center gap-2 sm:gap-3 min-w-0">
-            <picture className="shrink-0">
+            <picture aria-hidden="true" className="shrink-0">
               <source
                 srcSet="/app-logo-xs.webp 64w, /app-logo-thumb.webp 128w"
                 sizes="36px"
@@ -221,7 +221,8 @@ export function DownloadWebsitePage({
               />
               <img
                 src="/app-logo-xs.webp"
-                alt={t.appName}
+                alt=""
+                aria-hidden="true"
                 width={36}
                 height={36}
                 decoding="async"
@@ -236,39 +237,39 @@ export function DownloadWebsitePage({
 
           <nav
             aria-label="Website sections"
-            className="hidden md:flex items-center gap-6 text-sm font-medium text-slate-600 dark:text-slate-300"
+            className="hidden md:flex items-center gap-4 text-sm font-medium text-slate-600 dark:text-slate-300"
           >
             <a
               href="#whats-new"
-              className="hover:text-teal-700 dark:hover:text-teal-300 transition-colors whitespace-nowrap"
+              className="min-h-[44px] px-2 inline-flex items-center hover:text-teal-700 dark:hover:text-teal-300 transition-colors whitespace-nowrap"
             >
               {w.navWhatsNew}
             </a>
             <a
               href="#plans"
-              className="hover:text-teal-700 dark:hover:text-teal-300 transition-colors whitespace-nowrap"
+              className="min-h-[44px] px-2 inline-flex items-center hover:text-teal-700 dark:hover:text-teal-300 transition-colors whitespace-nowrap"
             >
               {w.navPlans}
             </a>
             <a
               href="#features"
-              className="hover:text-teal-700 dark:hover:text-teal-300 transition-colors whitespace-nowrap"
+              className="min-h-[44px] px-2 inline-flex items-center hover:text-teal-700 dark:hover:text-teal-300 transition-colors whitespace-nowrap"
             >
               {w.navFeatures}
             </a>
             <a
               href="#install"
-              className="hover:text-teal-700 dark:hover:text-teal-300 transition-colors whitespace-nowrap"
+              className="min-h-[44px] px-2 inline-flex items-center hover:text-teal-700 dark:hover:text-teal-300 transition-colors whitespace-nowrap"
             >
               {w.navInstall}
             </a>
           </nav>
 
-          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
               onClick={onOpenWebApp}
-              className="hidden sm:inline-flex min-h-[40px] px-3.5 py-1.5 rounded-xl border border-slate-200 dm-btn-secondary text-slate-800 dark:text-slate-100 hover:bg-slate-100 text-xs font-semibold items-center gap-1.5 whitespace-nowrap transition-colors"
+              className="hidden sm:inline-flex min-h-[44px] px-3.5 py-2 rounded-xl border border-slate-200 dm-btn-secondary text-slate-800 dark:text-slate-100 hover:bg-slate-100 text-xs font-semibold items-center gap-1.5 whitespace-nowrap transition-colors"
             >
               <span>{t.nav.openApp}</span>
               <ArrowUpRight className="w-3.5 h-3.5 shrink-0" />
@@ -277,7 +278,7 @@ export function DownloadWebsitePage({
               type="button"
               onClick={onToggleTheme}
               aria-label={theme === 'dark' ? t.nav.lightMode : t.nav.darkMode}
-              className="min-h-[38px] min-w-[38px] sm:min-h-[40px] sm:min-w-[40px] rounded-xl text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#1e293c] flex items-center justify-center transition-colors"
+              className="min-h-[44px] min-w-[44px] rounded-xl text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#1e293c] flex items-center justify-center transition-colors"
             >
               {theme === 'dark' ? (
                 <Sun className="w-4 h-4" />
@@ -288,7 +289,7 @@ export function DownloadWebsitePage({
             <button
               type="button"
               onClick={onToggleLanguage}
-              className="min-h-[38px] sm:min-h-[40px] px-2.5 sm:px-3 py-1.5 rounded-xl bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
+              className="min-h-[44px] px-3 py-2 rounded-xl bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
             >
               <Globe className="w-3.5 h-3.5 shrink-0" />
               <span>{t.nav.switchLang}</span>
@@ -304,7 +305,7 @@ export function DownloadWebsitePage({
           className="relative overflow-hidden min-h-[260px] sm:min-h-[300px] rounded-3xl border border-slate-800 dark:border-[#26354d] bg-slate-950 text-white shadow-xl"
         >
           {!coverFailed ? (
-            <picture>
+            <picture aria-hidden="true">
               <source
                 media="(max-width: 640px)"
                 srcSet="/hero-cover-sm.webp"
@@ -317,7 +318,8 @@ export function DownloadWebsitePage({
               />
               <img
                 src="/hero-cover.webp"
-                alt={w.heroTitle}
+                alt=""
+                aria-hidden="true"
                 width={1280}
                 height={714}
                 loading="eager"
@@ -341,7 +343,7 @@ export function DownloadWebsitePage({
 
           <div className="relative z-10 p-6 sm:p-10 lg:p-12 flex flex-col lg:flex-row lg:items-center justify-between gap-8">
             <div className="flex flex-col sm:flex-row items-start gap-5 max-w-3xl">
-              <picture className="shrink-0">
+              <picture aria-hidden="true" className="shrink-0">
                 <source
                   srcSet="/app-logo-thumb.webp 128w, /app-logo.webp 192w"
                   sizes="96px"
@@ -349,7 +351,8 @@ export function DownloadWebsitePage({
                 />
                 <img
                   src="/app-logo-thumb.webp"
-                  alt={t.appName}
+                  alt=""
+                  aria-hidden="true"
                   width={96}
                   height={96}
                   decoding="async"
@@ -700,7 +703,7 @@ export function DownloadWebsitePage({
       {/* Quiet Footer */}
       <footer className="cv-auto-sm border-t border-slate-200 dark:border-[#1d2738] bg-white/70 dm-card-muted">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 py-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs sm:text-sm text-slate-600 dark:text-slate-300">
-          <div className="flex flex-wrap items-center justify-center sm:justify-start gap-4">
+          <div className="flex flex-wrap items-center justify-center sm:justify-start gap-x-3 gap-y-1">
             <p>{w.footerCopyright}</p>
             <a
               href="/privacy-policy"
@@ -710,7 +713,7 @@ export function DownloadWebsitePage({
                   onOpenPrivacyPolicy();
                 }
               }}
-              className="font-semibold text-teal-700 dark:text-teal-300 hover:underline"
+              className="min-h-[44px] px-2 inline-flex items-center font-semibold text-teal-700 dark:text-teal-300 hover:underline"
             >
               {w.privacyPolicyLink}
             </a>
@@ -722,7 +725,7 @@ export function DownloadWebsitePage({
                   onOpenDeleteAccount();
                 }
               }}
-              className="font-semibold text-slate-600 dark:text-slate-300 hover:underline"
+              className="min-h-[44px] px-2 inline-flex items-center font-semibold text-slate-600 dark:text-slate-300 hover:underline"
             >
               {w.deleteAccountLink}
             </a>
@@ -730,7 +733,7 @@ export function DownloadWebsitePage({
               <button
                 type="button"
                 onClick={onOpenSupport}
-                className="font-semibold text-teal-700 dark:text-teal-300 hover:underline"
+                className="min-h-[44px] px-2 inline-flex items-center font-semibold text-teal-700 dark:text-teal-300 hover:underline"
               >
                 {w.supportLink}
               </button>
@@ -739,7 +742,7 @@ export function DownloadWebsitePage({
           <button
             type="button"
             onClick={onOpenWebApp}
-            className="min-h-[40px] px-4 py-2 rounded-xl border border-slate-200 dm-btn-secondary text-slate-800 dark:text-slate-200 font-semibold inline-flex items-center gap-2 transition-colors"
+            className="min-h-[44px] px-4 py-2 rounded-xl border border-slate-200 dm-btn-secondary text-slate-800 dark:text-slate-200 font-semibold inline-flex items-center gap-2 transition-colors"
           >
             <span>{w.footerBackToApp}</span>
             <ArrowUpRight className="w-4 h-4 shrink-0" />

@@ -597,7 +597,7 @@ export function CoachTab({
               <button
                 type="button"
                 onClick={onOpenCoachCheckout}
-                className="min-h-[42px] px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
+                className="min-h-[44px] px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
               >
                 <Crown className="w-3.5 h-3.5 shrink-0" />
                 <span>{t.coachSubActivateBtn}</span>
@@ -803,7 +803,7 @@ function CloudErrorBanner({
           type="button"
           onClick={onDismiss}
           aria-label={dismissLabel}
-          className="min-h-[32px] min-w-[32px] rounded-lg hover:bg-rose-100 dark:hover:bg-rose-900/40 flex items-center justify-center shrink-0"
+          className="min-h-[44px] min-w-[44px] rounded-xl hover:bg-rose-100 dark:hover:bg-rose-900/40 flex items-center justify-center shrink-0"
         >
           <X className="w-4 h-4" />
         </button>
@@ -1072,7 +1072,7 @@ function TraineeAccountView({
                 type="button"
                 disabled={loadingMoreNotes}
                 onClick={() => void handleLoadMoreNotes()}
-                className="min-h-[40px] px-4 py-2 rounded-xl border border-slate-200 dm-btn-secondary text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 disabled:opacity-60 transition-colors"
+                className="min-h-[44px] px-4 py-2 rounded-xl border border-slate-200 dm-btn-secondary text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 disabled:opacity-60 transition-colors"
               >
                 {loadingMoreNotes ? t.loadingMore : t.loadMore}
               </button>
@@ -1536,7 +1536,7 @@ function CoachDashboardView({
                   type="button"
                   disabled={loadingMoreTrainees}
                   onClick={() => void handleLoadMoreTrainees()}
-                  className="w-full min-h-[40px] px-4 py-2 rounded-xl border border-slate-200 dm-btn-secondary text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 disabled:opacity-60 transition-colors"
+                  className="w-full min-h-[44px] px-4 py-2 rounded-xl border border-slate-200 dm-btn-secondary text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 disabled:opacity-60 transition-colors"
                 >
                   {loadingMoreTrainees ? t.loadingMore : t.loadMore}
                 </button>
@@ -1724,7 +1724,7 @@ function CoachDashboardView({
                         type="button"
                         disabled={loadingMoreSessions}
                         onClick={() => void handleLoadMoreSessions()}
-                        className="min-h-[40px] px-4 py-2 rounded-xl border border-slate-200 dm-btn-secondary text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 disabled:opacity-60 transition-colors"
+                        className="min-h-[44px] px-4 py-2 rounded-xl border border-slate-200 dm-btn-secondary text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 disabled:opacity-60 transition-colors"
                       >
                         {loadingMoreSessions ? t.loadingMore : t.loadMore}
                       </button>
@@ -1801,7 +1801,7 @@ function CoachDashboardView({
                         type="button"
                         disabled={loadingMoreNotes}
                         onClick={() => void handleLoadMoreNotes()}
-                        className="min-h-[40px] px-4 py-2 rounded-xl border border-slate-200 dm-btn-secondary text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 disabled:opacity-60 transition-colors"
+                        className="min-h-[44px] px-4 py-2 rounded-xl border border-slate-200 dm-btn-secondary text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 disabled:opacity-60 transition-colors"
                       >
                         {loadingMoreNotes ? t.loadingMore : t.loadMore}
                       </button>
@@ -1856,7 +1856,7 @@ function AccountDangerSection({
           <button
             type="button"
             onClick={() => setConfirmOpen(true)}
-            className="min-h-[42px] px-4 py-2 rounded-xl border border-rose-200 dark:border-rose-800/70 text-xs font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 inline-flex items-center gap-1.5 transition-colors"
+            className="min-h-[44px] px-4 py-2 rounded-xl border border-rose-200 dark:border-rose-800/70 text-xs font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 inline-flex items-center gap-1.5 transition-colors"
           >
             <Trash2 className="w-4 h-4 shrink-0" />
             <span>{t.deleteAccountBtn}</span>
@@ -1872,7 +1872,7 @@ function AccountDangerSection({
               type="button"
               disabled={deleting}
               onClick={() => void handleConfirm()}
-              className="min-h-[42px] px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 disabled:opacity-60 text-white text-xs font-semibold transition-colors"
+              className="min-h-[44px] px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 disabled:opacity-60 text-white text-xs font-semibold transition-colors"
             >
               {deleting ? t.deletingAccount : t.deleteAccountYes}
             </button>
@@ -1880,7 +1880,7 @@ function AccountDangerSection({
               type="button"
               disabled={deleting}
               onClick={() => setConfirmOpen(false)}
-              className="min-h-[42px] px-4 py-2 rounded-xl border border-slate-200 dm-btn-secondary text-xs font-semibold text-slate-700 dark:text-slate-200"
+              className="min-h-[44px] px-4 py-2 rounded-xl border border-slate-200 dm-btn-secondary text-xs font-semibold text-slate-700 dark:text-slate-200"
             >
               {t.deleteAccountCancel}
             </button>

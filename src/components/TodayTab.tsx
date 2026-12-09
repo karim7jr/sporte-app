@@ -468,7 +468,7 @@ export function TodayTab({
           <button
             type="button"
             onClick={onOpenProModal}
-            className={`pressable min-h-[40px] px-3 py-1.5 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${
+            className={`pressable min-h-[44px] px-3 py-2 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${
               isProPlan(planTier)
                 ? 'border border-teal-200 dark:border-teal-800 bg-teal-50 dark:bg-teal-950/50 text-teal-800 dark:text-teal-200 hover:bg-teal-100'
                 : 'border border-slate-200 bg-white dm-btn-secondary text-slate-800 dark:text-slate-100 hover:border-teal-400'
@@ -608,7 +608,7 @@ export function TodayTab({
                 }
                 onDismissReminderAlert();
               }}
-              className="pressable min-h-[40px] px-3.5 py-1.5 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-xs font-semibold whitespace-nowrap"
+              className="pressable min-h-[44px] px-3.5 py-2 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-xs font-semibold whitespace-nowrap"
             >
               {activeReminderAlert.type === 'water'
                 ? t.reminders.bannerWaterAction
@@ -617,7 +617,7 @@ export function TodayTab({
             <button
               type="button"
               onClick={onDismissReminderAlert}
-              className="pressable min-h-[40px] px-3 py-1.5 rounded-xl border border-slate-200 dm-btn-secondary text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-white"
+              className="pressable min-h-[44px] px-3.5 py-2 rounded-xl border border-slate-200 dm-btn-secondary text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-white"
             >
               {t.reminders.dismissBtn}
             </button>
@@ -626,7 +626,7 @@ export function TodayTab({
       )}
 
       {/* Clean 3-Tab Today Workspace Switcher */}
-      <div className="grid grid-cols-3 gap-1.5 sm:gap-2 p-1.5 rounded-2xl border border-slate-200/80 bg-slate-100 dm-track">
+      <div className="grid grid-cols-3 gap-2 p-1.5 rounded-2xl border border-slate-200/80 bg-slate-100 dm-track">
         {(
           [
             { key: 'daily', label: t.workspace.tabs.daily, icon: LayoutDashboard },
@@ -779,7 +779,7 @@ export function TodayTab({
                     <button
                       type="button"
                       onClick={onNavigateToRecipes}
-                      className="pressable min-h-[38px] px-3 py-1.5 rounded-xl border border-slate-200 bg-slate-50 dm-btn-secondary hover:bg-slate-100 text-xs font-semibold text-teal-700 dark:text-teal-300 inline-flex items-center gap-1.5"
+                      className="pressable min-h-[44px] px-3.5 py-2 rounded-xl border border-slate-200 bg-slate-50 dm-btn-secondary hover:bg-slate-100 text-xs font-semibold text-teal-700 dark:text-teal-300 inline-flex items-center gap-1.5"
                     >
                       <ChefHat className="w-3.5 h-3.5 shrink-0" />
                       <span>{t.browseRecipesBtn}</span>
@@ -902,7 +902,7 @@ export function TodayTab({
                                   value={editMealName}
                                   onChange={(e) => setEditMealName(e.target.value)}
                                   placeholder={t.mealNamePlaceholder}
-                                  className="sm:col-span-2 min-h-[40px] px-3 rounded-lg border border-slate-200 bg-white dm-input text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500"
+                                  className="sm:col-span-2 min-h-[44px] px-3 rounded-lg border border-slate-200 bg-white dm-input text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500"
                                 />
                                 <input
                                   type="number"
@@ -912,7 +912,7 @@ export function TodayTab({
                                   value={editMealKcal}
                                   onChange={(e) => setEditMealKcal(e.target.value)}
                                   placeholder={t.mealKcalPlaceholder}
-                                  className="min-h-[40px] px-3 rounded-lg border border-slate-200 bg-white dm-input text-sm font-mono tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500"
+                                  className="min-h-[44px] px-3 rounded-lg border border-slate-200 bg-white dm-input text-sm font-mono tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500"
                                 />
                               </div>
                               <div className="grid grid-cols-3 gap-2">
@@ -924,7 +924,7 @@ export function TodayTab({
                                   value={editMealProtein}
                                   onChange={(e) => setEditMealProtein(e.target.value)}
                                   placeholder={t.mealProteinPlaceholder}
-                                  className="min-h-[38px] px-2.5 rounded-lg border border-slate-200 bg-white dm-input text-xs font-mono tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500"
+                                  className="min-h-[44px] px-2.5 rounded-lg border border-slate-200 bg-white dm-input text-xs font-mono tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500"
                                 />
                                 <input
                                   type="number"
@@ -934,7 +934,7 @@ export function TodayTab({
                                   value={editMealCarbs}
                                   onChange={(e) => setEditMealCarbs(e.target.value)}
                                   placeholder={t.mealCarbsPlaceholder}
-                                  className="min-h-[38px] px-2.5 rounded-lg border border-slate-200 bg-white dm-input text-xs font-mono tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500"
+                                  className="min-h-[44px] px-2.5 rounded-lg border border-slate-200 bg-white dm-input text-xs font-mono tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500"
                                 />
                                 <input
                                   type="number"
@@ -944,7 +944,7 @@ export function TodayTab({
                                   value={editMealFat}
                                   onChange={(e) => setEditMealFat(e.target.value)}
                                   placeholder={t.mealFatPlaceholder}
-                                  className="min-h-[38px] px-2.5 rounded-lg border border-slate-200 bg-white dm-input text-xs font-mono tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500"
+                                  className="min-h-[44px] px-2.5 rounded-lg border border-slate-200 bg-white dm-input text-xs font-mono tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500"
                                 />
                               </div>
                               {editMealError && (
@@ -959,14 +959,14 @@ export function TodayTab({
                                     setEditingMealId(null);
                                     setEditMealError(null);
                                   }}
-                                  className="min-h-[36px] px-3 py-1.5 rounded-lg border border-slate-200 dm-btn-secondary text-xs font-semibold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1"
+                                  className="min-h-[44px] px-3.5 py-2 rounded-lg border border-slate-200 dm-btn-secondary text-xs font-semibold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1"
                                 >
                                   <X className="w-3.5 h-3.5" />
                                   <span>{t.cancelEditMeal}</span>
                                 </button>
                                 <button
                                   type="submit"
-                                  className="min-h-[36px] px-3.5 py-1.5 rounded-lg bg-teal-700 hover:bg-teal-800 text-white text-xs font-semibold inline-flex items-center gap-1"
+                                  className="min-h-[44px] px-4 py-2 rounded-lg bg-teal-700 hover:bg-teal-800 text-white text-xs font-semibold inline-flex items-center gap-1"
                                 >
                                   <Check className="w-3.5 h-3.5" />
                                   <span>{t.saveMealChanges}</span>
@@ -990,7 +990,7 @@ export function TodayTab({
                                 {meal.fatG ? ` · F ${meal.fatG}${t.macros.gramUnit}` : ''}
                               </p>
                             </div>
-                            <div className="flex items-center gap-1 shrink-0">
+                            <div className="flex items-center gap-2 shrink-0">
                               {onUpdateMeal && (
                                 <button
                                   type="button"

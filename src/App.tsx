@@ -1814,13 +1814,13 @@ export default function App() {
     <div className="min-h-screen flex flex-col bg-slate-50 dm-canvas text-slate-900 dark:text-slate-100">
       {/* Top Bar: 3-zone contract on desktop, compact 52px bar on mobile */}
       <header className="sticky top-0 z-30 h-14 border-b border-slate-200 bg-white/90 dm-nav backdrop-blur-md">
-        <div className="max-w-6xl mx-auto h-full px-3 sm:px-6 flex items-center justify-between gap-1.5 sm:gap-6">
+        <div className="max-w-6xl mx-auto h-full px-3 sm:px-6 flex items-center justify-between gap-2 sm:gap-6">
           <button
             type="button"
             onClick={() => navigateToTab('today')}
-            className="inline-flex items-center gap-1.5 sm:gap-2.5 min-w-0 text-[13px] sm:text-lg font-bold tracking-tight text-slate-900 dark:text-slate-50"
+            className="min-h-[44px] inline-flex items-center gap-1.5 sm:gap-2.5 min-w-0 text-[13px] sm:text-lg font-bold tracking-tight text-slate-900 dark:text-slate-50"
           >
-            <picture className="shrink-0">
+            <picture aria-hidden="true" className="shrink-0">
               <source
                 srcSet="/app-logo-xs.webp 64w, /app-logo-thumb.webp 128w"
                 sizes="32px"
@@ -1828,7 +1828,8 @@ export default function App() {
               />
               <img
                 src="/app-logo-xs.webp"
-                alt={t.appName}
+                alt=""
+                aria-hidden="true"
                 width={32}
                 height={32}
                 decoding="async"
@@ -1839,7 +1840,7 @@ export default function App() {
             <span className="truncate">{t.appName}</span>
           </button>
 
-          <nav className="hidden md:flex items-center gap-6">
+          <nav className="hidden md:flex items-center gap-4 lg:gap-6">
             {navItems.map((item) => {
               const active = activeTab === item.key;
               return (
@@ -1847,7 +1848,7 @@ export default function App() {
                   key={item.key}
                   type="button"
                   onClick={() => navigateToTab(item.key)}
-                  className={`py-1.5 text-sm font-medium whitespace-nowrap shrink-0 border-b-2 transition-colors ${
+                  className={`min-h-[44px] px-1.5 inline-flex items-center text-sm font-medium whitespace-nowrap shrink-0 border-b-2 transition-colors ${
                     active
                       ? 'border-teal-600 dark:border-teal-400 text-teal-700 dark:text-teal-300'
                       : 'border-transparent text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-slate-100'
@@ -1859,13 +1860,13 @@ export default function App() {
             })}
           </nav>
 
-          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          <div className="flex items-center gap-2 shrink-0">
             <PWAInstallButton lang={lang} />
             <button
               type="button"
               onClick={toggleTheme}
               aria-label={theme === 'dark' ? t.nav.lightMode : t.nav.darkMode}
-              className="pressable min-h-[38px] min-w-[38px] sm:min-h-[40px] sm:min-w-[40px] rounded-xl text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#1e293c] flex items-center justify-center"
+              className="pressable min-h-[44px] min-w-[44px] rounded-xl text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#1e293c] flex items-center justify-center"
             >
               {theme === 'dark' ? (
                 <Sun className="w-4 h-4" />
@@ -1876,7 +1877,7 @@ export default function App() {
             <button
               type="button"
               onClick={toggleLanguage}
-              className="pressable min-h-[38px] sm:min-h-[40px] px-2.5 sm:px-3.5 py-1.5 rounded-xl bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
+              className="pressable min-h-[44px] px-2.5 sm:px-3.5 py-2 rounded-xl bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
             >
               <Globe className="w-3.5 h-3.5 shrink-0" />
               <span>{t.nav.switchLang}</span>
@@ -1925,7 +1926,7 @@ export default function App() {
                   }
                   smartReminders.dismissAlert();
                 }}
-                className="pressable min-h-[40px] px-3.5 py-1.5 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-xs font-semibold whitespace-nowrap"
+                className="pressable min-h-[44px] px-3.5 py-2 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-xs font-semibold whitespace-nowrap"
               >
                 {smartReminders.activeAlert.type === 'water'
                   ? t.today.reminders.bannerWaterAction
@@ -1934,7 +1935,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={smartReminders.dismissAlert}
-                className="pressable min-h-[40px] px-3 py-1.5 rounded-xl border border-slate-200 dm-btn-secondary text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-white"
+                className="pressable min-h-[44px] px-3.5 py-2 rounded-xl border border-slate-200 dm-btn-secondary text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-white"
               >
                 {t.today.reminders.dismissBtn}
               </button>
@@ -1958,7 +1959,7 @@ export default function App() {
             <button
               type="button"
               onClick={() => setPaymentStatusBanner(null)}
-              className="pressable min-h-[36px] px-3 py-1 rounded-xl border border-slate-200 dm-btn-secondary text-xs font-semibold text-slate-700 dark:text-slate-200 shrink-0"
+              className="pressable min-h-[44px] px-3.5 py-2 rounded-xl border border-slate-200 dm-btn-secondary text-xs font-semibold text-slate-700 dark:text-slate-200 shrink-0"
             >
               {t.monetization.close}
             </button>
@@ -2164,14 +2165,14 @@ export default function App() {
         </div>
         <footer className="cv-auto-sm mt-10 pt-5 border-t border-slate-200 dark:border-[#1d2738] flex flex-wrap items-center justify-between gap-3 text-xs text-slate-600 dark:text-slate-300">
           <span>{t.website.footerCopyright}</span>
-          <div className="flex flex-wrap items-center gap-4">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <a
               href="/privacy-policy"
               onClick={(e) => {
                 e.preventDefault();
                 openPrivacyPolicyView();
               }}
-              className="font-semibold text-slate-600 dark:text-slate-300 hover:text-teal-700 dark:hover:text-teal-300 hover:underline"
+              className="min-h-[44px] px-2 inline-flex items-center font-semibold text-slate-600 dark:text-slate-300 hover:text-teal-700 dark:hover:text-teal-300 hover:underline"
             >
               {t.website.privacyPolicyLink}
             </a>
@@ -2181,14 +2182,14 @@ export default function App() {
                 e.preventDefault();
                 openDeleteAccountView();
               }}
-              className="font-semibold text-slate-600 dark:text-slate-300 hover:text-rose-600 dark:hover:text-rose-400 hover:underline"
+              className="min-h-[44px] px-2 inline-flex items-center font-semibold text-slate-600 dark:text-slate-300 hover:text-rose-600 dark:hover:text-rose-400 hover:underline"
             >
               {t.website.deleteAccountLink}
             </a>
             <button
               type="button"
               onClick={() => openSupportModal('billing')}
-              className="inline-flex items-center gap-1.5 font-semibold text-teal-700 dark:text-teal-300 hover:underline"
+              className="min-h-[44px] px-2 inline-flex items-center gap-1.5 font-semibold text-teal-700 dark:text-teal-300 hover:underline"
             >
               <Headphones className="w-3.5 h-3.5 shrink-0" />
               <span>{t.support.footerBtn}</span>
@@ -2196,7 +2197,7 @@ export default function App() {
             <button
               type="button"
               onClick={() => setShowUpdateModal(true)}
-              className="inline-flex items-center gap-1.5 font-semibold text-teal-700 dark:text-teal-300 hover:underline"
+              className="min-h-[44px] px-2 inline-flex items-center gap-1.5 font-semibold text-teal-700 dark:text-teal-300 hover:underline"
             >
               <RefreshCw className="w-3.5 h-3.5 shrink-0" />
               <span>{t.updates.checkBtn}</span>
@@ -2208,7 +2209,7 @@ export default function App() {
                   e.preventDefault();
                   openWebsiteView();
                 }}
-                className="inline-flex items-center gap-1.5 font-semibold text-teal-700 dark:text-teal-300 hover:underline"
+                className="min-h-[44px] px-2 inline-flex items-center gap-1.5 font-semibold text-teal-700 dark:text-teal-300 hover:underline"
               >
                 <span>{t.nav.officialWebsite}</span>
                 <ExternalLink className="w-3.5 h-3.5 shrink-0" />
@@ -2221,7 +2222,7 @@ export default function App() {
       {/* Fixed Mobile Bottom Navigation Bar */}
       <nav
         aria-label="Primary"
-        className="md:hidden fixed bottom-0 left-0 right-0 z-40 h-16 border-t border-slate-200 bg-white/95 dm-nav-bottom backdrop-blur-md grid grid-cols-5 items-center"
+        className="md:hidden fixed bottom-0 left-0 right-0 z-40 h-16 border-t border-slate-200 bg-white/95 dm-nav-bottom backdrop-blur-md grid grid-cols-5 items-center gap-1 px-1"
       >
         {navItems.map((item) => {
           const Icon = item.icon;

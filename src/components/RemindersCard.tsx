@@ -71,7 +71,7 @@ export function RemindersCard({
           <button
             type="button"
             onClick={onRequestNotifications}
-            className="min-h-[40px] px-3 py-1.5 rounded-xl border border-teal-200 dark:border-teal-800 bg-teal-50/70 dark:bg-[#10252b] text-xs font-semibold text-teal-800 dark:text-teal-200 hover:bg-teal-100/70 inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
+            className="min-h-[44px] px-3.5 py-2 rounded-xl border border-teal-200 dark:border-teal-800 bg-teal-50/70 dark:bg-[#10252b] text-xs font-semibold text-teal-800 dark:text-teal-200 hover:bg-teal-100/70 inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
           >
             <BellRing className="w-3.5 h-3.5 shrink-0" />
             <span>{t.enableAlertsBtn}</span>
@@ -129,7 +129,7 @@ export function RemindersCard({
                 }
                 onDismissAlert();
               }}
-              className="min-h-[40px] px-3.5 py-1.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold whitespace-nowrap transition-colors"
+              className="min-h-[44px] px-3.5 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold whitespace-nowrap transition-colors"
             >
               {activeAlert.type === 'water'
                 ? t.bannerWaterAction
@@ -138,7 +138,7 @@ export function RemindersCard({
             <button
               type="button"
               onClick={onDismissAlert}
-              className="min-h-[40px] px-3 py-1.5 rounded-xl border border-slate-200 dm-btn-secondary text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-white transition-colors"
+              className="min-h-[44px] px-3.5 py-2 rounded-xl border border-slate-200 dm-btn-secondary text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-white transition-colors"
             >
               {t.dismissBtn}
             </button>
@@ -172,23 +172,28 @@ export function RemindersCard({
                 lastWaterNotifiedAt: !settings.waterEnabled ? Date.now() : settings.lastWaterNotifiedAt,
               })
             }
-            className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 ${
-              settings.waterEnabled
-                ? 'bg-sky-600 dark:bg-sky-500'
-                : 'bg-slate-300 dark:bg-slate-700'
-            }`}
+            className="min-h-[44px] min-w-[48px] shrink-0 inline-flex items-center justify-center rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
           >
             <span
-              className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform ${
+              aria-hidden="true"
+              className={`relative inline-flex h-7 w-12 items-center rounded-full transition-colors ${
                 settings.waterEnabled
-                  ? lang === 'ar'
-                    ? '-translate-x-6'
-                    : 'translate-x-6'
-                  : lang === 'ar'
-                  ? '-translate-x-1'
-                  : 'translate-x-1'
+                  ? 'bg-sky-600 dark:bg-sky-500'
+                  : 'bg-slate-300 dark:bg-slate-700'
               }`}
-            />
+            >
+              <span
+                className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform ${
+                  settings.waterEnabled
+                    ? lang === 'ar'
+                      ? '-translate-x-6'
+                      : 'translate-x-6'
+                    : lang === 'ar'
+                    ? '-translate-x-1'
+                    : 'translate-x-1'
+                }`}
+              />
+            </span>
           </button>
         </div>
 
@@ -200,7 +205,7 @@ export function RemindersCard({
             <button
               type="button"
               onClick={() => onTestReminder('water')}
-              className="text-xs font-semibold text-sky-700 dark:text-sky-300 hover:underline inline-flex items-center gap-1"
+              className="min-h-[44px] px-2 text-xs font-semibold text-sky-700 dark:text-sky-300 hover:underline inline-flex items-center gap-1"
             >
               <Play className="w-3 h-3 shrink-0" />
               <span>{t.testWaterBtn}</span>
@@ -215,7 +220,7 @@ export function RemindersCard({
                   key={minutes}
                   type="button"
                   onClick={() => onUpdateSettings({ waterIntervalMinutes: minutes })}
-                  className={`min-h-[40px] px-2.5 py-1.5 rounded-xl text-xs font-semibold border transition-colors ${
+                  className={`min-h-[44px] px-2.5 py-2 rounded-xl text-xs font-semibold border transition-colors ${
                     active
                       ? 'border-sky-600 bg-sky-50 dark:bg-sky-950/60 text-sky-800 dark:text-sky-200'
                       : 'border-slate-200 dm-btn-secondary text-slate-600 dark:text-slate-300 hover:bg-slate-50'
@@ -241,7 +246,7 @@ export function RemindersCard({
                     waterEndHour: Math.max(start + 1, settings.waterEndHour),
                   });
                 }}
-                className="min-h-[36px] px-2 rounded-lg border border-slate-200 bg-slate-50 dm-input text-xs font-mono tabular-nums text-slate-900 dark:text-slate-100"
+                className="min-h-[44px] px-2.5 rounded-lg border border-slate-200 bg-slate-50 dm-input text-xs font-mono tabular-nums text-slate-900 dark:text-slate-100"
               >
                 {Array.from({ length: 18 }, (_, i) => i + 5).map((h) => (
                   <option key={h} value={h}>
@@ -263,7 +268,7 @@ export function RemindersCard({
                     ),
                   })
                 }
-                className="min-h-[36px] px-2 rounded-lg border border-slate-200 bg-slate-50 dm-input text-xs font-mono tabular-nums text-slate-900 dark:text-slate-100"
+                className="min-h-[44px] px-2.5 rounded-lg border border-slate-200 bg-slate-50 dm-input text-xs font-mono tabular-nums text-slate-900 dark:text-slate-100"
               >
                 {Array.from(
                   { length: 23 - settings.waterStartHour },
@@ -302,23 +307,28 @@ export function RemindersCard({
             onClick={() =>
               onUpdateSettings({ workoutEnabled: !settings.workoutEnabled })
             }
-            className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 ${
-              settings.workoutEnabled
-                ? 'bg-teal-600 dark:bg-teal-500'
-                : 'bg-slate-300 dark:bg-slate-700'
-            }`}
+            className="min-h-[44px] min-w-[48px] shrink-0 inline-flex items-center justify-center rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
           >
             <span
-              className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform ${
+              aria-hidden="true"
+              className={`relative inline-flex h-7 w-12 items-center rounded-full transition-colors ${
                 settings.workoutEnabled
-                  ? lang === 'ar'
-                    ? '-translate-x-6'
-                    : 'translate-x-6'
-                  : lang === 'ar'
-                  ? '-translate-x-1'
-                  : 'translate-x-1'
+                  ? 'bg-teal-600 dark:bg-teal-500'
+                  : 'bg-slate-300 dark:bg-slate-700'
               }`}
-            />
+            >
+              <span
+                className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform ${
+                  settings.workoutEnabled
+                    ? lang === 'ar'
+                      ? '-translate-x-6'
+                      : 'translate-x-6'
+                    : lang === 'ar'
+                    ? '-translate-x-1'
+                    : 'translate-x-1'
+                }`}
+              />
+            </span>
           </button>
         </div>
 
@@ -336,14 +346,14 @@ export function RemindersCard({
                   });
                 }
               }}
-              className="min-h-[40px] px-2.5 rounded-xl border border-slate-200 bg-slate-50 dm-input text-xs font-mono tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500"
+              className="min-h-[44px] px-2.5 rounded-xl border border-slate-200 bg-slate-50 dm-input text-xs font-mono tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500"
             />
           </label>
 
           <button
             type="button"
             onClick={() => onTestReminder('workout')}
-            className="text-xs font-semibold text-teal-700 dark:text-teal-300 hover:underline inline-flex items-center gap-1"
+            className="min-h-[44px] px-2 text-xs font-semibold text-teal-700 dark:text-teal-300 hover:underline inline-flex items-center gap-1"
           >
             <Play className="w-3 h-3 shrink-0" />
             <span>{t.testWorkoutBtn}</span>
@@ -354,7 +364,7 @@ export function RemindersCard({
           <span className="block text-xs font-medium text-slate-600 dark:text-slate-400">
             {t.workoutDaysLabel}
           </span>
-          <div className="grid grid-cols-7 gap-1.5">
+          <div className="grid grid-cols-7 gap-2">
             {t.weekdays.map(({ day, label }) => {
               const selected = settings.workoutDays.includes(day);
               return (
@@ -363,7 +373,7 @@ export function RemindersCard({
                   type="button"
                   aria-pressed={selected}
                   onClick={() => toggleDay(day)}
-                  className={`min-h-[40px] px-1 rounded-xl text-[11px] sm:text-xs font-semibold border transition-colors ${
+                  className={`min-h-[44px] px-1 rounded-xl text-[11px] sm:text-xs font-semibold border transition-colors ${
                     selected
                       ? 'border-teal-600 bg-teal-600 text-white dark:border-teal-500 dark:bg-teal-500'
                       : 'border-slate-200 dm-btn-secondary text-slate-600 dark:text-slate-300 hover:bg-slate-50'

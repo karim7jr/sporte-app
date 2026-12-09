@@ -129,7 +129,7 @@ export function WorkoutCalendarCard({
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5 max-w-full">
+        <div className="flex flex-wrap items-center gap-2 max-w-full">
           {!isCurrentMonth && (
             <button
               type="button"
@@ -162,7 +162,7 @@ export function WorkoutCalendarCard({
       </div>
 
       {/* Weekday Labels */}
-      <div className="grid grid-cols-7 gap-1.5 sm:gap-2">
+      <div className="grid grid-cols-7 gap-2">
         {t.weekdaysShort.map((dayLabel, i) => (
           <div
             key={`${dayLabel}-${i}`}

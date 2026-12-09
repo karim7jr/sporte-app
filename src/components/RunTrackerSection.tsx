@@ -316,7 +316,7 @@ export function RunTrackerSection({
                 href={window.location.href}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="min-h-[36px] px-3 py-1.5 rounded-lg bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 text-xs font-semibold inline-flex items-center gap-1.5 shrink-0"
+                className="min-h-[44px] px-3.5 py-2 rounded-lg bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 text-xs font-semibold inline-flex items-center gap-1.5 shrink-0"
               >
                 <span>{t.watchOpenStandaloneBtn}</span>
                 <ExternalLink className="w-3.5 h-3.5 shrink-0" />

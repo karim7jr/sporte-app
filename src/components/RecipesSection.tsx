@@ -154,7 +154,7 @@ export function RecipesSection({
         </div>
 
         {/* Category Filter */}
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+        <div className="flex items-center gap-2 overflow-x-auto pb-1">
           {CATEGORIES.map((cat) => {
             const active = selectedCategory === cat;
             return (
@@ -175,7 +175,7 @@ export function RecipesSection({
         </div>
 
         {/* Goal Filter */}
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+        <div className="flex items-center gap-2 overflow-x-auto pb-1">
           {GOALS.map((goal) => {
             const active = selectedGoal === goal;
             return (
@@ -183,7 +183,7 @@ export function RecipesSection({
                 key={goal}
                 type="button"
                 onClick={() => setSelectedGoal(goal)}
-                className={`min-h-[40px] px-3.5 py-1.5 rounded-xl text-xs font-medium whitespace-nowrap shrink-0 transition-colors ${
+                className={`min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-medium whitespace-nowrap shrink-0 transition-colors ${
                   active
                     ? 'bg-teal-600 text-white'
                     : 'bg-white border border-slate-200 dm-btn-secondary text-slate-600 dark:text-slate-300 hover:bg-slate-50'

@@ -444,7 +444,7 @@ export function AppUpdateModal({
                 <button
                   type="button"
                   onClick={() => void runUpdateCheck(true)}
-                  className="flex-1 min-h-[42px] px-3.5 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 transition-colors"
+                  className="flex-1 min-h-[44px] px-3.5 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 transition-colors"
                 >
                   <RefreshCw className="w-3.5 h-3.5 shrink-0" />
                   <span>{u.recheckBtn}</span>
@@ -453,7 +453,7 @@ export function AppUpdateModal({
                   type="button"
                   disabled={applying}
                   onClick={() => void applyAppUpdate()}
-                  className="min-h-[42px] px-3.5 py-2 rounded-xl border border-slate-200 dm-btn-secondary text-slate-700 dark:text-slate-200 text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 transition-colors"
+                  className="min-h-[44px] px-3.5 py-2 rounded-xl border border-slate-200 dm-btn-secondary text-slate-700 dark:text-slate-200 text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 transition-colors"
                 >
                   <span>{u.forceRefreshBtn}</span>
                 </button>
@@ -472,7 +472,7 @@ export function AppUpdateModal({
               <button
                 type="button"
                 onClick={() => void runUpdateCheck(true)}
-                className="min-h-[42px] w-full px-4 py-2 rounded-xl bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 transition-colors"
+                className="min-h-[44px] w-full px-4 py-2 rounded-xl bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 transition-colors"
               >
                 <RefreshCw className="w-3.5 h-3.5 shrink-0" />
                 <span>{u.recheckBtn}</span>
@@ -496,7 +496,7 @@ export function AppUpdateModal({
               type="button"
               disabled={checkingApk}
               onClick={() => void checkApkOnly()}
-              className="min-h-[38px] px-3 py-1.5 rounded-xl border border-teal-300 dark:border-teal-800 bg-white dark:bg-[#131b29] text-teal-700 dark:text-teal-300 text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 transition-colors"
+              className="min-h-[44px] px-3.5 py-2 rounded-xl border border-teal-300 dark:border-teal-800 bg-white dark:bg-[#131b29] text-teal-700 dark:text-teal-300 text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 transition-colors"
             >
               <RefreshCw className={`w-3.5 h-3.5 shrink-0 ${checkingApk ? 'animate-spin' : ''}`} />
               <span>{u.apkCheckBtn}</span>
@@ -570,7 +570,7 @@ export function AppUpdateModal({
                     value={adminApkUrlInput}
                     onChange={(e) => setAdminApkUrlInput(e.target.value)}
                     placeholder={u.apkUrlPlaceholder}
-                    className="w-full min-h-[40px] px-3 py-2 rounded-xl border border-slate-200 dark:border-[#2a384f] bg-white dark:bg-[#0d1420] text-xs font-mono text-slate-900 dark:text-slate-100"
+                    className="w-full min-h-[44px] px-3 py-2 rounded-xl border border-slate-200 dark:border-[#2a384f] bg-white dark:bg-[#0d1420] text-xs font-mono text-slate-900 dark:text-slate-100"
                   />
                 </div>
                 <div className="flex flex-wrap items-end gap-2">
@@ -587,14 +587,14 @@ export function AppUpdateModal({
                       dir="ltr"
                       value={adminApkVersionInput}
                       onChange={(e) => setAdminApkVersionInput(e.target.value)}
-                      className="w-full min-h-[40px] px-3 py-2 rounded-xl border border-slate-200 dark:border-[#2a384f] bg-white dark:bg-[#0d1420] text-xs font-mono text-slate-900 dark:text-slate-100"
+                      className="w-full min-h-[44px] px-3 py-2 rounded-xl border border-slate-200 dark:border-[#2a384f] bg-white dark:bg-[#0d1420] text-xs font-mono text-slate-900 dark:text-slate-100"
                     />
                   </div>
                   <button
                     type="button"
                     disabled={savingAdminApk}
                     onClick={() => void handleSaveAdminApkUrl()}
-                    className="flex-1 min-h-[40px] px-3.5 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 disabled:opacity-60 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors"
+                    className="flex-1 min-h-[44px] px-3.5 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 disabled:opacity-60 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors"
                   >
                     <span>{savingAdminApk ? u.apkUrlSavingBtn : u.apkUrlSaveBtn}</span>
                   </button>
@@ -605,7 +605,7 @@ export function AppUpdateModal({
                       onClick={() => void handleSaveAdminApkUrl('')}
                       aria-label={u.apkUrlClearBtn}
                       title={u.apkUrlClearBtn}
-                      className="min-h-[40px] px-3 py-2 rounded-xl border border-rose-200 dark:border-rose-800/70 bg-rose-50 dark:bg-rose-950/30 text-rose-700 dark:text-rose-300 text-xs font-semibold inline-flex items-center gap-1 transition-colors"
+                      className="min-h-[44px] px-3.5 py-2 rounded-xl border border-rose-200 dark:border-rose-800/70 bg-rose-50 dark:bg-rose-950/30 text-rose-700 dark:text-rose-300 text-xs font-semibold inline-flex items-center gap-1 transition-colors"
                     >
                       <Trash2 className="w-3.5 h-3.5 shrink-0" />
                       <span>{u.apkUrlClearBtn}</span>

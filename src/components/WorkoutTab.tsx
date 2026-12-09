@@ -312,7 +312,7 @@ export function WorkoutTab({
                 <button
                   type="button"
                   onClick={() => onChangeWorkoutMode('home')}
-                  className="min-h-[40px] px-4 py-1.5 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-xs font-semibold transition-colors"
+                  className="min-h-[44px] px-4 py-2 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-xs font-semibold transition-colors"
                 >
                   {t.activeSessionReturnBtn}
                 </button>
@@ -335,7 +335,7 @@ export function WorkoutTab({
                 <button
                   type="button"
                   onClick={() => onChangeWorkoutMode('home')}
-                  className="min-h-[40px] px-4 py-1.5 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-xs font-semibold transition-colors"
+                  className="min-h-[44px] px-4 py-2 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-xs font-semibold transition-colors"
                 >
                   {t.activeSessionReturnBtn}
                 </button>
@@ -374,7 +374,7 @@ export function WorkoutTab({
                 type="button"
                 onClick={() => setFeedback(null)}
                 aria-label={t.dismiss}
-                className="p-1 rounded-lg opacity-70 hover:opacity-100 shrink-0"
+                className="min-h-[44px] min-w-[44px] -my-1 -me-1 rounded-xl opacity-75 hover:opacity-100 hover:bg-black/5 dark:hover:bg-white/10 flex items-center justify-center shrink-0 transition-opacity"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -537,7 +537,7 @@ export function WorkoutTab({
                       )}
                     </p>
                   </div>
-                  <div className="flex items-center gap-1.5 shrink-0">
+                  <div className="flex items-center gap-2 shrink-0">
                     <button
                       type="button"
                       onClick={() => onWatchVideo(sessionEx.exercise)}
@@ -845,7 +845,7 @@ export function WorkoutTab({
                 type="button"
                 onClick={() => setConfirmModal(null)}
                 aria-label={t.cancelModalBtn}
-                className="min-h-[40px] min-w-[40px] -mt-1 -me-1 rounded-xl text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-[#1e293c] flex items-center justify-center shrink-0"
+                className="min-h-[44px] min-w-[44px] -mt-1 -me-1 rounded-xl text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-[#1e293c] flex items-center justify-center shrink-0"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -905,7 +905,7 @@ export function WorkoutTab({
             type="button"
             onClick={() => setFeedback(null)}
             aria-label={t.dismiss}
-            className="p-1 rounded-lg opacity-70 hover:opacity-100 shrink-0"
+            className="min-h-[44px] min-w-[44px] -my-1 -me-1 rounded-xl opacity-75 hover:opacity-100 hover:bg-black/5 dark:hover:bg-white/10 flex items-center justify-center shrink-0 transition-opacity"
           >
             <X className="w-4 h-4" />
           </button>

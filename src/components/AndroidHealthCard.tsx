@@ -282,7 +282,7 @@ export function AndroidHealthCard({
             </p>
           </div>
 
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-2">
             <span className="text-xs text-slate-600 dark:text-slate-300 me-1">
               {t.stepsGoalLabel}
             </span>
@@ -293,7 +293,7 @@ export function AndroidHealthCard({
               }
               disabled={dailyStepsGoal <= 2000}
               aria-label={t.decreaseStepsGoal}
-              className="min-h-[40px] min-w-[40px] rounded-xl border border-slate-200 dm-btn-secondary text-slate-700 dark:text-slate-200 hover:bg-slate-50 disabled:opacity-40 flex items-center justify-center transition-colors"
+              className="min-h-[44px] min-w-[44px] rounded-xl border border-slate-200 dm-btn-secondary text-slate-700 dark:text-slate-200 hover:bg-slate-50 disabled:opacity-40 flex items-center justify-center transition-colors"
             >
               <Minus className="w-4 h-4" />
             </button>
@@ -307,7 +307,7 @@ export function AndroidHealthCard({
               }
               disabled={dailyStepsGoal >= 30000}
               aria-label={t.increaseStepsGoal}
-              className="min-h-[40px] min-w-[40px] rounded-xl border border-slate-200 dm-btn-secondary text-slate-700 dark:text-slate-200 hover:bg-slate-50 disabled:opacity-40 flex items-center justify-center transition-colors"
+              className="min-h-[44px] min-w-[44px] rounded-xl border border-slate-200 dm-btn-secondary text-slate-700 dark:text-slate-200 hover:bg-slate-50 disabled:opacity-40 flex items-center justify-center transition-colors"
             >
               <Plus className="w-4 h-4" />
             </button>

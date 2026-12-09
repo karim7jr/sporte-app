@@ -109,11 +109,12 @@ export function ApkAuthScreen({ lang }: ApkAuthScreenProps) {
     <div className="min-h-screen flex items-center justify-center bg-slate-50 dm-canvas text-slate-900 dark:text-slate-100 p-4">
       <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white dm-card p-6 sm:p-8 space-y-6 text-center">
         <div className="flex flex-col items-center gap-3">
-          <picture>
+          <picture aria-hidden="true">
             <source srcSet="/app-logo-thumb.webp" type="image/webp" />
             <img
               src="/app-logo-thumb.webp"
-              alt={strings.appName}
+              alt=""
+              aria-hidden="true"
               width={64}
               height={64}
               loading="eager"
