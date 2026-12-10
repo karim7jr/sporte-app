@@ -2,8 +2,8 @@ export const APP_VERSION = '2.1.0';
 export const APP_BUILD_CODE = 210;
 export const APP_RELEASE_DATE = '2026-12-05';
 export const DEFAULT_ANDROID_APK_URL =
-  'https://github.com/karim7jr/sporte-app/releases/download/v2.0.1/Strength.and.fitness.apk';
-export const DEFAULT_ANDROID_APK_VERSION = '2.0.1';
+  'https://github.com/karim7jr/sporte-app/releases/download/v2.1.0/Strength.and.fitness.apk';
+export const DEFAULT_ANDROID_APK_VERSION = '2.1.0';
 
 export const APP_RELEASE_HIGHLIGHTS = {
   ar: [

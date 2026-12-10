@@ -196,6 +196,7 @@ export function SmartAssistantDrawer({
         webSearchFallback?: boolean;
         errorCode?: string;
         error?: string;
+        details?: string;
       } = {};
       if (rawText.trim()) {
         try {
@@ -207,12 +208,14 @@ export function SmartAssistantDrawer({
 
       if (!response.ok) {
         const detail =
-          typeof payload.error === 'string' && payload.error.trim()
-            ? payload.error.trim()
-            : undefined;
+          (typeof payload.details === 'string' && payload.details.trim()) ||
+          (typeof payload.error === 'string' && payload.error.trim()) ||
+          undefined;
 
         if (payload.errorCode === 'DAILY_QUOTA_EXCEEDED') {
           setErrorMsg(t.errors.dailyQuotaReached);
+        } else if (payload.errorCode === 'HOURLY_RATE_LIMITED') {
+          setErrorMsg(detail || t.errors.rateLimit);
         } else if (payload.errorCode === 'MESSAGE_TOO_LONG') {
           setErrorMsg(t.errors.messageTooLong);
         } else if (
@@ -225,38 +228,30 @@ export function SmartAssistantDrawer({
           setErrorMsg(t.errors.signInRequired);
         } else if (payload.errorCode === 'MISSING_API_KEY') {
           setErrorMsg(t.errors.missingKey);
-        } else if (
-          payload.errorCode === 'API_KEY_INVALID' ||
-          response.status === 403
-        ) {
-          setErrorMsg(t.errors.invalidKey);
+        } else if (payload.errorCode === 'API_KEY_INVALID') {
+          setErrorMsg(detail ? t.errors.serverError(response.status, detail) : t.errors.invalidKey);
+        } else if (payload.errorCode === 'MODEL_NOT_FOUND') {
+          setErrorMsg(detail ? t.errors.serverError(response.status, detail) : t.errors.modelNotFound);
         } else if (
           payload.errorCode === 'RATE_LIMITED' ||
           response.status === 429
         ) {
-          setErrorMsg(t.errors.rateLimit);
-        } else if (
-          payload.errorCode === 'SERVICE_UNAVAILABLE' ||
-          response.status === 503
-        ) {
-          setErrorMsg(t.errors.serviceBusy);
-        } else if (payload.errorCode === 'MODEL_NOT_FOUND') {
-          setErrorMsg(t.errors.modelNotFound);
+          setErrorMsg(detail ? t.errors.serverError(429, detail) : t.errors.rateLimit);
         } else if (
           payload.errorCode === 'UPSTREAM_TIMEOUT' ||
           response.status === 504
         ) {
-          setErrorMsg(t.errors.timeout);
+          setErrorMsg(detail ? t.errors.serverError(504, detail) : t.errors.timeout);
         } else if (
           payload.errorCode === 'INVALID_REQUEST' ||
           payload.errorCode === 'INVALID_JSON' ||
           response.status === 400
         ) {
-          setErrorMsg(t.errors.invalidRequest);
+          setErrorMsg(detail ? t.errors.serverError(400, detail) : t.errors.invalidRequest);
         } else if (payload.errorCode === 'EMPTY_RESPONSE') {
           setErrorMsg(t.errors.emptyResponse);
         } else if (response.status === 404) {
-          setErrorMsg(t.errors.endpointNotFound);
+          setErrorMsg(detail ? t.errors.serverError(404, detail) : t.errors.endpointNotFound);
         } else {
           setErrorMsg(t.errors.serverError(response.status, detail));
         }

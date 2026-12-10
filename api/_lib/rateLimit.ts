@@ -16,7 +16,7 @@ const ratelimiters = new Map<string, Ratelimit>();
 const PROMO_MAX_INVALID_ATTEMPTS = 5;
 const PROMO_FAILURE_WINDOW_SEC = 15 * 60;
 const PROMO_LOCKOUT_DURATION_SEC = 15 * 60;
-const UPSTASH_OPERATION_TIMEOUT_MS = 1500;
+const UPSTASH_OPERATION_TIMEOUT_MS = 2500;
 const UPSTASH_BACKOFF_DURATION_MS = 60_000;
 
 export function isValidUpstashRestUrl(rawUrl: string | undefined | null): boolean {

@@ -7,9 +7,10 @@ export const APP_VERSION = '2.1.0';
 export const APP_BUILD_CODE = 210;
 export const APP_RELEASE_DATE = '2026-12-05';
 export const DEFAULT_ANDROID_APK_URL =
-  'https://github.com/karim7jr/sporte-app/releases/download/v2.0.1/Strength.and.fitness.apk';
-export const DEFAULT_ANDROID_APK_VERSION = '2.0.1';
+  'https://github.com/karim7jr/sporte-app/releases/download/v2.1.0/Strength.and.fitness.apk';
+export const DEFAULT_ANDROID_APK_VERSION = '2.1.0';
 
+export const DEFAULT_GEMINI_MODEL = 'gemini-2.5-flash';
 export const ASSISTANT_MAX_INPUT_CHARS = 1500;
 export const ASSISTANT_MAX_HISTORY_MESSAGES = 10;
 export const ASSISTANT_DAILY_QUOTA_FREE = 30;
@@ -247,6 +248,11 @@ export const SERVER_PROMO_CODES: Record<string, number> = {
   PRO10: 10,
 };
 
+export function resolveGeminiModel(): string {
+  const raw = (process.env.GEMINI_MODEL ?? '').trim();
+  return raw || DEFAULT_GEMINI_MODEL;
+}
+
 export function createGeminiClient(): GoogleGenAI | null {
   const apiKey = process.env.GEMINI_API_KEY?.trim();
   if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
@@ -333,47 +339,108 @@ function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+function sanitizeUpstreamGeminiDetail(err: unknown): string {
+  let rawMessage = err instanceof Error ? err.message : String(err ?? 'Unknown Gemini error');
+  if (rawMessage.trim().startsWith('{')) {
+    try {
+      const parsed = JSON.parse(rawMessage) as {
+        error?: { message?: unknown; status?: unknown; code?: unknown };
+      };
+      if (parsed?.error && typeof parsed.error.message === 'string') {
+        const statusTag =
+          typeof parsed.error.status === 'string' && parsed.error.status
+            ? ` (${parsed.error.status})`
+            : '';
+        rawMessage = `${parsed.error.message}${statusTag}`;
+      }
+    } catch {
+      // Keep original string when not valid JSON
+    }
+  }
+  return rawMessage
+    .replace(/\bAIza[0-9A-Za-z_-]{20,}\b/g, '[REDACTED_KEY]')
+    .replace(/Bearer\s+[A-Za-z0-9._-]+/gi, 'Bearer [REDACTED]')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 600);
+}
+
+function extractGeminiSdkStatus(err: unknown): number | null {
+  if (!err || typeof err !== 'object') return null;
+  const candidate =
+    (err as { status?: unknown }).status ??
+    (err as { statusCode?: unknown }).statusCode ??
+    (err as { response?: { status?: unknown } }).response?.status;
+  if (typeof candidate === 'number' && Number.isInteger(candidate) && candidate >= 400 && candidate <= 599) {
+    return candidate;
+  }
+  return null;
+}
+
 function classifyGeminiError(err: unknown): {
   status: number;
   errorCode: string;
   message: string;
+  details: string;
 } {
-  const rawMessage = err instanceof Error ? err.message : String(err);
-  const lower = rawMessage.toLowerCase();
+  const details = sanitizeUpstreamGeminiDetail(err);
+  const lower = details.toLowerCase();
+  const sdkStatus = extractGeminiSdkStatus(err);
 
   if (
     lower.includes('api_key_invalid') ||
     lower.includes('api key not valid') ||
     lower.includes('invalid api key') ||
+    lower.includes('api key expired') ||
     lower.includes('permission_denied') ||
     lower.includes('unauthenticated') ||
-    lower.includes('401') ||
-    lower.includes('403')
+    sdkStatus === 401 ||
+    sdkStatus === 403
   ) {
     return {
-      status: 403,
+      status: sdkStatus === 401 ? 401 : 403,
       errorCode: 'API_KEY_INVALID',
-      message: 'GEMINI_API_KEY is invalid or lacks permission for Gemini API.',
-    };
-  }
-  if (lower.includes('resource_exhausted') || lower.includes('429')) {
-    return {
-      status: 429,
-      errorCode: 'RATE_LIMITED',
-      message: 'Gemini API quota temporarily reached. Please try again shortly.',
+      message: details || 'GEMINI_API_KEY is invalid or lacks permission for Gemini API.',
+      details,
     };
   }
   if (
-    lower.includes('503') ||
-    lower.includes('unavailable') ||
-    lower.includes('high demand') ||
-    lower.includes('overloaded')
+    lower.includes('resource_exhausted') ||
+    lower.includes('quota') ||
+    lower.includes('rate limit') ||
+    sdkStatus === 429
   ) {
     return {
-      status: 503,
-      errorCode: 'SERVICE_UNAVAILABLE',
-      message:
-        'Smart Assistant is experiencing high demand right now. Please try again shortly.',
+      status: 429,
+      errorCode: 'RATE_LIMITED',
+      message: details || 'Gemini API quota exceeded or rate limit reached.',
+      details,
+    };
+  }
+  if (
+    lower.includes('not_found') ||
+    lower.includes('is not found') ||
+    lower.includes('model_not_found') ||
+    lower.includes('does not exist') ||
+    sdkStatus === 404
+  ) {
+    return {
+      status: 404,
+      errorCode: 'MODEL_NOT_FOUND',
+      message: details || 'Requested Gemini model was not found or is unsupported.',
+      details,
+    };
+  }
+  if (
+    lower.includes('invalid_argument') ||
+    lower.includes('bad request') ||
+    sdkStatus === 400
+  ) {
+    return {
+      status: 400,
+      errorCode: 'INVALID_ARGUMENT',
+      message: details || 'Invalid request parameters sent to Gemini API.',
+      details,
     };
   }
   if (
@@ -386,20 +453,29 @@ function classifyGeminiError(err: unknown): {
     return {
       status: 504,
       errorCode: 'UPSTREAM_TIMEOUT',
-      message: 'Connection to Gemini API timed out or could not be reached.',
+      message: details || 'Connection to Gemini API timed out or could not be reached.',
+      details,
     };
   }
-  if (lower.includes('not_found') || lower.includes('404')) {
+  if (
+    lower.includes('503') ||
+    lower.includes('unavailable') ||
+    lower.includes('high demand') ||
+    lower.includes('overloaded') ||
+    sdkStatus === 503
+  ) {
     return {
-      status: 404,
-      errorCode: 'MODEL_NOT_FOUND',
-      message: 'Requested Gemini model is unavailable.',
+      status: 503,
+      errorCode: 'SERVICE_UNAVAILABLE',
+      message: details || 'Gemini API service is temporarily unavailable.',
+      details,
     };
   }
   return {
-    status: 502,
+    status: sdkStatus ?? 502,
     errorCode: 'UPSTREAM_ERROR',
-    message: 'Failed to connect to Gemini API. Please try again shortly.',
+    message: details || 'Unexpected error returned from Gemini API.',
+    details,
   };
 }
 
@@ -1517,6 +1593,8 @@ export async function generateAssistantChatPayload(
       remaining: number;
       resetAtIso: string;
     };
+    model?: string;
+    details?: string;
     errorCode?: string;
     missingEnvVar?: string;
     error?: string;
@@ -1581,6 +1659,25 @@ export async function generateAssistantChatPayload(
     };
   }
 
+  let ai: GoogleGenAI | null = null;
+  try {
+    ai = createGeminiClient();
+  } catch (initErr) {
+    console.error('[api/assistant/chat] Failed to initialize GoogleGenAI client:', initErr);
+    ai = null;
+  }
+  if (!ai) {
+    return {
+      status: 503,
+      body: {
+        errorCode: 'MISSING_API_KEY',
+        missingEnvVar: 'GEMINI_API_KEY',
+        error:
+          'Missing required server environment variable: GEMINI_API_KEY. Please configure GEMINI_API_KEY in Vercel Environment Variables.',
+      },
+    };
+  }
+
   const lang = body.lang === 'en' ? 'en' : 'ar';
 
   let quotaInfo:
@@ -1619,25 +1716,9 @@ export async function generateAssistantChatPayload(
     }
   }
 
-  let ai: GoogleGenAI | null = null;
-  try {
-    ai = createGeminiClient();
-  } catch {
-    ai = null;
-  }
-  if (!ai) {
-    return {
-      status: 503,
-      body: {
-        errorCode: 'MISSING_API_KEY',
-        missingEnvVar: 'GEMINI_API_KEY',
-        error:
-          'Missing required server environment variable: GEMINI_API_KEY. Please configure GEMINI_API_KEY in Vercel Environment Variables.',
-      },
-    };
-  }
-
   const useWebSearch = body.useWebSearch === true;
+  const model = resolveGeminiModel();
+  const supportsThinkingLevel = /^gemini-[34]/i.test(model);
 
   const systemInstruction =
     lang === 'ar'
@@ -1662,12 +1743,8 @@ export async function generateAssistantChatPayload(
       parts: [{ text: m.text }],
     }));
 
-    const invokeModel = async (
-      model: 'gemini-4-hydrogen' | 'gemini-3.1-flash-lite',
-      withSearch: boolean,
-      maxRetries: number
-    ) => {
-      const retryDelays = [350, 800].slice(0, maxRetries);
+    const invokeModel = async (withSearch: boolean) => {
+      const retryDelays = withSearch ? [] : [350];
       let lastErr: unknown = null;
       for (let attempt = 0; attempt <= retryDelays.length; attempt++) {
         try {
@@ -1676,7 +1753,9 @@ export async function generateAssistantChatPayload(
             contents,
             config: {
               systemInstruction,
-              thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+              ...(supportsThinkingLevel
+                ? { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } }
+                : {}),
               ...(withSearch ? { tools: [{ googleSearch: {} }] } : {}),
             },
           });
@@ -1692,29 +1771,6 @@ export async function generateAssistantChatPayload(
       throw lastErr ?? new Error('Assistant generation failed.');
     };
 
-    const callGeminiWithFallback = async (withSearch: boolean) => {
-      try {
-        return await invokeModel(
-          'gemini-4-hydrogen',
-          withSearch,
-          withSearch ? 0 : 1
-        );
-      } catch (primaryErr) {
-        const classified = classifyGeminiError(primaryErr);
-        if (classified.errorCode === 'API_KEY_INVALID') {
-          throw primaryErr;
-        }
-        if (
-          classified.errorCode === 'SERVICE_UNAVAILABLE' ||
-          classified.errorCode === 'RATE_LIMITED' ||
-          classified.errorCode === 'MODEL_NOT_FOUND'
-        ) {
-          return await invokeModel('gemini-3.1-flash-lite', withSearch, 1);
-        }
-        throw primaryErr;
-      }
-    };
-
     let response: Awaited<
       ReturnType<GoogleGenAI['models']['generateContent']>
     >;
@@ -1723,18 +1779,29 @@ export async function generateAssistantChatPayload(
 
     if (useWebSearch) {
       try {
-        response = await callGeminiWithFallback(true);
+        response = await invokeModel(true);
       } catch (searchErr) {
-        const classified = classifyGeminiError(searchErr);
-        if (classified.errorCode === 'API_KEY_INVALID') {
+        const classifiedSearchErr = classifyGeminiError(searchErr);
+        console.error('[api/assistant/chat] Google Gemini SDK Search Error:', {
+          model,
+          uid: auth.uid,
+          errorCode: classifiedSearchErr.errorCode,
+          details: classifiedSearchErr.details,
+          err: searchErr,
+        });
+        if (
+          classifiedSearchErr.errorCode === 'API_KEY_INVALID' ||
+          classifiedSearchErr.errorCode === 'RATE_LIMITED' ||
+          classifiedSearchErr.errorCode === 'MODEL_NOT_FOUND'
+        ) {
           throw searchErr;
         }
         usedWebSearch = false;
         webSearchFallback = true;
-        response = await callGeminiWithFallback(false);
+        response = await invokeModel(false);
       }
     } else {
-      response = await callGeminiWithFallback(false);
+      response = await invokeModel(false);
     }
 
     const reply = (response.text ?? '').trim();
@@ -1742,8 +1809,9 @@ export async function generateAssistantChatPayload(
       return {
         status: 502,
         body: {
+          model,
           errorCode: 'EMPTY_RESPONSE',
-          error: 'Assistant returned an empty response.',
+          error: 'Gemini returned an empty response.',
         },
       };
     }
@@ -1753,6 +1821,7 @@ export async function generateAssistantChatPayload(
       status: 200,
       body: {
         reply,
+        model,
         sources,
         ...(quotaInfo ? { quota: quotaInfo } : {}),
         ...(webSearchFallback ? { webSearchFallback: true } : {}),
@@ -1760,10 +1829,21 @@ export async function generateAssistantChatPayload(
     };
   } catch (err) {
     const classified = classifyGeminiError(err);
+    console.error('[api/assistant/chat] Google Gemini SDK Error:', {
+      model,
+      uid: auth.uid,
+      status: classified.status,
+      errorCode: classified.errorCode,
+      message: err instanceof Error ? err.message : String(err),
+      sdkStatus: extractGeminiSdkStatus(err),
+      err,
+    });
     return {
       status: classified.status,
       body: {
         errorCode: classified.errorCode,
+        model,
+        details: classified.details,
         error: classified.message,
       },
     };

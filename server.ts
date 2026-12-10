@@ -138,7 +138,7 @@ async function guardExpressApi(
   res: express.Response,
   bucket: string,
   maxRequestsPerMinute: number,
-  options?: { requireAuth?: boolean; keyByIpOnly?: boolean }
+  options?: { requireAuth?: boolean; keyByIpOnly?: boolean; hourlyLimit?: number }
 ): Promise<{ ok: true; auth: AuthUserContext | null; ip: string } | { ok: false }> {
   const authHeader =
     typeof req.headers.authorization === 'string' ? req.headers.authorization : '';
@@ -193,6 +193,31 @@ async function guardExpressApi(
       error: 'Too many requests. Please slow down and try again shortly.',
     });
     return { ok: false };
+  }
+
+  if (options?.hourlyLimit && options.hourlyLimit > 0) {
+    const hourlyResult = await checkDistributedRateLimit({
+      bucket: `${bucket}_hourly`,
+      identifier,
+      maxRequests: options.hourlyLimit,
+      windowSec: 3600,
+    });
+    if (hourlyResult.allowed === false) {
+      logWarn('express_hourly_rate_limited', {
+        requestId: res.locals.requestId,
+        bucket,
+        identifier,
+        retryAfterSec: hourlyResult.retryAfterSec,
+        provider: hourlyResult.provider,
+      });
+      res.setHeader('Retry-After', String(hourlyResult.retryAfterSec));
+      res.status(429).json({
+        errorCode: 'HOURLY_RATE_LIMITED',
+        retryAfterSec: hourlyResult.retryAfterSec,
+        error: `Hourly limit reached (${options.hourlyLimit} requests/hour). Please try again in ${Math.max(1, Math.ceil(hourlyResult.retryAfterSec / 60))} minute(s).`,
+      });
+      return { ok: false };
+    }
   }
 
   return { ok: true, auth: verifiedAuth, ip };
@@ -827,8 +852,9 @@ async function startServer() {
   });
 
   app.post('/api/assistant/chat', async (req, res) => {
-    const guard = await guardExpressApi(req, res, 'assistant_chat', 20, {
+    const guard = await guardExpressApi(req, res, 'assistant_chat', 15, {
       requireAuth: true,
+      hourlyLimit: 15,
     });
     if (guard.ok === false) return;
     try {
@@ -837,11 +863,19 @@ async function startServer() {
         guard.auth,
         expressAssistantDeps
       );
-      if (result.status >= 500) {
+      const bodyMeta = result.body as {
+        errorCode?: string;
+        error?: string;
+        details?: string;
+        model?: string;
+      };
+      if (result.status >= 400) {
         logError('express_assistant_upstream_error', undefined, {
           requestId: res.locals.requestId,
           status: result.status,
-          errorCode: (result.body as { errorCode?: string })?.errorCode,
+          errorCode: bodyMeta?.errorCode,
+          model: bodyMeta?.model,
+          details: bodyMeta?.details || bodyMeta?.error,
         });
       }
       if (result.headers) {

@@ -14,8 +14,9 @@ export function OPTIONS(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const guard = await enforceApiSecurity(request, 'assistant_chat', 20, {
+  const guard = await enforceApiSecurity(request, 'assistant_chat', 15, {
     requireAuth: true,
+    hourlyLimit: 15,
   });
   if (guard.ok === false) return guard.response;
 
@@ -29,17 +30,27 @@ export async function POST(request: Request) {
       guard.auth,
       getVercelAssistantDeps()
     );
+    const bodyMeta = result.body as {
+      errorCode?: string;
+      error?: string;
+      details?: string;
+      model?: string;
+    };
     if (result.status >= 500) {
       logError('api_assistant_upstream_error', undefined, {
         requestId: guard.requestId,
         status: result.status,
-        errorCode: (result.body as { errorCode?: string })?.errorCode,
+        errorCode: bodyMeta?.errorCode,
+        model: bodyMeta?.model,
+        details: bodyMeta?.details || bodyMeta?.error,
       });
     } else if (result.status >= 400) {
       logWarn('api_assistant_client_error', {
         requestId: guard.requestId,
         status: result.status,
-        errorCode: (result.body as { errorCode?: string })?.errorCode,
+        errorCode: bodyMeta?.errorCode,
+        model: bodyMeta?.model,
+        details: bodyMeta?.details || bodyMeta?.error,
       });
     }
     return jsonResponse(result.body, result.status, {

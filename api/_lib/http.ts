@@ -59,6 +59,7 @@ export async function enforceApiSecurity(
     requireAuth?: boolean;
     isWebhook?: boolean;
     keyByIpOnly?: boolean;
+    hourlyLimit?: number;
   }
 ): Promise<SecurityGuardSuccess | { ok: false; response: Response }> {
   const requestId = getRequestId(request);
@@ -171,6 +172,46 @@ export async function enforceApiSecurity(
         }
       ),
     };
+  }
+
+  if (options?.hourlyLimit && options.hourlyLimit > 0) {
+    const hourlyRate = await checkDistributedRateLimit({
+      bucket: `${bucket}_hourly`,
+      identifier: rateIdentifier,
+      maxRequests: options.hourlyLimit,
+      windowSec: 3600,
+    });
+
+    if (hourlyRate.allowed === false) {
+      logWarn('api_hourly_rate_limited', {
+        requestId,
+        bucket,
+        identifier: rateIdentifier,
+        retryAfterSec: hourlyRate.retryAfterSec,
+        provider: hourlyRate.provider,
+      });
+      return {
+        ok: false,
+        response: new Response(
+          JSON.stringify({
+            errorCode: 'HOURLY_RATE_LIMITED',
+            retryAfterSec: hourlyRate.retryAfterSec,
+            error: `Hourly limit reached (${options.hourlyLimit} requests/hour). Please try again in ${Math.max(1, Math.ceil(hourlyRate.retryAfterSec / 60))} minute(s).`,
+          }),
+          {
+            status: 429,
+            headers: {
+              'Content-Type': 'application/json; charset=utf-8',
+              'Cache-Control': 'no-store',
+              'Retry-After': String(hourlyRate.retryAfterSec),
+              'X-Request-Id': requestId,
+              ...SECURITY_RESPONSE_HEADERS,
+              ...buildCorsHeaders(origin, host),
+            },
+          }
+        ),
+      };
+    }
   }
 
   return {
