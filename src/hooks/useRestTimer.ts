@@ -21,10 +21,12 @@ function loadTimer(): PersistedTimerState {
       typeof parsed.durationSec === 'number' && Number.isFinite(parsed.durationSec)
         ? Math.min(600, Math.max(15, Math.round(parsed.durationSec)))
         : 90;
-    const endTimeMs =
+    const rawEndTimeMs =
       typeof parsed.endTimeMs === 'number' && Number.isFinite(parsed.endTimeMs)
         ? parsed.endTimeMs
         : null;
+    const endTimeMs =
+      rawEndTimeMs !== null && rawEndTimeMs > Date.now() ? rawEndTimeMs : null;
     const pausedRemainingSec =
       typeof parsed.pausedRemainingSec === 'number' &&
       Number.isFinite(parsed.pausedRemainingSec) &&
@@ -45,13 +47,28 @@ function saveTimer(state: PersistedTimerState) {
   }
 }
 
+let sharedRestAudioCtx: AudioContext | null = null;
+
+function getSharedRestAudioContext(): AudioContext | null {
+  if (typeof window === 'undefined') return null;
+  if (sharedRestAudioCtx && sharedRestAudioCtx.state !== 'closed') {
+    return sharedRestAudioCtx;
+  }
+  const AudioCtx =
+    window.AudioContext ||
+    (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+  if (!AudioCtx) return null;
+  sharedRestAudioCtx = new AudioCtx();
+  return sharedRestAudioCtx;
+}
+
 function playBeep() {
   try {
-    const AudioCtx =
-      window.AudioContext ||
-      (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-    if (!AudioCtx) return;
-    const ctx = new AudioCtx();
+    const ctx = getSharedRestAudioContext();
+    if (!ctx) return;
+    if (ctx.state === 'suspended') {
+      void ctx.resume().catch(() => {});
+    }
     [0, 0.22].forEach((offset) => {
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
@@ -202,11 +219,17 @@ export function useRestTimer(lang: Language) {
   const adjust = useCallback(
     (deltaSec: number) => {
       if (endTimeMs !== null) {
-        const nextEnd = Math.max(Date.now() + 1000, endTimeMs + deltaSec * 1000);
-        const left = Math.ceil((nextEnd - Date.now()) / 1000);
+        const now = Date.now();
+        const nextEnd = Math.min(
+          now + 600_000,
+          Math.max(now + 1000, endTimeMs + deltaSec * 1000)
+        );
+        const left = Math.ceil((nextEnd - now) / 1000);
+        const nextDur = Math.min(600, Math.max(durationSec, left));
+        setDurationSec(nextDur);
         setEndTimeMs(nextEnd);
         setRemainingSec(left);
-        saveTimer({ durationSec, endTimeMs: nextEnd, pausedRemainingSec: null });
+        saveTimer({ durationSec: nextDur, endTimeMs: nextEnd, pausedRemainingSec: null });
       } else if (pausedRemainingSec !== null) {
         const nextPaused = Math.max(5, Math.min(600, pausedRemainingSec + deltaSec));
         const nextDur = Math.max(durationSec, nextPaused);

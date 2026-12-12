@@ -1,13 +1,13 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
   AlertTriangle,
+  Box,
   Check,
   Dumbbell,
   Flame,
   Home,
   MessageSquareText,
-  PlayCircle,
   Plus,
   Save,
   Trash2,
@@ -36,16 +36,17 @@ import {
 import { getRecentSessionsForExercise } from '../storage/fitnessStore';
 import { UnitToggle } from './UnitToggle';
 import { WarmupSection } from './WarmupSection';
+import { lazyWithRetry } from '../utils/lazyWithRetry';
 
-const PhysicalConditionsSection = lazy(() =>
+const PhysicalConditionsSection = lazyWithRetry(() =>
   import('./PhysicalConditionsSection').then((m) => ({
     default: m.PhysicalConditionsSection,
   }))
 );
-const RunTrackerSection = lazy(() =>
+const RunTrackerSection = lazyWithRetry(() =>
   import('./RunTrackerSection').then((m) => ({ default: m.RunTrackerSection }))
 );
-const WeightLossProgramsSection = lazy(() =>
+const WeightLossProgramsSection = lazyWithRetry(() =>
   import('./WeightLossProgramsSection').then((m) => ({
     default: m.WeightLossProgramsSection,
   }))
@@ -543,7 +544,7 @@ export function WorkoutTab({
                       onClick={() => onWatchVideo(sessionEx.exercise)}
                       className="min-h-[44px] px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 dm-btn-secondary hover:bg-slate-100 text-slate-700 dark:text-slate-200 text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
                     >
-                      <PlayCircle className="w-4 h-4 text-teal-600 dark:text-teal-400" />
+                      <Box className="w-4 h-4 text-teal-600 dark:text-teal-400" />
                       <span>{catStrings.watchVideo}</span>
                     </button>
                     <button

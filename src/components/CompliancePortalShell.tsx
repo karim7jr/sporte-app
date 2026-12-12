@@ -1,13 +1,14 @@
-import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
+import { Suspense, useCallback, useEffect, useState } from 'react';
 import type { User } from 'firebase/auth';
 import { ensureLanguageStrings } from '../domain/i18n';
 import { Language, ThemeMode } from '../domain/types';
 import type { UserAccount } from '../firebase/coachService';
 import { clearAllLocalAppData } from '../storage/fitnessStore';
 import { DeleteAccountPage, PrivacyPolicyPage } from './CompliancePages';
+import { lazyWithRetry } from '../utils/lazyWithRetry';
 
-const LazyWebApp = lazy(() => import('../App'));
-const LazySupportModal = lazy(() =>
+const LazyWebApp = lazyWithRetry(() => import('../App'));
+const LazySupportModal = lazyWithRetry(() =>
   import('./SupportModal').then((m) => ({ default: m.SupportModal }))
 );
 

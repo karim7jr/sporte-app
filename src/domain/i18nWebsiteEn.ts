@@ -198,8 +198,8 @@ export const EN_WEBSITE = {
     },
     {
       id: 'catalog',
-      title: 'Bilingual Exercise Catalog & Videos',
-      desc: 'Browse gym and home exercises in Arabic and English by muscle group or equipment with video guides.',
+      title: 'Bilingual Exercise Catalog with 3D Models',
+      desc: 'Browse gym and home exercises in Arabic and English by muscle group or equipment with interactive 3D form guides.',
     },
     {
       id: 'timer',

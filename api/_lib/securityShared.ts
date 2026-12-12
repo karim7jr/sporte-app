@@ -34,9 +34,9 @@ export function buildContentSecurityPolicy(options?: {
     `script-src 'self' '${INLINE_PREPAINT_SCRIPT_SHA256}' https://apis.google.com https://pagead2.googlesyndication.com https://partner.googleadservices.com https://tpc.googlesyndication.com https://www.googletagservices.com https://*.adtrafficquality.google`,
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
     "font-src 'self' data: https://fonts.gstatic.com",
-    "img-src 'self' data: blob: https://i.ytimg.com https://*.googleusercontent.com https://pagead2.googlesyndication.com https://googleads.g.doubleclick.net https://tpc.googlesyndication.com https://*.adtrafficquality.google",
+    "img-src 'self' data: blob: https://*.googleusercontent.com https://pagead2.googlesyndication.com https://googleads.g.doubleclick.net https://tpc.googlesyndication.com https://*.adtrafficquality.google",
     "connect-src 'self' https://*.googleapis.com https://firestore.googleapis.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://www.googleapis.com https://serious-ability-5drm3.firebaseapp.com https://api.stripe.com https://pagead2.googlesyndication.com https://googleads.g.doubleclick.net https://*.adtrafficquality.google",
-    "frame-src 'self' https://www.youtube-nocookie.com https://checkout.stripe.com https://js.stripe.com https://serious-ability-5drm3.firebaseapp.com https://accounts.google.com https://googleads.g.doubleclick.net https://tpc.googlesyndication.com https://*.adtrafficquality.google",
+    "frame-src 'self' https://checkout.stripe.com https://js.stripe.com https://serious-ability-5drm3.firebaseapp.com https://accounts.google.com https://googleads.g.doubleclick.net https://tpc.googlesyndication.com https://*.adtrafficquality.google",
     "worker-src 'self' blob:",
     "manifest-src 'self'",
   ];

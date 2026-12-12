@@ -20,6 +20,8 @@ import {
   DEFAULT_ANDROID_APK_URL,
   DEFAULT_ANDROID_APK_VERSION,
   isNewerVersion,
+  isStaleApkUrl,
+  resolveEffectiveApkUrl,
 } from '../domain/appVersion';
 import { getStrings } from '../domain/i18n';
 import { Language } from '../domain/types';
@@ -106,12 +108,28 @@ export function AppUpdateModal({
 
   const normalizeDisplayedInfo = useCallback(
     (info: AppVersionResponse): AppVersionResponse => {
+      const sanitizedApkUrl = info.apkUrl
+        ? resolveEffectiveApkUrl(info.apkUrl, DEFAULT_ANDROID_APK_URL)
+        : info.apkUrl;
+      const apkWasStale = Boolean(info.apkUrl && isStaleApkUrl(info.apkUrl));
+      const sanitizedApkVersion = apkWasStale
+        ? DEFAULT_ANDROID_APK_VERSION
+        : info.apkVersion;
       if (compareSemver(info.version, APP_VERSION) < 0) {
         return {
           ...info,
           version: APP_VERSION,
           buildCode: APP_BUILD_CODE,
+          apkUrl: sanitizedApkUrl,
+          apkVersion: sanitizedApkVersion,
           highlights: APP_RELEASE_HIGHLIGHTS,
+        };
+      }
+      if (apkWasStale) {
+        return {
+          ...info,
+          apkUrl: sanitizedApkUrl,
+          apkVersion: sanitizedApkVersion,
         };
       }
       return info;
@@ -122,20 +140,27 @@ export function AppUpdateModal({
   const mergeWithReleaseConfig = useCallback(
     async (baseInfo: AppVersionResponse, forceRefresh: boolean): Promise<AppVersionResponse> => {
       const releaseCfg = await fetchAppReleaseConfig(forceRefresh);
-      if (releaseCfg?.apkUrl) {
-        setAdminApkUrlInput(releaseCfg.apkUrl);
-        if (releaseCfg.apkVersion) {
-          setAdminApkVersionInput(releaseCfg.apkVersion);
-        }
+      const validReleaseUrl = resolveEffectiveApkUrl(releaseCfg?.apkUrl, '');
+      if (validReleaseUrl) {
+        const effectiveVersion =
+          releaseCfg?.apkVersion && compareSemver(releaseCfg.apkVersion, APP_VERSION) >= 0
+            ? releaseCfg.apkVersion
+            : DEFAULT_ANDROID_APK_VERSION;
+        setAdminApkUrlInput(validReleaseUrl);
+        setAdminApkVersionInput(effectiveVersion);
         return {
           ...baseInfo,
           apkAvailable: true,
-          apkUrl: releaseCfg.apkUrl,
-          apkVersion: releaseCfg.apkVersion || baseInfo.apkVersion || DEFAULT_ANDROID_APK_VERSION,
+          apkUrl: validReleaseUrl,
+          apkVersion: effectiveVersion,
         };
       }
-      if (baseInfo.apkAvailable && baseInfo.apkUrl) {
-        return baseInfo;
+      const validBaseUrl = resolveEffectiveApkUrl(baseInfo.apkUrl, '');
+      if (baseInfo.apkAvailable && validBaseUrl) {
+        return {
+          ...baseInfo,
+          apkUrl: validBaseUrl,
+        };
       }
       return {
         ...baseInfo,
@@ -168,7 +193,7 @@ export function AppUpdateModal({
         invalidateCache(APP_VERSION_CACHE_KEY);
       } else {
         const cachedVersion = getCached<AppVersionResponse>(APP_VERSION_CACHE_KEY);
-        if (cachedVersion) {
+        if (cachedVersion && !isStaleApkUrl(cachedVersion.apkUrl)) {
           const serverNewer = isNewerVersion(
             cachedVersion.version,
             cachedVersion.buildCode,
@@ -181,6 +206,9 @@ export function AppUpdateModal({
           setRemoteInfo(mergedCached);
           setPhase(serverNewer || hasWaitingSw ? 'update_ready' : 'up_to_date');
           return;
+        }
+        if (cachedVersion && isStaleApkUrl(cachedVersion.apkUrl)) {
+          invalidateCache(APP_VERSION_CACHE_KEY);
         }
       }
 

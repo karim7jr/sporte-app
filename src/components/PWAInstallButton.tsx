@@ -1,6 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Download, Share, X } from 'lucide-react';
-import { DEFAULT_ANDROID_APK_URL } from '../domain/appVersion';
+import {
+  DEFAULT_ANDROID_APK_URL,
+  isStaleApkUrl,
+  resolveEffectiveApkUrl,
+} from '../domain/appVersion';
 import { getStrings } from '../domain/i18n';
 import { Language } from '../domain/types';
 import { usePWAInstall } from '../hooks/usePWAInstall';
@@ -18,7 +22,10 @@ export function PWAInstallButton({ lang }: PWAInstallButtonProps) {
   const [showGuide, setShowGuide] = useState(false);
   const t = getStrings(lang).pwa;
 
-  const configuredApkUrl = (import.meta.env.VITE_ANDROID_APK_URL ?? '').trim();
+  const configuredApkUrl = resolveEffectiveApkUrl(
+    import.meta.env.VITE_ANDROID_APK_URL,
+    ''
+  );
   const [apkUrl, setApkUrl] = useState(configuredApkUrl || DEFAULT_ANDROID_APK_URL);
 
   useEffect(() => {
@@ -30,8 +37,9 @@ export function PWAInstallButton({ lang }: PWAInstallButtonProps) {
           '../firebase/supportAndGiftsService'
         );
         const cfg = await fetchAppReleaseConfig(force);
-        if (!cancelled && cfg?.apkUrl) {
-          setApkUrl(cfg.apkUrl);
+        const validUrl = resolveEffectiveApkUrl(cfg?.apkUrl, '');
+        if (!cancelled && validUrl) {
+          setApkUrl(validUrl);
           return true;
         }
       } catch {
@@ -51,18 +59,27 @@ export function PWAInstallButton({ lang }: PWAInstallButtonProps) {
         const cachedStatus = getCached<{ available?: boolean; url?: string | null }>(
           APK_STATUS_CACHE_KEY
         );
-        if (cachedStatus?.available && typeof cachedStatus.url === 'string' && cachedStatus.url) {
+        if (
+          cachedStatus?.available &&
+          typeof cachedStatus.url === 'string' &&
+          cachedStatus.url &&
+          !isStaleApkUrl(cachedStatus.url)
+        ) {
           if (!cancelled) setApkUrl(cachedStatus.url);
           return;
+        }
+        if (cachedStatus && isStaleApkUrl(cachedStatus.url)) {
+          invalidateCache(APK_STATUS_CACHE_KEY);
         }
       }
       try {
         const res = await fetch('/api/apk-status');
         if (res.ok) {
           const data = (await res.json()) as { available?: boolean; url?: string | null };
-          setCached(APK_STATUS_CACHE_KEY, data, APK_STATUS_TTL_MS);
-          if (!cancelled && data.available && typeof data.url === 'string' && data.url) {
-            setApkUrl(data.url);
+          const validUrl = resolveEffectiveApkUrl(data.url, '');
+          if (data.available && validUrl) {
+            setCached(APK_STATUS_CACHE_KEY, { ...data, url: validUrl }, APK_STATUS_TTL_MS);
+            if (!cancelled) setApkUrl(validUrl);
             return;
           }
         }

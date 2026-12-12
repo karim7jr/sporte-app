@@ -65,6 +65,15 @@ export function SupportModal({
   const isAdmin = isDeveloperAdmin(firebaseUser);
 
   const [emailCopied, setEmailCopied] = useState(false);
+  const emailCopiedTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (emailCopiedTimerRef.current !== null) {
+        window.clearTimeout(emailCopiedTimerRef.current);
+      }
+    };
+  }, []);
   const [category, setCategory] = useState<SupportTicketCategory>(defaultCategory);
   const [senderName, setSenderName] = useState(firebaseUser?.displayName ?? '');
   const [contactEmail, setContactEmail] = useState(firebaseUser?.email ?? '');
@@ -168,7 +177,10 @@ export function SupportModal({
     try {
       await navigator.clipboard.writeText(contactCfg.email);
       setEmailCopied(true);
-      window.setTimeout(() => setEmailCopied(false), 2400);
+      if (emailCopiedTimerRef.current !== null) {
+        window.clearTimeout(emailCopiedTimerRef.current);
+      }
+      emailCopiedTimerRef.current = window.setTimeout(() => setEmailCopied(false), 2400);
     } catch {
       // Ignore clipboard failures in restricted contexts
     }

@@ -1,4 +1,4 @@
-import { FormEvent, useEffect, useMemo, useState } from 'react';
+import { FormEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { User } from 'firebase/auth';
 import { DocumentData, QueryDocumentSnapshot } from 'firebase/firestore';
 import {
@@ -1137,6 +1137,15 @@ function CoachDashboardView({
 
   const [noteInput, setNoteInput] = useState('');
   const [copied, setCopied] = useState(false);
+  const copiedTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copiedTimerRef.current !== null) {
+        window.clearTimeout(copiedTimerRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     setTraineesLoading(true);
@@ -1300,7 +1309,10 @@ function CoachDashboardView({
     try {
       await navigator.clipboard.writeText(account.coachCode);
       setCopied(true);
-      window.setTimeout(() => setCopied(false), 2000);
+      if (copiedTimerRef.current !== null) {
+        window.clearTimeout(copiedTimerRef.current);
+      }
+      copiedTimerRef.current = window.setTimeout(() => setCopied(false), 2000);
     } catch {
       // Clipboard blocked in some browsers
     }

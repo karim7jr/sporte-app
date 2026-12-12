@@ -1,4 +1,4 @@
-import { FormEvent, lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { FormEvent, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BookOpenCheck,
   Calculator,
@@ -27,13 +27,14 @@ import {
   getUnitLabel,
 } from '../domain/units';
 import { UnitToggle } from './UnitToggle';
+import { lazyWithRetry } from '../utils/lazyWithRetry';
 
-const NutritionGuideSection = lazy(() =>
+const NutritionGuideSection = lazyWithRetry(() =>
   import('./NutritionGuideSection').then((m) => ({
     default: m.NutritionGuideSection,
   }))
 );
-const RecipesSection = lazy(() =>
+const RecipesSection = lazyWithRetry(() =>
   import('./RecipesSection').then((m) => ({ default: m.RecipesSection }))
 );
 

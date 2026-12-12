@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Activity,
   ArrowUpRight,
@@ -29,7 +29,11 @@ import {
   WifiOff,
   X,
 } from 'lucide-react';
-import { DEFAULT_ANDROID_APK_URL } from '../domain/appVersion';
+import {
+  DEFAULT_ANDROID_APK_URL,
+  isStaleApkUrl,
+  resolveEffectiveApkUrl,
+} from '../domain/appVersion';
 import { getWebsiteStrings } from '../domain/i18nWebsite';
 import type { PaidPlanTier } from '../domain/monetization';
 import { Language, ThemeMode } from '../domain/types';
@@ -69,9 +73,21 @@ export function DownloadWebsitePage({
   const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
   const [coverFailed, setCoverFailed] = useState(false);
   const [copied, setCopied] = useState(false);
+  const copiedTimerRef = useRef<number | null>(null);
   const [showInstallGuide, setShowInstallGuide] = useState(false);
 
-  const configuredApkUrl = (import.meta.env.VITE_ANDROID_APK_URL ?? '').trim();
+  useEffect(() => {
+    return () => {
+      if (copiedTimerRef.current !== null) {
+        window.clearTimeout(copiedTimerRef.current);
+      }
+    };
+  }, []);
+
+  const configuredApkUrl = resolveEffectiveApkUrl(
+    import.meta.env.VITE_ANDROID_APK_URL,
+    ''
+  );
   const [apkUrl, setApkUrl] = useState(configuredApkUrl || DEFAULT_ANDROID_APK_URL);
 
   useEffect(() => {
@@ -83,8 +99,9 @@ export function DownloadWebsitePage({
           '../firebase/supportAndGiftsService'
         );
         const releaseCfg = await fetchAppReleaseConfig(forceRefresh);
-        if (!cancelled && releaseCfg?.apkUrl) {
-          setApkUrl(releaseCfg.apkUrl);
+        const validUrl = resolveEffectiveApkUrl(releaseCfg?.apkUrl, '');
+        if (!cancelled && validUrl) {
+          setApkUrl(validUrl);
           return true;
         }
       } catch {
@@ -105,9 +122,17 @@ export function DownloadWebsitePage({
         const cachedStatus = getCached<{ available?: boolean; url?: string | null }>(
           APK_STATUS_CACHE_KEY
         );
-        if (cachedStatus?.available && typeof cachedStatus.url === 'string' && cachedStatus.url) {
+        if (
+          cachedStatus?.available &&
+          typeof cachedStatus.url === 'string' &&
+          cachedStatus.url &&
+          !isStaleApkUrl(cachedStatus.url)
+        ) {
           if (!cancelled) setApkUrl(cachedStatus.url);
           return;
+        }
+        if (cachedStatus && isStaleApkUrl(cachedStatus.url)) {
+          invalidateCache(APK_STATUS_CACHE_KEY);
         }
       }
 
@@ -116,9 +141,10 @@ export function DownloadWebsitePage({
         const data = res.ok
           ? ((await res.json()) as { available?: boolean; url?: string | null } | null)
           : null;
-        if (!cancelled && data?.available && typeof data.url === 'string' && data.url) {
-          setCached(APK_STATUS_CACHE_KEY, data, APK_STATUS_TTL_MS);
-          setApkUrl(data.url);
+        const validUrl = resolveEffectiveApkUrl(data?.url, '');
+        if (!cancelled && data?.available && validUrl) {
+          setCached(APK_STATUS_CACHE_KEY, { ...data, url: validUrl }, APK_STATUS_TTL_MS);
+          setApkUrl(validUrl);
           return;
         }
       } catch {
@@ -201,7 +227,10 @@ export function DownloadWebsitePage({
     try {
       await navigator.clipboard.writeText(shareUrl);
       setCopied(true);
-      window.setTimeout(() => setCopied(false), 2400);
+      if (copiedTimerRef.current !== null) {
+        window.clearTimeout(copiedTimerRef.current);
+      }
+      copiedTimerRef.current = window.setTimeout(() => setCopied(false), 2400);
     } catch {
       // Ignore clipboard permission denials in restricted frames
     }

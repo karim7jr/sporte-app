@@ -14,7 +14,6 @@ export const EXERCISE_CATALOG: Exercise[] = [
       ar: 'ثبّت لوحي الكتف للخلف والأسفل وأنزل البار إلى منتصف الصدر بتحكم.',
       en: 'Retract shoulder blades, lower with control to mid-chest, drive feet into the floor.',
     },
-    videoId: 'zHpGwN-kd5E',
   },
   {
     id: 'incline_db_press',
@@ -29,7 +28,6 @@ export const EXERCISE_CATALOG: Exercise[] = [
       ar: 'زاوية البنش 30 درجة مع مرفقين بزاوية 45 درجة لحماية الكتف.',
       en: 'Set bench to 30°, keep elbows tucked at 45°, control the bottom stretch.',
     },
-    videoId: 'OC7Qs_SAO2E',
   },
   {
     id: 'cable_chest_fly',
@@ -44,7 +42,6 @@ export const EXERCISE_CATALOG: Exercise[] = [
       ar: 'حافظ على انحناء طفيف في المرفق واعصر الصدر في نهاية الحركة.',
       en: 'Maintain a soft elbow bend and pause briefly at peak contraction.',
     },
-    videoId: 'I-Ue34qLxc4',
   },
   {
     id: 'barbell_row',
@@ -59,7 +56,6 @@ export const EXERCISE_CATALOG: Exercise[] = [
       ar: 'حافظ على استقامة الظهر واسحب البار نحو أسفل البطن بالمرفقين.',
       en: 'Brace core with flat spine and pull bar toward lower ribs using elbows.',
     },
-    videoId: 'HRo7m_Dfpxw',
   },
   {
     id: 'lat_pulldown',
@@ -74,7 +70,6 @@ export const EXERCISE_CATALOG: Exercise[] = [
       ar: 'اسحب نحو أعلى الصدر مع دفع الكتفين للأسفل وتجنب التأرجح.',
       en: 'Drive elbows down toward hips, bring bar to upper chest without swinging.',
     },
-    videoId: 'SALxEARiMkw',
   },
   {
     id: 'seated_cable_row',
@@ -89,7 +84,6 @@ export const EXERCISE_CATALOG: Exercise[] = [
       ar: 'مد الذراعين بالكامل للأمام دون تقويس أسفل الظهر ثم اسحب للبطن.',
       en: 'Allow a controlled scapular stretch forward, then pull cleanly to navel.',
     },
-    videoId: 'CsROhQ1onAg',
   },
   {
     id: 'back_squat',
@@ -104,7 +98,6 @@ export const EXERCISE_CATALOG: Exercise[] = [
       ar: 'خذ نفساً عميقاً في البطن وانزل حتى يوازي الفخذ الأرض مع ثبات الركبتين.',
       en: 'Brace core before descending, hit parallel depth, and drive through mid-foot.',
     },
-    videoId: 'gcNh17Ckjgg',
   },
   {
     id: 'romanian_deadlift',
@@ -119,7 +112,6 @@ export const EXERCISE_CATALOG: Exercise[] = [
       ar: 'ادفع الحوض للخلف مع بقاء البار ملاصقاً للساقين حتى تشعر بشد الخلفيات.',
       en: 'Hinge hips back while keeping the bar close to shins until hamstrings load.',
     },
-    videoId: 'owVLUSvp80U',
   },
   {
     id: 'leg_press',
@@ -134,7 +126,6 @@ export const EXERCISE_CATALOG: Exercise[] = [
       ar: 'لا تفرد الركبتين بالكامل في الأعلى وحافظ على التصاق أسفل الظهر بالمقعد.',
       en: 'Keep lower back glued to the pad and stop just shy of knee lockout.',
     },
-    videoId: 'W1SD96lrudY',
   },
   {
     id: 'overhead_press',
@@ -149,7 +140,6 @@ export const EXERCISE_CATALOG: Exercise[] = [
       ar: 'شد عضلات البطن والأرداف واضغط البار للأعلى في خط مستقيم.',
       en: 'Squeeze glutes and abs tight, press vertically, and lock out overhead.',
     },
-    videoId: 'zeajWRXqWQ8',
   },
   {
     id: 'lateral_raise',
@@ -164,7 +154,6 @@ export const EXERCISE_CATALOG: Exercise[] = [
       ar: 'ارفع الدمبل بمستوى الكتف مع مرفقين مثنيين قليلاً ودون رفع الترابيس.',
       en: 'Lead with elbows up to shoulder height while keeping traps relaxed.',
     },
-    videoId: '-hyAJdSFzT4',
   },
   {
     id: 'face_pull',
@@ -179,7 +168,6 @@ export const EXERCISE_CATALOG: Exercise[] = [
       ar: 'اسحب الحبل نحو الجبهة مع تدوير المعصمين للخارج لتقوية الكتف الخلفي.',
       en: 'Pull rope toward forehead with external rotation at the finish.',
     },
-    videoId: 'rep-qVOkqgk',
   },
   {
     id: 'barbell_curl',
@@ -194,7 +182,6 @@ export const EXERCISE_CATALOG: Exercise[] = [
       ar: 'ثبّت المرفقين بجانب الجسم وتحكم بالنزول لمدة ثانيتين.',
       en: 'Pin elbows by your sides and use a controlled 2-second eccentric.',
     },
-    videoId: 'kwG2ipFRgfo',
   },
   {
     id: 'triceps_pushdown',
@@ -209,7 +196,6 @@ export const EXERCISE_CATALOG: Exercise[] = [
       ar: 'ثبّت العضدين بجانب الجذع وافرد الساعدين بالكامل للأسفل.',
       en: 'Keep upper arms stationary and extend forearms fully at the bottom.',
     },
-    videoId: '6DOMUpNJwEM',
   },
   {
     id: 'hanging_leg_raise',
@@ -224,7 +210,6 @@ export const EXERCISE_CATALOG: Exercise[] = [
       ar: 'لف الحوض للأعلى عند رفع الركبتين أو الساقين وتجنب التأرجح.',
       en: 'Posteriorly tilt pelvis at the top and lower smoothly without swinging.',
     },
-    videoId: 'vwl68EF9M2Q',
   },
   // No-Equipment Home Exercises (Bodyweight)
   {
@@ -240,7 +225,6 @@ export const EXERCISE_CATALOG: Exercise[] = [
       ar: 'شد البطن والأرداف واجعل الجسم في خط مستقيم مع نزول الصدر قرب الأرض.',
       en: 'Brace core and glutes in a straight plank line and lower chest near the floor.',
     },
-    videoId: 'IODxDxX7oi4',
   },
   {
     id: 'home_incline_pushups',
@@ -255,7 +239,6 @@ export const EXERCISE_CATALOG: Exercise[] = [
       ar: 'ارفع القدمين على كرسي أو أريكة ثابتة لزيادة التركيز على أعلى الصدر.',
       en: 'Elevate feet on a sturdy chair or sofa to target the upper chest.',
     },
-    videoId: 'SKPab2YC8BE',
   },
   {
     id: 'home_superman',
@@ -270,7 +253,6 @@ export const EXERCISE_CATALOG: Exercise[] = [
       ar: 'استلقِ على البطن وارفع الصدر والذراعين معاً مع عصر عضلات الظهر ثانيتين.',
       en: 'Lie prone, lift chest and arms together, and squeeze upper/lower back for 2 seconds.',
     },
-    videoId: 'z6PJMT2y8GQ',
   },
   {
     id: 'home_prone_ytw',
@@ -285,7 +267,6 @@ export const EXERCISE_CATALOG: Exercise[] = [
       ar: 'اضغط لوحي الكتف للخلف والأسفل وارفع الذراعين بشكل Y ثم T ثم W بدون أوزان.',
       en: 'Retract shoulder blades and raise arms into Y, T, and W positions with control.',
     },
-    videoId: '4f7T8L3b4R8',
   },
   {
     id: 'home_air_squat',
@@ -300,7 +281,6 @@ export const EXERCISE_CATALOG: Exercise[] = [
       ar: 'افتح القدمين بعرض الكتفين وانزل بعمق مع دفع الركبتين للخارج قليلاً.',
       en: 'Feet shoulder-width apart, sit hips back to parallel, keep chest tall.',
     },
-    videoId: 'aclHkVaku9U',
   },
   {
     id: 'home_reverse_lunge',
@@ -315,7 +295,6 @@ export const EXERCISE_CATALOG: Exercise[] = [
       ar: 'ارجع خطوة للخلف مع ثبات الركبة الأمامية فوق الكاحل ثم ادفع بكعب القدم.',
       en: 'Step back cleanly, keep front knee stacked over ankle, and drive through the heel.',
     },
-    videoId: 'xrPteyQLGAo',
   },
   {
     id: 'home_glute_bridge',
@@ -330,7 +309,6 @@ export const EXERCISE_CATALOG: Exercise[] = [
       ar: 'ادفع بالكعبين وارفع الحوض حتى يستقيم الجذع مع عصر عضلات الأرداف بالأعلى.',
       en: 'Drive through heels to lift hips until torso aligns, pausing at peak contraction.',
     },
-    videoId: 'wPM8icPu6H8',
   },
   {
     id: 'home_pike_pushup',
@@ -345,7 +323,6 @@ export const EXERCISE_CATALOG: Exercise[] = [
       ar: 'شكّل حرف V مقلوب بالجسم وأنزل الرأس بين اليدين ثم ادفع للأعلى.',
       en: 'Form an inverted V with hips high, lower head forward between hands, press up.',
     },
-    videoId: 'sposDXWEB0A',
   },
   {
     id: 'home_diamond_pushup',
@@ -360,7 +337,6 @@ export const EXERCISE_CATALOG: Exercise[] = [
       ar: 'قرّب اليدين أسفل منتصف الصدر ووجّه المرفقين للخلف لتفعيل الترايسبس.',
       en: 'Place hands close under mid-chest and keep elbows tucked back for triceps focus.',
     },
-    videoId: 'J0DnG1_S92I',
   },
   {
     id: 'home_plank',
@@ -375,7 +351,6 @@ export const EXERCISE_CATALOG: Exercise[] = [
       ar: 'ثبّت الساعدين تحت الكتفين وشد البطن دون هبوط أسفل الظهر (التكرار = ثانية).',
       en: 'Stack elbows under shoulders, brace core tight without sagging lower back (reps = sec).',
     },
-    videoId: 'ASdvN_XEl_c',
   },
   {
     id: 'home_mountain_climbers',
@@ -390,7 +365,6 @@ export const EXERCISE_CATALOG: Exercise[] = [
       ar: 'من وضعية البلانك اسحب الركبتين بالتبادل نحو الصدر بإيقاع سريع ومضبوط.',
       en: 'From a strong high plank, alternate driving knees toward chest at a brisk steady pace.',
     },
-    videoId: 'nmwgirgXLYM',
   },
   // Spine-Safe, Joint-Friendly Rehab & Low-Impact Fat-Loss Exercises
   {
@@ -406,7 +380,6 @@ export const EXERCISE_CATALOG: Exercise[] = [
       ar: 'على اليدين والركبتين: مد الذراع اليمنى مع الساق اليسرى أفقياً دون تقوّس أسفل الظهر واثبت 3 ثوانٍ.',
       en: 'On all fours, extend opposite arm and leg straight out with a neutral spine and hold 3 seconds.',
     },
-    videoId: 'wiFNA3sqjCA',
   },
   {
     id: 'rehab_dead_bug',
@@ -421,7 +394,6 @@ export const EXERCISE_CATALOG: Exercise[] = [
       ar: 'استلقِ على الظهر مع إلصاق أسفل الظهر بالأرض وأنزل ذراعاً وساقاً متعاكستين ببطء وتحكم.',
       en: 'Lie supine with lower back pressed gently to the floor; slowly lower opposite arm and leg.',
     },
-    videoId: '4XLEnwUr1d8',
   },
   {
     id: 'rehab_wall_sit',
@@ -436,7 +408,6 @@ export const EXERCISE_CATALOG: Exercise[] = [
       ar: 'أسند الظهر بالكامل على الحائط وانزل بزاوية مريحة لا تسبب ألم ركبة (التكرار = ثانية).',
       en: 'Press back flat against wall and slide to a pain-free knee angle above 90° (reps = sec).',
     },
-    videoId: 'y-wV4Venusw',
   },
   {
     id: 'rehab_wall_pushup',
@@ -451,7 +422,6 @@ export const EXERCISE_CATALOG: Exercise[] = [
       ar: 'قف أمام الحائط مع إبقاء المرفقين بزاوية 45 درجة واضغط ببطء دون إجهاد الكتف أو الرقبة.',
       en: 'Stand facing a wall, elbows tucked at 45°, press smoothly without shrugging shoulders.',
     },
-    videoId: 'a6YHbXD2XlU',
   },
   {
     id: 'rehab_wall_angel',
@@ -466,7 +436,6 @@ export const EXERCISE_CATALOG: Exercise[] = [
       ar: 'أسند الرأس والظهر والمرفقين على الحائط وارفع الذراعين للأعلى ببطء مع خفض الكتفين.',
       en: 'Keep head, upper back, and wrists lightly on the wall while sliding arms overhead smoothly.',
     },
-    videoId: 'M_ooIhKYs7c',
   },
   {
     id: 'rehab_step_march',
@@ -481,7 +450,6 @@ export const EXERCISE_CATALOG: Exercise[] = [
       ar: 'ارفع الركبتين بالتبادل بإيقاع مريح مع تنفس منتظم دون قفز لحماية القلب والمفاصل (التكرار = ثانية).',
       en: 'March steadily in place with natural breathing and zero jumping impact (reps = sec).',
     },
-    videoId: 'fcN37TxBE_s',
   },
   // Additional Gym & Bodyweight Exercises (Expanding Catalog Beyond 50)
   {
@@ -497,7 +465,6 @@ export const EXERCISE_CATALOG: Exercise[] = [
       ar: 'أنزل الدمبل بمحاذاة منتصف الصدر بمدى حركي كامل ثم ادفع للأعلى مع ثبات لوحي الكتف.',
       en: 'Lower dumbbells beside mid-chest for a full stretch, then press up with stable shoulder blades.',
     },
-    videoId: '',
   },
   {
     id: 'chest_dip',
@@ -512,7 +479,6 @@ export const EXERCISE_CATALOG: Exercise[] = [
       ar: 'مل بالجذع للأمام قليلاً وانزل حتى يصبح العضد موازياً للأرض دون إجهاد الكتف.',
       en: 'Lean torso slightly forward and lower until upper arms reach parallel without shoulder roll.',
     },
-    videoId: '',
   },
   {
     id: 'pec_deck_fly',
@@ -527,7 +493,6 @@ export const EXERCISE_CATALOG: Exercise[] = [
       ar: 'اضبط المقعد بحيث تكون القبضتان بمستوى الصدر واجمع الذراعين ببطء مع عصر الصدر.',
       en: 'Align handles with mid-chest, bring arms together smoothly, and squeeze the pecs at center.',
     },
-    videoId: '',
   },
   {
     id: 'decline_barbell_press',
@@ -542,7 +507,6 @@ export const EXERCISE_CATALOG: Exercise[] = [
       ar: 'ثبّت الساقين جيداً وأنزل البار نحو أسفل الصدر بتحكم ثم ادفع باستقامة.',
       en: 'Secure feet under pads, lower bar smoothly to lower chest, and press cleanly to lockout.',
     },
-    videoId: '',
   },
   {
     id: 'pull_ups',
@@ -557,7 +521,6 @@ export const EXERCISE_CATALOG: Exercise[] = [
       ar: 'اسحب الصدر نحو العقلة بخفض الكتفين للأسفل وتجنب أرجحة الساقين.',
       en: 'Drive chest toward the bar by depressing shoulder blades and keeping legs quiet.',
     },
-    videoId: '',
   },
   {
     id: 'single_arm_db_row',
@@ -572,7 +535,6 @@ export const EXERCISE_CATALOG: Exercise[] = [
       ar: 'أسند اليد والركبة على البنش واسحب الدمبل نحو الحوض لإشراك عضلات المجنص.',
       en: 'Brace hand and knee on bench, pull dumbbell toward hip pocket to engage the lats.',
     },
-    videoId: '',
   },
   {
     id: 't_bar_row',
@@ -587,7 +549,6 @@ export const EXERCISE_CATALOG: Exercise[] = [
       ar: 'ألصق الصدر بالوسادة واسحب المرفقين للخلف لعصر منتصف الظهر بأمان.',
       en: 'Keep chest anchored to pad and drive elbows back to squeeze mid-back musculature.',
     },
-    videoId: '',
   },
   {
     id: 'straight_arm_pulldown',
@@ -602,7 +563,6 @@ export const EXERCISE_CATALOG: Exercise[] = [
       ar: 'حافظ على ثبات المرفقين شبه مفرودين واسحب البار من مستوى الرأس نحو الفخذين.',
       en: 'Lock soft elbow angle and sweep bar from head height down to thighs using lats.',
     },
-    videoId: '',
   },
   {
     id: 'inverted_row',
@@ -617,7 +577,6 @@ export const EXERCISE_CATALOG: Exercise[] = [
       ar: 'حافظ على استقامة الجسم مثل البلانك واسحب الصدر نحو البار المثبت.',
       en: 'Hold a rigid plank line and pull chest up to meet the fixed bar.',
     },
-    videoId: '',
   },
   {
     id: 'bulgarian_split_squat',
@@ -632,7 +591,6 @@ export const EXERCISE_CATALOG: Exercise[] = [
       ar: 'ضع مشط القدم الخلفية على البنش وانزل عمودياً على الساق الأمامية بتوازن.',
       en: 'Rest rear foot laces on bench and descend smoothly over front mid-foot.',
     },
-    videoId: '',
   },
   {
     id: 'leg_extension',
@@ -647,7 +605,6 @@ export const EXERCISE_CATALOG: Exercise[] = [
       ar: 'اضبط مسند الكاحل فوق القدم وارفع الساقين بتحكم مع تثبيت ثانية في الأعلى.',
       en: 'Align pad just above ankles, extend knees smoothly, and pause 1 second at top.',
     },
-    videoId: '',
   },
   {
     id: 'lying_leg_curl',
@@ -662,7 +619,6 @@ export const EXERCISE_CATALOG: Exercise[] = [
       ar: 'ثبّت الحوض على المقعد واسحب الوسادة نحو الأرداف دون رفع أسفل الظهر.',
       en: 'Keep hips pressed into bench and curl pad toward glutes without arching lower back.',
     },
-    videoId: '',
   },
   {
     id: 'standing_calf_raise',
@@ -677,7 +633,6 @@ export const EXERCISE_CATALOG: Exercise[] = [
       ar: 'انزل بالكعب لمدى إطالة كامل ثانيتين ثم اصعد على أمشاط القدمين بأقصى انقباض.',
       en: 'Pause 2 seconds in full bottom stretch, then rise onto balls of feet forcefully.',
     },
-    videoId: '',
   },
   {
     id: 'seated_db_shoulder_press',
@@ -692,7 +647,6 @@ export const EXERCISE_CATALOG: Exercise[] = [
       ar: 'اجلس بظهر مستند ومرفقين للأمام قليلاً واضغط الدمبل للأعلى دون تقويس الظهر.',
       en: 'Keep elbows slightly forward of torso and press vertically without flaring ribs.',
     },
-    videoId: '',
   },
   {
     id: 'arnold_press',
@@ -707,7 +661,6 @@ export const EXERCISE_CATALOG: Exercise[] = [
       ar: 'ابدأ براحتي اليد للوجه ثم دوّر المعصمين للخارج أثناء الدفع فوق الرأس بسلاسة.',
       en: 'Start palms facing in at shoulder level and rotate smoothly as you press overhead.',
     },
-    videoId: '',
   },
   {
     id: 'cable_lateral_raise',
@@ -722,7 +675,6 @@ export const EXERCISE_CATALOG: Exercise[] = [
       ar: 'ثبّت البكرة بمستوى المعصم وارفع الذراع جانباً بشد مستمر دون رفع الكتف.',
       en: 'Set pulley at wrist height and sweep arm out smoothly under continuous tension.',
     },
-    videoId: '',
   },
   {
     id: 'reverse_pec_deck',
@@ -737,7 +689,6 @@ export const EXERCISE_CATALOG: Exercise[] = [
       ar: 'واجه المقعد واسحب الذراعين للخلف بقوس واسع للتركيز على الكتف الخلفي.',
       en: 'Face the pad and sweep arms back in a wide arc using rear delts, not traps.',
     },
-    videoId: '',
   },
   {
     id: 'incline_db_curl',
@@ -752,7 +703,6 @@ export const EXERCISE_CATALOG: Exercise[] = [
       ar: 'اجلس على بنش بزاوية 45 درجة مع بقاء المرفقين خلف الجذع لإطالة الرأس الطويل.',
       en: 'Sit on a 45° incline bench letting arms hang vertically for a deep bicep stretch.',
     },
-    videoId: '',
   },
   {
     id: 'hammer_curl',
@@ -767,7 +717,6 @@ export const EXERCISE_CATALOG: Exercise[] = [
       ar: 'حافظ على اتجاه راحتي اليد للداخل وارفع الدمبل بتحكم لتقوية البايسبس والساعد.',
       en: 'Keep neutral palms facing each other and curl smoothly without shoulder sway.',
     },
-    videoId: '',
   },
   {
     id: 'overhead_cable_triceps_ext',
@@ -782,7 +731,6 @@ export const EXERCISE_CATALOG: Exercise[] = [
       ar: 'امسك الحبل فوق الرأس مع ثبات المرفقين للأمام وافرد الساعدين بالكامل.',
       en: 'Lock upper arms near ears and extend elbows overhead for peak long-head stretch.',
     },
-    videoId: '',
   },
   {
     id: 'skull_crusher',
@@ -797,7 +745,6 @@ export const EXERCISE_CATALOG: Exercise[] = [
       ar: 'أنزل البار بتحكم خلف الجبهة مع بقاء المرفقين متجهين للأعلى ثم افرد الذراعين.',
       en: 'Lower bar behind forehead with steady elbows, then extend triceps smoothly.',
     },
-    videoId: '',
   },
   {
     id: 'cable_crunch',
@@ -812,7 +759,6 @@ export const EXERCISE_CATALOG: Exercise[] = [
       ar: 'ثبّت الحوض واثنِ العمود الفقري العلوي للأسفل بعصر عضلات البطن دون سحب بالذراعين.',
       en: 'Keep hips stationary and flex spine downward using abs rather than arm strength.',
     },
-    videoId: '',
   },
   {
     id: 'russian_twist',
@@ -827,7 +773,6 @@ export const EXERCISE_CATALOG: Exercise[] = [
       ar: 'اجلس بزاوية 45 درجة مع شد البطن ودوّر الصدر يميناً ويساراً بتحكم دون استدارة الظهر.',
       en: 'Lean torso 45° with braced core and rotate ribcage smoothly side to side.',
     },
-    videoId: '',
   },
   {
     id: 'ab_wheel_rollout',
@@ -842,7 +787,6 @@ export const EXERCISE_CATALOG: Exercise[] = [
       ar: 'شد البطن والأرداف وتدحرج للأمام بقدر ما تستطيع مع إبقاء أسفل الظهر محايداً.',
       en: 'Brace abs and glutes, roll forward under control without letting lower back sag.',
     },
-    videoId: '',
   },
 ];
 

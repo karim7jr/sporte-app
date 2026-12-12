@@ -174,6 +174,15 @@ export function ProMembershipModal({
   const [creatingGift, setCreatingGift] = useState(false);
   const [adminGiftError, setAdminGiftError] = useState<string | null>(null);
   const [copiedGiftCode, setCopiedGiftCode] = useState<string | null>(null);
+  const copiedGiftTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copiedGiftTimerRef.current !== null) {
+        window.clearTimeout(copiedGiftTimerRef.current);
+      }
+    };
+  }, []);
 
   const loadAdminGifts = useCallback(async () => {
     if (!isAdmin) return;
@@ -550,7 +559,10 @@ export function ProMembershipModal({
     try {
       await navigator.clipboard.writeText(code);
       setCopiedGiftCode(code);
-      window.setTimeout(() => setCopiedGiftCode(null), 2000);
+      if (copiedGiftTimerRef.current !== null) {
+        window.clearTimeout(copiedGiftTimerRef.current);
+      }
+      copiedGiftTimerRef.current = window.setTimeout(() => setCopiedGiftCode(null), 2000);
     } catch {
       // Ignore clipboard failure
     }

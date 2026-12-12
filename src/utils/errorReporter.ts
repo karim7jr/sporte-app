@@ -24,6 +24,19 @@ function sanitizeErrorText(raw: unknown, maxLen: number): string {
     .slice(0, maxLen);
 }
 
+function isIgnoredRuntimeNoise(message: string, stack: string): boolean {
+  const combined = `${message} ${stack}`;
+  if (
+    /WebSocket closed without opened/i.test(combined) ||
+    /@vite\/client/i.test(combined) ||
+    /ResizeObserver loop/i.test(combined) ||
+    /chrome-extension:\/\/|moz-extension:\/\//i.test(combined)
+  ) {
+    return true;
+  }
+  return false;
+}
+
 export function reportClientError(
   kind: ClientErrorKind,
   err: unknown,
@@ -38,13 +51,14 @@ export function reportClientError(
   const message = sanitizeErrorText(err, 300);
   if (!message) return;
 
+  const stackRaw =
+    extraStack || (err instanceof Error ? err.stack ?? '' : '');
+  if (isIgnoredRuntimeNoise(message, stackRaw)) return;
+
   const dedupeKey = `${kind}:${message}`;
   if (seenMessages.has(dedupeKey)) return;
   seenMessages.add(dedupeKey);
   sentCount += 1;
-
-  const stackRaw =
-    extraStack || (err instanceof Error ? err.stack ?? '' : '');
   const payload = JSON.stringify({
     kind,
     message,

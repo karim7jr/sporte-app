@@ -479,10 +479,51 @@ function classifyGeminiError(err: unknown): {
   };
 }
 
+function parseSemverTuple(version: string | null | undefined): [number, number, number] {
+  if (!version) return [0, 0, 0];
+  const cleaned = version.trim().replace(/^v/i, '').split(/[-+]/)[0] ?? '';
+  const parts = cleaned.split('.');
+  const major = Number.parseInt(parts[0] ?? '0', 10);
+  const minor = Number.parseInt(parts[1] ?? '0', 10);
+  const patch = Number.parseInt(parts[2] ?? '0', 10);
+  return [
+    Number.isFinite(major) && major > 0 ? major : 0,
+    Number.isFinite(minor) && minor > 0 ? minor : 0,
+    Number.isFinite(patch) && patch > 0 ? patch : 0,
+  ];
+}
+
+function compareSemverStrings(
+  a: string | null | undefined,
+  b: string | null | undefined
+): -1 | 0 | 1 {
+  const [aMaj, aMin, aPat] = parseSemverTuple(a);
+  const [bMaj, bMin, bPat] = parseSemverTuple(b);
+  if (aMaj !== bMaj) return aMaj > bMaj ? 1 : -1;
+  if (aMin !== bMin) return aMin > bMin ? 1 : -1;
+  if (aPat !== bPat) return aPat > bPat ? 1 : -1;
+  return 0;
+}
+
+export function isStaleApkUrl(
+  url: string | null | undefined,
+  minVersion = APP_VERSION
+): boolean {
+  if (!url) return false;
+  const match =
+    url.match(/\/releases\/download\/v(\d+\.\d+\.\d+)\//i) ??
+    url.match(/\/v(\d+\.\d+\.\d+)\//i);
+  const embeddedVersion = match?.[1];
+  if (!embeddedVersion) return false;
+  return compareSemverStrings(embeddedVersion, minVersion) < 0;
+}
+
 export function getConfiguredEnvApkUrl(): string {
   const primary = (process.env.VITE_ANDROID_APK_URL ?? '').trim();
-  if (primary) return primary;
-  return (process.env.ANDROID_APK_URL ?? '').trim();
+  if (primary && !isStaleApkUrl(primary, APP_VERSION)) return primary;
+  const secondary = (process.env.ANDROID_APK_URL ?? '').trim();
+  if (secondary && !isStaleApkUrl(secondary, APP_VERSION)) return secondary;
+  return '';
 }
 
 function findHostedApkPath(rootDir: string): string | null {

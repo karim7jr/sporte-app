@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Check, Dumbbell, Home, Play, PlayCircle, Plus, Search } from 'lucide-react';
+import { Box, Check, Dumbbell, Home, Play, Plus, Search } from 'lucide-react';
 import {
   EXERCISE_CATALOG,
   WORKOUT_TEMPLATES,
@@ -237,7 +237,7 @@ export function CatalogTab({
                       onClick={() => onWatchVideo(exercise)}
                       className="pressable min-h-[44px] px-3.5 py-2 rounded-xl border border-slate-200 bg-slate-50 dm-btn-secondary hover:bg-slate-100 text-slate-800 dark:text-slate-100 text-xs font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0"
                     >
-                      <PlayCircle className="w-4 h-4 text-teal-600 dark:text-teal-400" />
+                      <Box className="w-4 h-4 text-teal-600 dark:text-teal-400" />
                       <span>{t.watchVideo}</span>
                     </button>
 

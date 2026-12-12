@@ -177,20 +177,6 @@ export default defineConfig(() => {
                 },
               },
             },
-            {
-              urlPattern: /^https:\/\/i\.ytimg\.com\/.*/i,
-              handler: 'StaleWhileRevalidate',
-              options: {
-                cacheName: 'yt-thumbnails-cache',
-                expiration: {
-                  maxEntries: 40,
-                  maxAgeSeconds: 60 * 60 * 24 * 30,
-                },
-                cacheableResponse: {
-                  statuses: [0, 200],
-                },
-              },
-            },
           ],
         },
         // Use /dev-sw.js in dev mode instead of vite-plugin-pwa's HMR-dependent
@@ -274,6 +260,7 @@ export default defineConfig(() => {
       dedupe: ['react', 'react-dom', 'react/jsx-runtime', 'react/jsx-dev-runtime'],
     },
     optimizeDeps: {
+      noDiscovery: true,
       include: [
         'react',
         'react-dom',
@@ -285,6 +272,9 @@ export default defineConfig(() => {
         'firebase/app',
         'firebase/auth',
         'firebase/firestore',
+        'three',
+        'three/examples/jsm/controls/OrbitControls.js',
+        'three/examples/jsm/environments/RoomEnvironment.js',
       ],
     },
     build: {
@@ -318,6 +308,11 @@ export default defineConfig(() => {
                 name: 'charts-vendor',
                 test: /[\\/]node_modules[\\/](recharts|d3-.*|victory-vendor)[\\/]/,
                 priority: 20,
+              },
+              {
+                name: 'three-vendor',
+                test: /[\\/]node_modules[\\/]three[\\/]/,
+                priority: 18,
               },
             ],
           },

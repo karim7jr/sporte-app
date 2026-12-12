@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { User } from 'firebase/auth';
 import {
   BookOpen,
@@ -17,61 +17,62 @@ import { OfflineSyncBanner } from './components/OfflineSyncBanner';
 import type { ProfileSectionMode } from './components/ProfileTab';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import type { WorkoutWorkspaceMode } from './components/WorkoutTab';
+import { lazyWithRetry } from './utils/lazyWithRetry';
 
-const RestTimerBar = lazy(() =>
+const RestTimerBar = lazyWithRetry(() =>
   import('./components/RestTimerBar').then((m) => ({ default: m.RestTimerBar }))
 );
 
-const ApkAuthScreen = lazy(() =>
+const ApkAuthScreen = lazyWithRetry(() =>
   import('./components/ApkAuthScreen').then((m) => ({ default: m.ApkAuthScreen }))
 );
-const AppUpdateModal = lazy(() =>
+const AppUpdateModal = lazyWithRetry(() =>
   import('./components/AppUpdateModal').then((m) => ({ default: m.AppUpdateModal }))
 );
-const CatalogTab = lazy(() =>
+const CatalogTab = lazyWithRetry(() =>
   import('./components/CatalogTab').then((m) => ({ default: m.CatalogTab }))
 );
-const CoachTab = lazy(() =>
+const CoachTab = lazyWithRetry(() =>
   import('./components/CoachTab').then((m) => ({ default: m.CoachTab }))
 );
-const DeleteAccountPage = lazy(() =>
+const DeleteAccountPage = lazyWithRetry(() =>
   import('./components/CompliancePages').then((m) => ({
     default: m.DeleteAccountPage,
   }))
 );
-const DownloadWebsitePage = lazy(() =>
+const DownloadWebsitePage = lazyWithRetry(() =>
   import('./components/DownloadWebsitePage').then((m) => ({
     default: m.DownloadWebsitePage,
   }))
 );
-const ExerciseVideoModal = lazy(() =>
+const ExerciseVideoModal = lazyWithRetry(() =>
   import('./components/ExerciseVideoModal').then((m) => ({
     default: m.ExerciseVideoModal,
   }))
 );
-const PrivacyPolicyPage = lazy(() =>
+const PrivacyPolicyPage = lazyWithRetry(() =>
   import('./components/CompliancePages').then((m) => ({
     default: m.PrivacyPolicyPage,
   }))
 );
-const ProfileTab = lazy(() =>
+const ProfileTab = lazyWithRetry(() =>
   import('./components/ProfileTab').then((m) => ({ default: m.ProfileTab }))
 );
-const ProMembershipModal = lazy(() =>
+const ProMembershipModal = lazyWithRetry(() =>
   import('./components/ProMembershipModal').then((m) => ({
     default: m.ProMembershipModal,
   }))
 );
-const SmartAssistantDrawer = lazy(() =>
+const SmartAssistantDrawer = lazyWithRetry(() =>
   import('./components/SmartAssistantDrawer').then((m) => ({
     default: m.SmartAssistantDrawer,
   }))
 );
-const SupportModal = lazy(() =>
+const SupportModal = lazyWithRetry(() =>
   import('./components/SupportModal').then((m) => ({ default: m.SupportModal }))
 );
 import { TodayTab } from './components/TodayTab';
-const WorkoutTab = lazy(() =>
+const WorkoutTab = lazyWithRetry(() =>
   import('./components/WorkoutTab').then((m) => ({ default: m.WorkoutTab }))
 );
 

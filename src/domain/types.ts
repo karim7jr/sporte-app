@@ -37,7 +37,7 @@ export interface Exercise {
   repRangeMin: number;
   repRangeMax: number;
   cues: BilingualText;
-  videoId: string;
+  videoId?: string;
 }
 
 export interface SetLog {

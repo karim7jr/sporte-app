@@ -16,14 +16,29 @@ interface UseSmartRemindersParams {
   onUpdateSettings: (patch: Partial<ReminderSettings>) => void;
 }
 
+let sharedReminderAudioCtx: AudioContext | null = null;
+
+function getSharedReminderAudioContext(): AudioContext | null {
+  if (typeof window === 'undefined') return null;
+  if (sharedReminderAudioCtx && sharedReminderAudioCtx.state !== 'closed') {
+    return sharedReminderAudioCtx;
+  }
+  const AudioCtx =
+    window.AudioContext ||
+    (window as unknown as { webkitAudioContext?: typeof AudioContext })
+      .webkitAudioContext;
+  if (!AudioCtx) return null;
+  sharedReminderAudioCtx = new AudioCtx();
+  return sharedReminderAudioCtx;
+}
+
 function playReminderChime() {
   try {
-    const AudioCtx =
-      window.AudioContext ||
-      (window as unknown as { webkitAudioContext: typeof AudioContext })
-        .webkitAudioContext;
-    if (!AudioCtx) return;
-    const ctx = new AudioCtx();
+    const ctx = getSharedReminderAudioContext();
+    if (!ctx) return;
+    if (ctx.state === 'suspended') {
+      void ctx.resume().catch(() => {});
+    }
     [0, 0.18].forEach((offset, idx) => {
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();

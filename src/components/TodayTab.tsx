@@ -1,4 +1,4 @@
-import { FormEvent, lazy, Suspense, useMemo, useState } from 'react';
+import { FormEvent, Suspense, useMemo, useState } from 'react';
 import {
   Activity,
   BarChart3,
@@ -62,29 +62,30 @@ import { DailyFitnessTipCard } from './DailyFitnessTipCard';
 import { GoogleAdSenseBanner } from './GoogleAdSenseBanner';
 import { UnitToggle } from './UnitToggle';
 import { WaterTrackerCard } from './WaterTrackerCard';
+import { lazyWithRetry } from '../utils/lazyWithRetry';
 
-const AndroidHealthCard = lazy(() =>
+const AndroidHealthCard = lazyWithRetry(() =>
   import('./AndroidHealthCard').then((m) => ({ default: m.AndroidHealthCard }))
 );
-const DailyRecoveryCard = lazy(() =>
+const DailyRecoveryCard = lazyWithRetry(() =>
   import('./DailyRecoveryCard').then((m) => ({ default: m.DailyRecoveryCard }))
 );
-const MembershipSummaryCard = lazy(() =>
+const MembershipSummaryCard = lazyWithRetry(() =>
   import('./MembershipSummaryCard').then((m) => ({ default: m.MembershipSummaryCard }))
 );
-const RemindersCard = lazy(() =>
+const RemindersCard = lazyWithRetry(() =>
   import('./RemindersCard').then((m) => ({ default: m.RemindersCard }))
 );
-const WeeklyFrequencyCard = lazy(() =>
+const WeeklyFrequencyCard = lazyWithRetry(() =>
   import('./WeeklyFrequencyCard').then((m) => ({ default: m.WeeklyFrequencyCard }))
 );
-const WeeklyRpeChart = lazy(() =>
+const WeeklyRpeChart = lazyWithRetry(() =>
   import('./WeeklyRpeChart').then((m) => ({ default: m.WeeklyRpeChart }))
 );
-const WeeklyVolumeChart = lazy(() =>
+const WeeklyVolumeChart = lazyWithRetry(() =>
   import('./WeeklyVolumeChart').then((m) => ({ default: m.WeeklyVolumeChart }))
 );
-const WorkoutCalendarCard = lazy(() =>
+const WorkoutCalendarCard = lazyWithRetry(() =>
   import('./WorkoutCalendarCard').then((m) => ({ default: m.WorkoutCalendarCard }))
 );
 

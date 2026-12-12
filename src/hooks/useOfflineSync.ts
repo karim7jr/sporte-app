@@ -101,7 +101,8 @@ export function useOfflineSync({
         if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
           void navigator.serviceWorker
             .register('/dev-sw.js', { scope: '/' })
-            .then(() => {
+            .then((reg) => {
+              void reg.update().catch(() => {});
               if (!cancelled) setSwReady(true);
             })
             .catch(() => {

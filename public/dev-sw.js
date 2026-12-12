@@ -1,6 +1,6 @@
 const CATALOG_CACHE = 'strength-fitness-catalog-cache';
 const HISTORY_CACHE = 'strength-fitness-history-cache';
-const RUNTIME_CACHE = 'strength-fitness-runtime-v8';
+const RUNTIME_CACHE = 'strength-fitness-runtime-v9';
 
 self.addEventListener('install', () => {
   self.skipWaiting();
@@ -74,10 +74,15 @@ self.addEventListener('fetch', (event) => {
     url.origin === self.location.origin &&
     !url.pathname.startsWith('/@') &&
     !url.pathname.startsWith('/__') &&
+    !url.pathname.startsWith('/src/') &&
+    !url.pathname.startsWith('/node_modules/') &&
     !url.pathname.startsWith('/api/') &&
     !url.pathname.startsWith('/downloads/') &&
     !url.pathname.startsWith('/.well-known/') &&
     !url.pathname.startsWith('/google') &&
+    !url.searchParams.has('v') &&
+    !url.searchParams.has('t') &&
+    !url.searchParams.has('import') &&
     url.pathname !== '/robots.txt' &&
     url.pathname !== '/sitemap.xml' &&
     !url.pathname.endsWith('.apk')

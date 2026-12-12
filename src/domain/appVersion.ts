@@ -80,3 +80,33 @@ export function isNewerVersion(
     candidateBuildCode > currentBuildCode
   );
 }
+
+export function extractApkUrlVersion(url: string | null | undefined): string | null {
+  if (!url) return null;
+  const match =
+    url.match(/\/releases\/download\/v(\d+\.\d+\.\d+)\//i) ??
+    url.match(/\/v(\d+\.\d+\.\d+)\//i);
+  return match?.[1] ?? null;
+}
+
+export function isStaleApkUrl(
+  url: string | null | undefined,
+  minVersion = APP_VERSION
+): boolean {
+  const embeddedVersion = extractApkUrlVersion(url);
+  if (!embeddedVersion) return false;
+  return compareSemver(embeddedVersion, minVersion) < 0;
+}
+
+export function resolveEffectiveApkUrl(
+  rawUrl: string | null | undefined,
+  fallbackUrl = DEFAULT_ANDROID_APK_URL,
+  minVersion = APP_VERSION
+): string {
+  const trimmed = (rawUrl ?? '').trim();
+  if (!trimmed || isStaleApkUrl(trimmed, minVersion)) {
+    return fallbackUrl;
+  }
+  return trimmed;
+}
+

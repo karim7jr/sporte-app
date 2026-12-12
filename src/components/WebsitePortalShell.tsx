@@ -1,16 +1,17 @@
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import { ensureWebsiteLanguageStrings } from '../domain/i18nWebsite';
 import type { PaidPlanTier } from '../domain/monetization';
 import { Language, ThemeMode } from '../domain/types';
 import { DownloadWebsitePage } from './DownloadWebsitePage';
+import { lazyWithRetry } from '../utils/lazyWithRetry';
 
-const LazyWebApp = lazy(() => import('../App'));
-const LazyCompliancePortal = lazy(() =>
+const LazyWebApp = lazyWithRetry(() => import('../App'));
+const LazyCompliancePortal = lazyWithRetry(() =>
   import('./CompliancePortalShell').then((m) => ({
     default: m.CompliancePortalShell,
   }))
 );
-const LazySupportModal = lazy(() =>
+const LazySupportModal = lazyWithRetry(() =>
   import('./SupportModal').then((m) => ({ default: m.SupportModal }))
 );
 

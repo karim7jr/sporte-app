@@ -385,7 +385,6 @@ export async function fetchAppReleaseConfig(
   } else {
     invalidateCache(APP_RELEASE_CACHE_KEY);
   }
-  const path = 'app_config/release';
   try {
     const snap = await getDoc(doc(db, 'app_config', 'release'));
     if (!snap.exists()) return null;
