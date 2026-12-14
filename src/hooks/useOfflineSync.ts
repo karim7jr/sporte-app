@@ -11,6 +11,10 @@ import {
   syncHistoryToServiceWorkerCache,
 } from '../offline/offlineCacheService';
 import { TraineeProgressDoc } from '../firebase/coachService';
+import {
+  attachAutoUpdateLifecycle,
+  checkLiveServerUpdateAndSyncSW,
+} from '../utils/swUpdateManager';
 
 interface UseOfflineSyncOptions {
   workoutHistory: SavedWorkoutSession[];
@@ -113,8 +117,17 @@ export function useOfflineSync({
         try {
           registerSW({
             immediate: true,
-            onRegisteredSW() {
+            onRegisteredSW(_swUrl, reg) {
+              if (reg) {
+                void reg.update().catch(() => {});
+              }
               if (!cancelled) setSwReady(true);
+            },
+            onNeedRefresh() {
+              void checkLiveServerUpdateAndSyncSW({
+                force: true,
+                allowAutoReload: true,
+              });
             },
             onOfflineReady() {
               if (!cancelled) setSwReady(true);
@@ -124,6 +137,8 @@ export function useOfflineSync({
           // Ignore registration issues in unsupported environments
         }
       }
+
+      void checkLiveServerUpdateAndSyncSW({ allowAutoReload: true });
 
       void syncCatalogToServiceWorkerCache().then((ok) => {
         if (ok && !cancelled) setCatalogCached(true);
@@ -160,8 +175,11 @@ export function useOfflineSync({
       window.addEventListener('load', scheduleIdleSetup, { once: true });
     }
 
+    const detachAutoUpdate = attachAutoUpdateLifecycle();
+
     return () => {
       cancelled = true;
+      detachAutoUpdate();
       if (typeof window !== 'undefined') {
         window.removeEventListener('load', scheduleIdleSetup);
         const win = window as Window & { cancelIdleCallback?: (id: number) => void };

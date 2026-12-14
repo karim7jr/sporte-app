@@ -4,6 +4,10 @@ import type { PaidPlanTier } from '../domain/monetization';
 import { Language, ThemeMode } from '../domain/types';
 import { DownloadWebsitePage } from './DownloadWebsitePage';
 import { lazyWithRetry } from '../utils/lazyWithRetry';
+import {
+  attachAutoUpdateLifecycle,
+  checkLiveServerUpdateAndSyncSW,
+} from '../utils/swUpdateManager';
 
 const LazyWebApp = lazyWithRetry(() => import('../App'));
 const LazyCompliancePortal = lazyWithRetry(() =>
@@ -90,7 +94,12 @@ export function WebsitePortalShell() {
       setView(detectPortalView());
     };
     window.addEventListener('popstate', onPopState);
-    return () => window.removeEventListener('popstate', onPopState);
+    const detachAutoUpdate = attachAutoUpdateLifecycle();
+    void checkLiveServerUpdateAndSyncSW({ allowAutoReload: true });
+    return () => {
+      window.removeEventListener('popstate', onPopState);
+      detachAutoUpdate();
+    };
   }, []);
 
   const toggleLanguage = async () => {

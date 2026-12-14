@@ -36,11 +36,11 @@ export const EN_WEBSITE = {
   navFeatures: 'Features',
   navInstall: 'How to Install',
   brandLine: 'Strength and fitness',
-  versionBadge: 'Version 2.1.0 — Latest',
-  metaLine: 'Version 2.1.0 · Free Developer Access Codes & 1-Month Trial · Support Center · Android & iOS',
+  versionBadge: 'Version 2.2.0 — Latest',
+  metaLine: 'Version 2.2.0 · Instant Auto-Updates · 3D Coach · Free Developer Codes · Android & iOS',
   heroTitle: 'Strength and fitness — Gym, Home Workouts, Nutrition & Run Tracker',
   heroSubtitle:
-    'Version 2.1.0 delivers 100% Free Access Codes, direct Developer Support for currency/billing/bugs, Weight-Loss tracks, Disc & Physical Rehab, no-equipment home workouts, 41 macro recipes, Bluetooth smartwatch & GPS run tracking, Gemini Smart Assistant, plus 1-month free trials for Athlete Pro and Coach Pro.',
+    'Version 2.2.0 delivers instant live web/app updates, interactive 3D exercise coach, 100% Free Access Codes, direct Developer Support, Weight-Loss tracks, Disc & Physical Rehab, no-equipment home workouts, 41 macro recipes, Bluetooth smartwatch & GPS run tracking, Gemini Smart Assistant, plus 1-month free trials for Athlete Pro and Coach Pro.',
   installLatestCta: 'Install App on Phone',
   downloadApkCta: 'Download Android APK',
   openWebAppCta: 'Launch App Now',
@@ -162,7 +162,7 @@ export const EN_WEBSITE = {
     meta: string;
     cta: string;
   }[],
-  whatsNewTitle: "What's New in Version 2.1.0",
+  whatsNewTitle: "What's New in Version 2.2.0",
   whatsNewSubtitle: 'Complete update featuring 100% Free Developer Access Codes, direct Support & Currency Help Center, Weight-Loss tracks, Disc Rehab, and 1-month free Pro trials.',
   whatsNewItems: [
     {
@@ -376,7 +376,7 @@ export const EN_WEBSITE = {
       desc: 'Open Strength and fitness from your home screen, sign in with Google, and activate a 1-month trial or enter a free access code.',
     },
   ] as readonly { step: string; title: string; desc: string }[],
-  footerCopyright: '© Strength and fitness · v2.1.0 — All rights reserved',
+  footerCopyright: '© Strength and fitness · v2.2.0 — All rights reserved',
   footerBackToApp: 'Open App',
   privacyPolicyLink: 'Privacy Policy',
   deleteAccountLink: 'Delete Account',

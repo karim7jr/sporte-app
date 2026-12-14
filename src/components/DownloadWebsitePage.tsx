@@ -43,7 +43,7 @@ import { Language, ThemeMode } from '../domain/types';
 import { usePWAInstall } from '../hooks/usePWAInstall';
 import { getCached, invalidateCache, setCached } from '../storage/smartCache';
 
-const APK_STATUS_CACHE_KEY = 'apk_status_v2';
+const APK_STATUS_CACHE_KEY = 'apk_status_v3';
 const APK_STATUS_TTL_MS = 5 * 60 * 1000;
 
 export type WebsiteAppSectionTarget =
@@ -154,7 +154,10 @@ export function DownloadWebsitePage({
       }
 
       try {
-        const res = await fetch('/api/apk-status');
+        const res = await fetch(`/api/apk-status?t=${Date.now()}`, {
+          cache: 'no-store',
+          headers: { 'Cache-Control': 'no-cache' },
+        });
         const data = res.ok
           ? ((await res.json()) as { available?: boolean; url?: string | null } | null)
           : null;
@@ -173,7 +176,7 @@ export function DownloadWebsitePage({
       }
     };
 
-    void loadApkUrl(false);
+    void loadApkUrl(true);
 
     const onReleaseUpdated = () => {
       void resolveFromFirestore(true).then((found) => {

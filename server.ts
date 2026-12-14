@@ -1003,8 +1003,9 @@ async function startServer() {
               'Cache-Control',
               'public, max-age=2592000, stale-while-revalidate=86400'
             );
-          } else if (/(sw\.js|manifest\.webmanifest|\.html)$/i.test(normalized)) {
-            res.setHeader('Cache-Control', 'no-cache, must-revalidate');
+          } else if (/(sw\.js|dev-sw\.js|workbox-.*\.js|manifest\.webmanifest|\.html)$/i.test(normalized)) {
+            res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+            res.setHeader('Pragma', 'no-cache');
           } else if (/(sitemap\.xml|robots\.txt)$/i.test(normalized)) {
             res.setHeader('Cache-Control', 'public, max-age=3600');
           }
@@ -1130,7 +1131,8 @@ async function startServer() {
           `    ${routePreloads}\n  </head>`
         );
       }
-      res.setHeader('Cache-Control', 'no-cache, must-revalidate');
+      res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+      res.setHeader('Pragma', 'no-cache');
       res.type('text/html; charset=utf-8').send(htmlWithAbsMeta);
     });
   }

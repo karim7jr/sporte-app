@@ -51,7 +51,7 @@ export const AR_STRINGS = {
       apkUrlConfigSubtitle:
         'ألصق رابط ملف الـ APK من GitHub Releases وسيظهر زر التحميل مباشرة على الموقع الرسمي (/download) وفي التطبيق دون إعادة بناء.',
       apkUrlLabel: 'رابط تحميل ملف APK (https://...)',
-      apkUrlPlaceholder: 'https://github.com/.../releases/download/v2.1.0/Strength-and-fitness.apk',
+      apkUrlPlaceholder: 'https://github.com/.../releases/download/v2.2.0/Strength-and-fitness.apk',
       apkVersionLabel: 'رقم إصدار APK',
       apkUrlSaveBtn: 'حفظ ونشر رابط التحميل',
       apkUrlSavingBtn: 'جارٍ الحفظ...',

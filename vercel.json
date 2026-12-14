@@ -64,11 +64,36 @@
       ]
     },
     {
-      "source": "/(sw\\.js|manifest\\.webmanifest|index\\.html)",
+      "source": "/(sw\\.js|dev-sw\\.js|workbox-.*\\.js|manifest\\.webmanifest|index\\.html)",
       "headers": [
         {
           "key": "Cache-Control",
-          "value": "no-cache, must-revalidate"
+          "value": "no-cache, no-store, must-revalidate"
+        },
+        {
+          "key": "CDN-Cache-Control",
+          "value": "no-store"
+        },
+        {
+          "key": "Pragma",
+          "value": "no-cache"
+        }
+      ]
+    },
+    {
+      "source": "/(|download|website|privacy-policy|privacy|delete-account)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-cache, no-store, must-revalidate"
+        },
+        {
+          "key": "CDN-Cache-Control",
+          "value": "no-store"
+        },
+        {
+          "key": "Pragma",
+          "value": "no-cache"
         }
       ]
     },

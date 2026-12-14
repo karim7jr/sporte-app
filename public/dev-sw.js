@@ -1,6 +1,6 @@
 const CATALOG_CACHE = 'strength-fitness-catalog-cache';
 const HISTORY_CACHE = 'strength-fitness-history-cache';
-const RUNTIME_CACHE = 'strength-fitness-runtime-v9';
+const RUNTIME_CACHE = 'strength-fitness-runtime-v10';
 
 self.addEventListener('install', () => {
   self.skipWaiting();

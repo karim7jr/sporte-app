@@ -70,6 +70,9 @@ export default defineConfig(() => {
         ],
         manifest: pwaManifest,
         workbox: {
+          cleanupOutdatedCaches: true,
+          skipWaiting: true,
+          clientsClaim: true,
           maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
           globPatterns: ['**/*.{css,html,ico,webp,svg,woff2}'],
           globIgnores: [
@@ -201,6 +204,7 @@ export default defineConfig(() => {
         configureServer(server) {
           server.middlewares.use('/manifest.webmanifest', (_req, res) => {
             res.setHeader('Content-Type', 'application/manifest+json; charset=utf-8');
+            res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
             res.end(JSON.stringify(pwaManifest));
           });
           server.middlewares.use('/@vite-plugin-pwa/pwa-entry-point-loaded', (_req, res) => {

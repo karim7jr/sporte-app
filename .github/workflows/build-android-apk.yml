@@ -11,6 +11,11 @@ on:
       - 'src/**'
       - 'vite.config.ts'
       - 'index.html'
+      - 'package.json'
+      - 'api/_lib/backendCore.ts'
+
+permissions:
+  contents: write
 
 jobs:
   build-android-release:
@@ -129,3 +134,23 @@ jobs:
           name: Strength-and-fitness-Android-APK
           path: android-apk/Strength-and-fitness.apk
           retention-days: 90
+
+      - name: Publish versioned GitHub Release for APK & AAB
+        if: github.ref == 'refs/heads/main'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="v$(node -e 'console.log(JSON.parse(require("fs").readFileSync("android-apk/twa-manifest.json","utf8")).appVersionName)')"
+          if gh release view "${TAG}" >/dev/null 2>&1; then
+            gh release upload "${TAG}" \
+              android-apk/Strength-and-fitness.apk \
+              android-apk/Strength-and-fitness-PlayStore.aab \
+              --clobber
+          else
+            gh release create "${TAG}" \
+              android-apk/Strength-and-fitness.apk \
+              android-apk/Strength-and-fitness-PlayStore.aab \
+              --title "Strength and fitness ${TAG}" \
+              --notes "Automated signed Android APK & Google Play AAB release for ${TAG}."
+          fi

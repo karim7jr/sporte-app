@@ -51,7 +51,7 @@ export const EN_STRINGS = {
       apkUrlConfigSubtitle:
         'Paste your GitHub Releases .apk URL to publish the download button immediately on the official website (/download) and inside the app.',
       apkUrlLabel: 'APK Download URL (https://...)',
-      apkUrlPlaceholder: 'https://github.com/.../releases/download/v2.1.0/Strength-and-fitness.apk',
+      apkUrlPlaceholder: 'https://github.com/.../releases/download/v2.2.0/Strength-and-fitness.apk',
       apkVersionLabel: 'APK Version',
       apkUrlSaveBtn: 'Save & Publish APK Link',
       apkUrlSavingBtn: 'Saving...',

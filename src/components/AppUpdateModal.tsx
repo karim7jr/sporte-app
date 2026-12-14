@@ -31,8 +31,9 @@ import {
   saveAdminApkUrl,
 } from '../firebase/supportAndGiftsService';
 import { getCached, invalidateCache, setCached } from '../storage/smartCache';
+import { forceActivateLatestApp } from '../utils/swUpdateManager';
 
-const APP_VERSION_CACHE_KEY = 'app_version_info_v2';
+const APP_VERSION_CACHE_KEY = 'app_version_info_v3';
 const APP_VERSION_TTL_MS = 5 * 60 * 1000;
 
 interface AppUpdateModalProps {
@@ -214,7 +215,10 @@ export function AppUpdateModal({
 
       let rawData: AppVersionResponse | null = null;
       try {
-        const res = await fetch('/api/app-version', { cache: 'no-store' });
+        const res = await fetch(`/api/app-version?t=${Date.now()}`, {
+          cache: 'no-store',
+          headers: { 'Cache-Control': 'no-cache' },
+        });
         const contentType = res.headers.get('content-type') ?? '';
         if (res.ok && contentType.includes('application/json')) {
           const parsed = (await res.json()) as Partial<AppVersionResponse> | null;
@@ -260,7 +264,10 @@ export function AppUpdateModal({
       invalidateCache(APP_VERSION_CACHE_KEY);
       let rawData: AppVersionResponse | null = null;
       try {
-        const res = await fetch('/api/app-version', { cache: 'no-store' });
+        const res = await fetch(`/api/app-version?t=${Date.now()}`, {
+          cache: 'no-store',
+          headers: { 'Cache-Control': 'no-cache' },
+        });
         const contentType = res.headers.get('content-type') ?? '';
         if (res.ok && contentType.includes('application/json')) {
           const parsed = (await res.json()) as Partial<AppVersionResponse> | null;
@@ -322,31 +329,12 @@ export function AppUpdateModal({
 
   useEffect(() => {
     if (!isOpen) return;
-    void runUpdateCheck(false);
+    void runUpdateCheck(true);
   }, [isOpen, runUpdateCheck]);
 
   const applyAppUpdate = async () => {
     setApplying(true);
-    try {
-      if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
-        const reg = await navigator.serviceWorker.getRegistration();
-        if (reg?.waiting) {
-          reg.waiting.postMessage({ type: 'SKIP_WAITING' });
-        }
-      }
-      if (typeof caches !== 'undefined') {
-        const keys = await caches.keys();
-        await Promise.all(
-          keys
-            .filter((k) => !k.includes('history') && !k.includes('catalog'))
-            .map((k) => caches.delete(k))
-        );
-      }
-    } catch {
-      // Proceed to reload even if cache cleanup is restricted
-    } finally {
-      window.location.reload();
-    }
+    await forceActivateLatestApp();
   };
 
   if (!isOpen) return null;

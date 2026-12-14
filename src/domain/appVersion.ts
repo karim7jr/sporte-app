@@ -1,24 +1,24 @@
-export const APP_VERSION = '2.1.0';
-export const APP_BUILD_CODE = 210;
-export const APP_RELEASE_DATE = '2026-12-05';
+export const APP_VERSION = '2.2.0';
+export const APP_BUILD_CODE = 220;
+export const APP_RELEASE_DATE = '2026-12-14';
 export const DEFAULT_ANDROID_APK_URL =
-  'https://github.com/karim7jr/sporte-app/releases/download/v2.1.0/Strength-and-fitness.apk';
-export const DEFAULT_ANDROID_APK_VERSION = '2.1.0';
+  'https://github.com/karim7jr/sporte-app/releases/download/v2.2.0/Strength-and-fitness.apk';
+export const DEFAULT_ANDROID_APK_VERSION = '2.2.0';
 
 export const APP_RELEASE_HIGHLIGHTS = {
   ar: [
-    'أكواد اشتراك مجاني 100% ($0.00) يُنشئها المطور لتفعيل باقات Pro والمدرب مجاناً للمشتركين',
-    'مركز الدعم الفني والتواصل المباشر (إيميل، اتصال/واتساب، وتذاكر أعطال ومشاكل العملات والدفع)',
-    'باقات Pro مع تجربة مجانية شهر كامل للمدربين ($4.49/شهرياً بدون إعلانات) والرياضيين ($2.99/شهرياً أو $24.99/سنوياً)',
+    'مزامنة وتحديث تلقائي فوري للموقع والتطبيق ونسخة الأندرويد بعد كل تحديث دون احتجاز الذاكرة المؤقتة',
+    'تحسين عارض التمارين ثلاثي الأبعاد 3D بدقة حركية واستقرار رسومي أعلى لجميع التمارين',
+    'واجهة رئيسية تفاعلية محسّنة بالمؤشرات الحيوية وحماية الحد اليومي للماء وتتبع أدق للركض GPS',
+    'أكواد اشتراك مجاني 100% ($0.00) + مركز الدعم الفني المباشر وتذاكر المتابعة الفورية',
     'برامج التنحيف (للأصحاء والأمراض المزمنة) + تدريب الديسك والإصابات الجسدية + 41 وصفة صحية',
-    'مركز التحديثات الفوري للتطبيق و APK، المساعد الذكي الشامل، التمارين المنزلية، والساعة الذكية والركض GPS',
   ],
   en: [
-    'Developer-issued 100% Free Access Codes ($0.00) to unlock Athlete Pro or Coach Pro for subscribers',
-    'Support & Help Center with direct email, phone/WhatsApp links, and bug/currency/billing ticket tracking',
-    '1-month free trials for Coach Pro ($4.49/mo, ad-free) and Athlete Pro ($2.99/mo or $24.99/yr)',
-    'Weight-Loss tracks (Healthy & Chronic Care), Disc & Physical Rehab, and 41 macro-balanced healthy recipes',
-    'Instant App & Android APK Update Center, Smart AI Assistant, home workouts, and smartwatch & GPS runs',
+    'Instant live updates and automatic cache refresh for the website, installed PWA, and Android TWA after every deploy',
+    'Upgraded 3D exercise coach viewer with refined arm IK, pulley alignment, and smoother rendering stability',
+    'Enhanced interactive vitals dashboard, hydration cap safeguards, and validated GPS run telemetry',
+    'Developer-issued 100% Free Access Codes ($0.00) and Support Center with direct ticket tracking',
+    'Weight-Loss tracks (Healthy & Chronic Care), Disc & Physical Rehab, and 41 macro-balanced recipes',
   ],
 } as const;
 
