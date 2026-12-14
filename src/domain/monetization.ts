@@ -29,8 +29,6 @@ export {
 };
 
 export interface MonetizationConfig {
-  stripeMonthlyUrl: string;
-  stripeAnnualUrl: string;
   adsenseClient: string;
   adsenseSlot: string;
 }
@@ -41,8 +39,6 @@ export function getMonetizationConfig(): MonetizationConfig {
       ? import.meta.env
       : ({} as Record<string, string | undefined>);
   return {
-    stripeMonthlyUrl: env.VITE_STRIPE_MONTHLY_URL ?? '',
-    stripeAnnualUrl: env.VITE_STRIPE_ANNUAL_URL ?? '',
     adsenseClient: env.VITE_ADSENSE_CLIENT ?? '',
     adsenseSlot: env.VITE_ADSENSE_SLOT ?? '',
   };
@@ -68,16 +64,30 @@ export function getSupportContactConfig(): SupportContactConfig {
   };
 }
 
+export interface BinancePaymentInfo {
+  configured: boolean;
+  payId: string;
+  walletAddress: string;
+  network: string;
+  note: string;
+}
+
+export interface ShamCashPaymentInfo {
+  configured: boolean;
+  accountNumber: string;
+  accountName: string;
+  note: string;
+}
+
 export interface PaymentGatewayConfig {
-  stripeConfigured: boolean;
-  paymentLinkConfigured: boolean;
   availableMethods: PaymentMethodId[];
+  binance: BinancePaymentInfo;
+  shamcash: ShamCashPaymentInfo;
 }
 
 export interface CheckoutSessionResponse {
-  mode: 'stripe' | 'direct';
-  checkoutUrl?: string;
-  sessionId?: string;
+  mode: 'manual_transfer' | 'direct';
+  paymentMethod?: PaymentMethodId;
   subscription?: SubscriptionRecord;
   orderSummary: OrderSummaryBreakdown;
 }
@@ -177,6 +187,25 @@ export function clearPaymentGatewayConfigCache(): void {
   invalidateCache(PAYMENT_CONFIG_CACHE_KEY);
 }
 
+function defaultPaymentGatewayConfig(): PaymentGatewayConfig {
+  return {
+    availableMethods: ['binance', 'shamcash', 'instant'],
+    binance: {
+      configured: false,
+      payId: '',
+      walletAddress: '',
+      network: 'TRC20 (USDT)',
+      note: '',
+    },
+    shamcash: {
+      configured: false,
+      accountNumber: '',
+      accountName: '',
+      note: '',
+    },
+  };
+}
+
 export async function fetchPaymentGatewayConfig(
   forceRefresh = false
 ): Promise<PaymentGatewayConfig> {
@@ -185,46 +214,86 @@ export async function fetchPaymentGatewayConfig(
     if (cached) return cached;
   }
 
-  const localCfg = getMonetizationConfig();
-  const paymentLinkConfigured = Boolean(
-    localCfg.stripeMonthlyUrl || localCfg.stripeAnnualUrl
-  );
+  let resolved = defaultPaymentGatewayConfig();
   const token = await getOptionalFirebaseIdToken();
-  if (!token) {
-    return {
-      stripeConfigured: false,
-      paymentLinkConfigured,
-      availableMethods: ['card', 'wallet', 'instant'],
-    };
+
+  if (token) {
+    try {
+      const res = await fetch('/api/payments/config', {
+        cache: 'no-store',
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (res.ok) {
+        const data = await parseApiJson<Partial<PaymentGatewayConfig>>(
+          res,
+          'Payment config fetch failed'
+        );
+        resolved = {
+          availableMethods: Array.isArray(data.availableMethods)
+            ? data.availableMethods
+            : ['binance', 'shamcash', 'instant'],
+          binance: {
+            configured: Boolean(data.binance?.payId || data.binance?.walletAddress),
+            payId: String(data.binance?.payId ?? '').trim(),
+            walletAddress: String(data.binance?.walletAddress ?? '').trim(),
+            network: String(data.binance?.network ?? 'TRC20 (USDT)').trim() || 'TRC20 (USDT)',
+            note: String(data.binance?.note ?? '').trim(),
+          },
+          shamcash: {
+            configured: Boolean(data.shamcash?.accountNumber),
+            accountNumber: String(data.shamcash?.accountNumber ?? '').trim(),
+            accountName: String(data.shamcash?.accountName ?? '').trim(),
+            note: String(data.shamcash?.note ?? '').trim(),
+          },
+        };
+      }
+    } catch {
+      // Continue with Firestore config lookup
+    }
+
+    try {
+      const { fetchAppPaymentsConfig } = await import(
+        '../firebase/supportAndGiftsService'
+      );
+      const fbCfg = await fetchAppPaymentsConfig(forceRefresh);
+      if (fbCfg) {
+        const payId = fbCfg.binancePayId || resolved.binance.payId;
+        const walletAddress =
+          fbCfg.binanceWalletAddress || resolved.binance.walletAddress;
+        const network =
+          fbCfg.binanceNetwork || resolved.binance.network || 'TRC20 (USDT)';
+        const binanceNote = fbCfg.binanceNote || resolved.binance.note;
+
+        const accountNumber =
+          fbCfg.shamCashAccount || resolved.shamcash.accountNumber;
+        const accountName = fbCfg.shamCashName || resolved.shamcash.accountName;
+        const shamCashNote = fbCfg.shamCashNote || resolved.shamcash.note;
+
+        resolved = {
+          ...resolved,
+          binance: {
+            configured: Boolean(payId || walletAddress),
+            payId,
+            walletAddress,
+            network,
+            note: binanceNote,
+          },
+          shamcash: {
+            configured: Boolean(accountNumber),
+            accountNumber,
+            accountName,
+            note: shamCashNote,
+          },
+        };
+      }
+    } catch {
+      // Ignore if offline or unauthenticated
+    }
+
+    setCached(PAYMENT_CONFIG_CACHE_KEY, resolved, PAYMENT_CONFIG_TTL_MS);
   }
 
-  try {
-    const res = await fetch('/api/payments/config', {
-      cache: 'no-store',
-      headers: { Authorization: `Bearer ${token}` },
-    });
-    if (!res.ok) throw new Error('Payment config fetch failed');
-    const data = await parseApiJson<Partial<PaymentGatewayConfig>>(
-      res,
-      'Payment config fetch failed'
-    );
-    const resolved: PaymentGatewayConfig = {
-      stripeConfigured: Boolean(data.stripeConfigured),
-      paymentLinkConfigured:
-        Boolean(data.paymentLinkConfigured) || paymentLinkConfigured,
-      availableMethods: Array.isArray(data.availableMethods)
-        ? data.availableMethods
-        : ['card', 'wallet', 'instant'],
-    };
-    setCached(PAYMENT_CONFIG_CACHE_KEY, resolved, PAYMENT_CONFIG_TTL_MS);
-    return resolved;
-  } catch {
-    return {
-      stripeConfigured: false,
-      paymentLinkConfigured,
-      availableMethods: ['card', 'wallet', 'instant'],
-    };
-  }
+  return resolved;
 }
 
 export async function validatePromoOnServer(
@@ -279,35 +348,6 @@ export async function createCheckoutSession(payload: {
   }
   clearPaymentGatewayConfigCache();
   return data;
-}
-
-export async function verifyStripeCheckoutSession(
-  sessionId: string
-): Promise<{ verified: boolean; subscription?: SubscriptionRecord }> {
-  const headers = await getRequiredFirebaseBearerHeaders();
-  const res = await fetch('/api/payments/verify-session', {
-    method: 'POST',
-    headers,
-    body: JSON.stringify({ sessionId }),
-  });
-  const data = await parseApiJson<{
-    verified?: boolean;
-    subscription?: SubscriptionRecord;
-    error?: string;
-    errorCode?: string;
-  }>(res, 'Could not verify payment session.');
-  if (!res.ok) {
-    throw new MonetizationApiError(
-      data.error || 'Could not verify payment session.',
-      res.status,
-      data.errorCode
-    );
-  }
-  clearPaymentGatewayConfigCache();
-  return {
-    verified: Boolean(data.verified),
-    subscription: data.subscription,
-  };
 }
 
 export async function cancelSubscriptionOnServer(): Promise<void> {

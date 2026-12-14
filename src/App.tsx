@@ -309,12 +309,6 @@ export default function App() {
     },
     []
   );
-  const [paymentStatusBanner, setPaymentStatusBanner] = useState<
-    'verifying' | 'verified' | 'cancelled' | 'verify_failed' | null
-  >(null);
-  const [pendingStripeSessionId, setPendingStripeSessionId] = useState<string | null>(
-    null
-  );
   const [showAssistant, setShowAssistant] = useState(false);
   const [showUpdateModal, setShowUpdateModal] = useState(() => {
     if (typeof window === 'undefined') return false;
@@ -472,68 +466,6 @@ export default function App() {
       window.removeEventListener('focus', syncDay);
     };
   }, []);
-
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-    const params = new URLSearchParams(window.location.search);
-    const paymentState = params.get('payment');
-    const sessionId = params.get('session_id');
-    if (!paymentState) return;
-
-    params.delete('payment');
-    params.delete('session_id');
-    const remaining = params.toString();
-    const cleanUrl = `${window.location.pathname}${remaining ? `?${remaining}` : ''}${window.location.hash}`;
-    window.history.replaceState(null, '', cleanUrl);
-
-    if (paymentState === 'cancelled') {
-      setPaymentStatusBanner('cancelled');
-      return;
-    }
-
-    if (paymentState === 'success' && sessionId) {
-      setAuthRequested(true);
-      setPaymentStatusBanner('verifying');
-      setPendingStripeSessionId(sessionId);
-    }
-  }, []);
-
-  useEffect(() => {
-    if (!pendingStripeSessionId || authLoading) return;
-    if (!firebaseUser) {
-      setPaymentStatusBanner('verify_failed');
-      setPendingStripeSessionId(null);
-      return;
-    }
-
-    let active = true;
-    const sessionId = pendingStripeSessionId;
-    setPendingStripeSessionId(null);
-    void import('./domain/monetization')
-      .then(({ verifyStripeCheckoutSession }) =>
-        verifyStripeCheckoutSession(sessionId)
-      )
-      .then((result) => {
-        if (!active) return;
-        if (result.verified && result.subscription) {
-          setData((prev) => ({
-            ...prev,
-            planTier: result.subscription!.tier,
-            subscription: result.subscription!,
-          }));
-          setPaymentStatusBanner('verified');
-        } else {
-          setPaymentStatusBanner('verify_failed');
-        }
-      })
-      .catch(() => {
-        if (active) setPaymentStatusBanner('verify_failed');
-      });
-
-    return () => {
-      active = false;
-    };
-  }, [pendingStripeSessionId, authLoading, firebaseUser]);
 
   useEffect(() => {
     const onPopState = () => {
@@ -1972,29 +1904,6 @@ export default function App() {
                 {t.today.reminders.dismissBtn}
               </button>
             </div>
-          </div>
-        )}
-        {paymentStatusBanner && (
-          <div
-            role="status"
-            className="animate-card-enter mb-5 rounded-2xl border border-teal-200 dark:border-teal-800/70 bg-teal-50/90 dark:bg-[#10252b] p-4 flex items-center justify-between gap-3"
-          >
-            <p className="text-xs sm:text-sm font-semibold text-slate-900 dark:text-slate-100">
-              {paymentStatusBanner === 'verifying'
-                ? t.monetization.verifyingBanner
-                : paymentStatusBanner === 'verified'
-                ? t.monetization.verifiedBanner
-                : paymentStatusBanner === 'cancelled'
-                ? t.monetization.cancelledBanner
-                : t.monetization.verifyFailedBanner}
-            </p>
-            <button
-              type="button"
-              onClick={() => setPaymentStatusBanner(null)}
-              className="pressable min-h-[44px] px-3.5 py-2 rounded-xl border border-slate-200 dm-btn-secondary text-xs font-semibold text-slate-700 dark:text-slate-200 shrink-0"
-            >
-              {t.monetization.close}
-            </button>
           </div>
         )}
         <div key={activeTab} className={hasAnimatedTab ? 'animate-view-enter' : undefined}>

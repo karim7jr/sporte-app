@@ -322,13 +322,25 @@ service cloud.firestore {
           && request.auth.uid == userId;
       }
 
-      // Subscription state is written ONLY by server Admin SDK (Stripe webhook / verified trial / free-code API).
-      // Clients can read their own subscription document, never write it.
+      // Subscription state is written ONLY by server Admin SDK or verified developer admin approving Binance/Sham Cash transfers.
+      // Normal clients can read their own subscription document, never write it.
       match /subscription/{subDocId} {
         allow get: if isSignedIn() && isEmailVerified() && isValidId(userId)
-          && request.auth.uid == userId
-          && subDocId == 'current';
-        allow list, create, update, delete: if false;
+          && subDocId == 'current'
+          && (request.auth.uid == userId || isAdmin());
+        allow list: if false;
+        allow create: if isAdmin() && isValidId(userId)
+          && subDocId == 'current'
+          && isValidUserSubscription(incoming());
+        allow update: if isAdmin() && isValidId(userId)
+          && subDocId == 'current'
+          && isValidUserSubscription(incoming())
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'tier', 'status', 'billingCycle', 'activatedAt', 'nextBillingAt',
+            'amountPaidUsd', 'currency', 'paymentMethodLabel', 'receiptId',
+            'billingEmail', 'promoCode', 'trialUsedAt', 'source', 'updatedAt'
+          ]);
+        allow delete: if false;
       }
 
       // Server-enforced daily AI assistant usage quotas (read-only to owner, server-written only).
@@ -475,6 +487,41 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
+    function isValidUserSubscription(data) {
+      return data.keys().hasAll([
+          'tier', 'status', 'billingCycle', 'activatedAt', 'nextBillingAt',
+          'amountPaidUsd', 'currency', 'paymentMethodLabel', 'receiptId',
+          'source', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'tier', 'status', 'billingCycle', 'activatedAt', 'nextBillingAt',
+          'amountPaidUsd', 'currency', 'paymentMethodLabel', 'receiptId',
+          'billingEmail', 'promoCode', 'trialUsedAt', 'source', 'updatedAt'
+        ])
+        && data.tier in ['free', 'pro_monthly', 'pro_annual', 'coach_monthly']
+        && data.status in ['active', 'cancelled']
+        && data.billingCycle in ['monthly', 'annual', 'free']
+        && data.activatedAt is int
+        && data.activatedAt >= 0
+        && (data.nextBillingAt == null || (data.nextBillingAt is int && data.nextBillingAt >= 0))
+        && data.amountPaidUsd is number
+        && data.amountPaidUsd >= 0
+        && data.amountPaidUsd <= 500
+        && data.currency == 'USD'
+        && data.paymentMethodLabel is string
+        && data.paymentMethodLabel.size() >= 1
+        && data.paymentMethodLabel.size() <= 60
+        && data.receiptId is string
+        && data.receiptId.size() >= 1
+        && data.receiptId.size() <= 40
+        && data.source in ['trial', 'free_code', 'binance', 'shamcash', 'cancelled']
+        && data.updatedAt is int
+        && data.updatedAt >= 0
+        && (!('billingEmail' in data) || (data.billingEmail is string && data.billingEmail.size() <= 254))
+        && (!('promoCode' in data) || (data.promoCode is string && data.promoCode.size() <= 32))
+        && (!('trialUsedAt' in data) || data.trialUsedAt == null || (data.trialUsedAt is int && data.trialUsedAt >= 0));
+    }
+
     function isValidAppReleaseConfig(data, configId) {
       return data.keys().hasAll(['configId', 'apkUrl', 'apkVersion', 'updatedByUid', 'updatedAt'])
         && data.keys().hasOnly(['configId', 'apkUrl', 'apkVersion', 'updatedByUid', 'updatedAt'])
@@ -488,6 +535,116 @@ service cloud.firestore {
         && data.updatedByUid is string
         && isValidId(data.updatedByUid)
         && data.updatedAt is timestamp;
+    }
+
+    function isValidAppPaymentsConfig(data, configId) {
+      return data.keys().hasAll([
+          'configId', 'binancePayId', 'binanceWalletAddress', 'binanceNetwork',
+          'binanceNote', 'shamCashAccount', 'shamCashName', 'shamCashNote',
+          'updatedByUid', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'configId', 'binancePayId', 'binanceWalletAddress', 'binanceNetwork',
+          'binanceNote', 'shamCashAccount', 'shamCashName', 'shamCashNote',
+          'updatedByUid', 'updatedAt'
+        ])
+        && data.configId == configId
+        && configId == 'payments'
+        && data.binancePayId is string
+        && data.binancePayId.size() <= 80
+        && data.binanceWalletAddress is string
+        && data.binanceWalletAddress.size() <= 140
+        && data.binanceNetwork is string
+        && data.binanceNetwork.size() >= 1
+        && data.binanceNetwork.size() <= 40
+        && data.binanceNote is string
+        && data.binanceNote.size() <= 200
+        && data.shamCashAccount is string
+        && data.shamCashAccount.size() <= 80
+        && data.shamCashName is string
+        && data.shamCashName.size() <= 80
+        && data.shamCashNote is string
+        && data.shamCashNote.size() <= 200
+        && data.updatedByUid is string
+        && isValidId(data.updatedByUid)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPaymentRequest(data, requestId) {
+      return data.keys().hasAll([
+          'requestId', 'uid', 'userDisplayName', 'userEmail', 'planTier',
+          'method', 'amountUsd', 'promoCode', 'txReference', 'senderContact',
+          'note', 'status', 'adminNote', 'receiptId', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'requestId', 'uid', 'userDisplayName', 'userEmail', 'planTier',
+          'method', 'amountUsd', 'promoCode', 'txReference', 'senderContact',
+          'note', 'status', 'adminNote', 'receiptId', 'createdAt', 'updatedAt'
+        ])
+        && data.requestId == requestId
+        && isValidId(data.requestId)
+        && data.uid is string
+        && isValidId(data.uid)
+        && data.userDisplayName is string
+        && data.userDisplayName.size() >= 1
+        && data.userDisplayName.size() <= 80
+        && data.userEmail is string
+        && data.userEmail.size() >= 3
+        && data.userEmail.size() <= 254
+        && data.planTier in ['pro_monthly', 'pro_annual', 'coach_monthly']
+        && data.method in ['binance', 'shamcash']
+        && data.amountUsd is number
+        && data.amountUsd > 0
+        && data.amountUsd <= 500
+        && data.promoCode is string
+        && data.promoCode.size() <= 24
+        && data.txReference is string
+        && data.txReference.size() >= 4
+        && data.txReference.size() <= 80
+        && data.senderContact is string
+        && data.senderContact.size() >= 2
+        && data.senderContact.size() <= 100
+        && data.note is string
+        && data.note.size() <= 240
+        && data.status in ['pending', 'approved', 'rejected']
+        && data.adminNote is string
+        && data.adminNote.size() <= 240
+        && data.receiptId is string
+        && data.receiptId.size() <= 40
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    match /payment_requests/{requestId} {
+      allow get: if isSignedIn() && isEmailVerified() && isValidId(requestId)
+        && (existing().uid == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && isEmailVerified()
+        && (existing().uid == request.auth.uid || isAdmin());
+      allow create: if isSignedIn() && isEmailVerified() && isValidId(requestId)
+        && isValidPaymentRequest(incoming(), requestId)
+        && incoming().uid == request.auth.uid
+        && incoming().status == 'pending'
+        && incoming().adminNote == ''
+        && incoming().receiptId == ''
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isAdmin() && isValidId(requestId)
+        && isValidPaymentRequest(incoming(), requestId)
+        && existing().status == 'pending'
+        && incoming().requestId == existing().requestId
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().status in ['approved', 'rejected']
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'status', 'adminNote', 'receiptId', 'updatedAt'
+        ]);
+      allow delete: if isAdmin()
+        || (
+          isSignedIn() && isEmailVerified() && isValidId(requestId)
+          && existing().uid == request.auth.uid
+          && existing().status == 'pending'
+        );
     }
 
     match /support_tickets/{ticketId} {
@@ -514,21 +671,36 @@ service cloud.firestore {
     }
 
     match /app_config/{configId} {
-      allow get: if configId == 'release';
+      allow get: if configId == 'release'
+        || (configId == 'payments' && isSignedIn() && isEmailVerified());
       allow list: if false;
       allow create: if isAdmin()
-        && configId == 'release'
-        && isValidAppReleaseConfig(incoming(), configId)
         && incoming().updatedByUid == request.auth.uid
-        && incoming().updatedAt == request.time;
+        && incoming().updatedAt == request.time
+        && (
+          (configId == 'release' && isValidAppReleaseConfig(incoming(), configId))
+          || (configId == 'payments' && isValidAppPaymentsConfig(incoming(), configId))
+        );
       allow update: if isAdmin()
-        && configId == 'release'
-        && isValidAppReleaseConfig(incoming(), configId)
         && incoming().configId == existing().configId
         && incoming().updatedByUid == request.auth.uid
         && incoming().updatedAt == request.time
-        && incoming().diff(existing()).affectedKeys().hasOnly(['apkUrl', 'apkVersion', 'updatedByUid', 'updatedAt']);
-      allow delete: if isAdmin() && configId == 'release';
+        && (
+          (
+            configId == 'release'
+            && isValidAppReleaseConfig(incoming(), configId)
+            && incoming().diff(existing()).affectedKeys().hasOnly(['apkUrl', 'apkVersion', 'updatedByUid', 'updatedAt'])
+          )
+          || (
+            configId == 'payments'
+            && isValidAppPaymentsConfig(incoming(), configId)
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'binancePayId', 'binanceWalletAddress', 'binanceNetwork', 'binanceNote',
+              'shamCashAccount', 'shamCashName', 'shamCashNote', 'updatedByUid', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isAdmin() && (configId == 'release' || configId == 'payments');
     }
 
     match /test/{docId} {

@@ -3,8 +3,8 @@
 ## 1. Environment Separation & Secrets Management
 - Keep all private credentials exclusively in server-side environment variables (Vercel Environment Variables / Cloud Run Secrets) and **never** prefix secrets with `VITE_`.
 - Required / optional variables are documented in `.env.example`:
-  - Server-only secrets: `GEMINI_API_KEY`, `FIREBASE_SERVICE_ACCOUNT`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN`, `FREE_SUBSCRIPTION_CODES`, `STRIPE_PRICE_*`
-  - Public client config: `VITE_STRIPE_*`, `VITE_ADSENSE_*`, `VITE_ANDROID_APK_URL`, `VITE_SUPPORT_*`
+  - Server-only secrets: `GEMINI_API_KEY`, `FIREBASE_SERVICE_ACCOUNT`, `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN`, `FREE_SUBSCRIPTION_CODES`
+  - Payment wallet defaults & public client config: `BINANCE_PAY_ID`, `BINANCE_WALLET_ADDRESS`, `BINANCE_NETWORK`, `SHAM_CASH_ACCOUNT`, `SHAM_CASH_NAME`, `VITE_ADSENSE_*`, `VITE_ANDROID_APK_URL`, `VITE_SUPPORT_*`
   - Security & runtime: `NODE_ENV=production`, `APP_URL`, `ALLOWED_ORIGINS` (exact production origins, no wildcards)
 - Verify no private keys exist in source before release via `npm run preflight`.
 
@@ -20,9 +20,9 @@
 ## 3. Authentication, Authorization & Server Validation
 - **Firestore Security Rules (`firestore.rules`)**: Enforces verified Google Sign-In (`isSignedIn() && isEmailVerified()`), owner isolation (`/users/{uid}/private/info`), read-only server-written `/users/{uid}/subscription/current` & `/users/{uid}/usage/*`, 10-char minimum gift/free codes, immutable `accountType`, strict field allowlists (`hasAll`/`hasOnly`/`affectedKeys().hasOnly()`), and admin gating. Always lint (`npm run lint:rules`) before deploying rules.
 - **API Endpoints (`api/*` & `server.ts`)**:
-  - Firebase ID Token Bearer verification via `firebase-admin` on all `/api/payments/*` (except signature-verified `/api/payments/webhook`), `/api/assistant/chat`, and `/api/account/cleanup`.
+  - Firebase ID Token Bearer verification via `firebase-admin` on all `/api/payments/*`, `/api/assistant/chat`, and `/api/account/cleanup`.
   - Exact origin allowlist CORS (no wildcard `*.vercel.app` / `*.run.app`) and missing-Origin rejection on unauthenticated state-changing requests.
-  - Stripe webhook signature verification (`STRIPE_WEBHOOK_SECRET`) handling `checkout.session.completed`, `invoice.paid`, and `customer.subscription.deleted`.
+  - Binance Wallet & Sham Cash manual transfer verification (`payment_requests`) plus 1-month trial and 10+ char free access codes validated against Firestore rules and admin approval.
   - Distributed sliding-window rate limiting via Upstash Redis (`@upstash/ratelimit`) with 15-min lockout after repeated invalid promo codes and per-UID daily AI quotas (`30/day` Free, `200/day` Pro).
 
 ## 4. Database & Client Storage Backups Before Migrations
@@ -39,7 +39,7 @@ Enable Firestore Point-in-Time Recovery (PITR) on the database for 7-day per-min
 - `src/storage/fitnessStore.ts` tracks `schemaVersion` (`CURRENT_SCHEMA_VERSION = 2`) and automatically writes an immutable pre-migration snapshot (`strength_fitness_app_data_backup_pre_migration`) before upgrading stored local data, with `restorePreMigrationBackup()` and `exportStorageBackupJson()` recovery helpers.
 
 ## 5. Error Logging & Health Monitoring
-- **Health Check Endpoint**: `GET /api/health` returns service readiness (`status`, `version`, `environment`, `uptimeSec`, `checks.distReady`, `checks.firebaseConfigValid`, `checks.geminiConfigured`, `checks.stripeConfigured`). Point UptimeRobot / Vercel Monitoring here (every 1-5 min).
+- **Health Check Endpoint**: `GET /api/health` returns service readiness (`status`, `version`, `environment`, `uptimeSec`, `checks.distReady`, `checks.firebaseConfigValid`, `checks.geminiConfigured`). Point UptimeRobot / Vercel Monitoring here (every 1-5 min).
 - **Client & Server Telemetry**:
   - `api/_lib/logger.ts` emits structured JSON logs (`INFO`/`WARNING`/`ERROR`) with automatic redaction of tokens, emails, promo codes, and API keys.
   - `ErrorBoundary` and deferred `src/utils/errorReporter.ts` report runtime crashes and unhandled rejections to `POST /api/monitoring/error` (rate-limited and deduplicated).

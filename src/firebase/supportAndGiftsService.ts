@@ -15,17 +15,54 @@ import {
   startAfter,
   updateDoc,
   where,
+  writeBatch,
 } from 'firebase/firestore';
 import { APP_VERSION } from '../domain/appVersion';
 import type { SupportTicketCategory } from '../domain/monetization';
-import { type PaidPlanTier } from '../domain/planCatalog';
+import { PLAN_CATALOG, type PaidPlanTier } from '../domain/planCatalog';
 import { FIRESTORE_PAGE_LIMIT, type PaginatedResult } from './coachService';
 import { getCached, invalidateCache, setCached } from '../storage/smartCache';
 import { db, handleFirestoreError, OperationType } from './firebase';
 
 export const DEVELOPER_ADMIN_EMAIL = 'abdulkarimkhatib042@gmail.com';
 const APP_RELEASE_CACHE_KEY = 'app_release_config';
+const APP_PAYMENTS_CACHE_KEY = 'app_payments_config';
 const APP_RELEASE_TTL_MS = 5 * 60 * 1000;
+
+export interface AppPaymentsConfigDoc {
+  configId: 'payments';
+  binancePayId: string;
+  binanceWalletAddress: string;
+  binanceNetwork: string;
+  binanceNote: string;
+  shamCashAccount: string;
+  shamCashName: string;
+  shamCashNote: string;
+  updatedByUid: string;
+  updatedAtMs: number;
+}
+
+export type TransferPaymentMethod = 'binance' | 'shamcash';
+export type PaymentRequestStatus = 'pending' | 'approved' | 'rejected';
+
+export interface PaymentTransferRequestDoc {
+  requestId: string;
+  uid: string;
+  userDisplayName: string;
+  userEmail: string;
+  planTier: PaidPlanTier;
+  method: TransferPaymentMethod;
+  amountUsd: number;
+  promoCode: string;
+  txReference: string;
+  senderContact: string;
+  note: string;
+  status: PaymentRequestStatus;
+  adminNote: string;
+  receiptId: string;
+  createdAtMs: number;
+  updatedAtMs: number;
+}
 
 export interface AppReleaseConfigDoc {
   configId: 'release';
@@ -442,6 +479,327 @@ export async function saveAdminApkUrl(
     return saved;
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+function mapPaymentRequestDoc(
+  snap: QueryDocumentSnapshot<DocumentData>
+): PaymentTransferRequestDoc {
+  const d = snap.data();
+  const rawTier = d.planTier;
+  const planTier: PaidPlanTier =
+    rawTier === 'pro_annual' || rawTier === 'coach_monthly'
+      ? rawTier
+      : 'pro_monthly';
+  const rawStatus = d.status;
+  const status: PaymentRequestStatus =
+    rawStatus === 'approved' || rawStatus === 'rejected' ? rawStatus : 'pending';
+  return {
+    requestId: String(d.requestId ?? snap.id),
+    uid: String(d.uid ?? ''),
+    userDisplayName: String(d.userDisplayName ?? ''),
+    userEmail: String(d.userEmail ?? ''),
+    planTier,
+    method: d.method === 'shamcash' ? 'shamcash' : 'binance',
+    amountUsd: Number(d.amountUsd ?? 0),
+    promoCode: String(d.promoCode ?? ''),
+    txReference: String(d.txReference ?? ''),
+    senderContact: String(d.senderContact ?? ''),
+    note: String(d.note ?? ''),
+    status,
+    adminNote: String(d.adminNote ?? ''),
+    receiptId: String(d.receiptId ?? ''),
+    createdAtMs: toMillis(d.createdAt),
+    updatedAtMs: toMillis(d.updatedAt),
+  };
+}
+
+export async function fetchAppPaymentsConfig(
+  forceRefresh = false
+): Promise<AppPaymentsConfigDoc | null> {
+  if (!forceRefresh) {
+    const cached = getCached<AppPaymentsConfigDoc>(APP_PAYMENTS_CACHE_KEY);
+    if (cached) return cached;
+  } else {
+    invalidateCache(APP_PAYMENTS_CACHE_KEY);
+  }
+  try {
+    const snap = await getDoc(doc(db, 'app_config', 'payments'));
+    if (!snap.exists()) return null;
+    const d = snap.data();
+    const cfg: AppPaymentsConfigDoc = {
+      configId: 'payments',
+      binancePayId: String(d.binancePayId ?? '').trim().slice(0, 80),
+      binanceWalletAddress: String(d.binanceWalletAddress ?? '')
+        .trim()
+        .slice(0, 140),
+      binanceNetwork:
+        String(d.binanceNetwork ?? 'TRC20 (USDT)').trim().slice(0, 40) ||
+        'TRC20 (USDT)',
+      binanceNote: String(d.binanceNote ?? '').trim().slice(0, 200),
+      shamCashAccount: String(d.shamCashAccount ?? '').trim().slice(0, 80),
+      shamCashName: String(d.shamCashName ?? '').trim().slice(0, 80),
+      shamCashNote: String(d.shamCashNote ?? '').trim().slice(0, 200),
+      updatedByUid: String(d.updatedByUid ?? ''),
+      updatedAtMs: toMillis(d.updatedAt),
+    };
+    setCached(APP_PAYMENTS_CACHE_KEY, cfg, APP_RELEASE_TTL_MS);
+    return cfg;
+  } catch {
+    return null;
+  }
+}
+
+export async function saveAdminPaymentsConfig(
+  user: User,
+  input: {
+    binancePayId: string;
+    binanceWalletAddress: string;
+    binanceNetwork: string;
+    binanceNote: string;
+    shamCashAccount: string;
+    shamCashName: string;
+    shamCashNote: string;
+  }
+): Promise<AppPaymentsConfigDoc> {
+  if (!isDeveloperAdmin(user)) {
+    throw new Error('Only the verified developer admin can update payment settings.');
+  }
+  const binancePayId = input.binancePayId.trim().slice(0, 80);
+  const binanceWalletAddress = input.binanceWalletAddress.trim().slice(0, 140);
+  const binanceNetwork =
+    input.binanceNetwork.trim().slice(0, 40) || 'TRC20 (USDT)';
+  const binanceNote = input.binanceNote.trim().slice(0, 200);
+  const shamCashAccount = input.shamCashAccount.trim().slice(0, 80);
+  const shamCashName = input.shamCashName.trim().slice(0, 80);
+  const shamCashNote = input.shamCashNote.trim().slice(0, 200);
+  const path = 'app_config/payments';
+
+  try {
+    await setDoc(doc(db, 'app_config', 'payments'), {
+      configId: 'payments',
+      binancePayId,
+      binanceWalletAddress,
+      binanceNetwork,
+      binanceNote,
+      shamCashAccount,
+      shamCashName,
+      shamCashNote,
+      updatedByUid: user.uid,
+      updatedAt: serverTimestamp(),
+    });
+    const saved: AppPaymentsConfigDoc = {
+      configId: 'payments',
+      binancePayId,
+      binanceWalletAddress,
+      binanceNetwork,
+      binanceNote,
+      shamCashAccount,
+      shamCashName,
+      shamCashNote,
+      updatedByUid: user.uid,
+      updatedAtMs: Date.now(),
+    };
+    invalidateCache(APP_PAYMENTS_CACHE_KEY);
+    invalidateCache('payment_gateway_config');
+    setCached(APP_PAYMENTS_CACHE_KEY, saved, APP_RELEASE_TTL_MS);
+    return saved;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function submitPaymentTransferRequest(
+  user: User,
+  input: {
+    planTier: PaidPlanTier;
+    method: TransferPaymentMethod;
+    amountUsd: number;
+    promoCode?: string;
+    txReference: string;
+    senderContact: string;
+    note?: string;
+    billingEmail?: string;
+  }
+): Promise<PaymentTransferRequestDoc> {
+  const txReference = clampStr(input.txReference, 80, '');
+  if (txReference.length < 4) {
+    throw new Error('Transaction / transfer reference must be at least 4 characters.');
+  }
+  const senderContact = clampStr(input.senderContact, 100, '');
+  if (senderContact.length < 2) {
+    throw new Error('Please enter your sender account / phone / Binance ID.');
+  }
+  const amountUsd = Number(input.amountUsd.toFixed(2));
+  if (!Number.isFinite(amountUsd) || amountUsd <= 0 || amountUsd > 500) {
+    throw new Error('Invalid payment transfer amount.');
+  }
+  const requestId = `PAY_${Date.now()}_${Math.random().toString(36).slice(2, 7).toUpperCase()}`;
+  const userDisplayName = clampStr(user.displayName || 'Athlete', 80, 'Athlete');
+  const userEmail = clampStr(
+    input.billingEmail || user.email || '',
+    254,
+    'unknown@example.com'
+  );
+  const promoCode = clampStr(input.promoCode || '', 24, '');
+  const note = clampStr(input.note || '', 240, '');
+  const path = `payment_requests/${requestId}`;
+
+  try {
+    await setDoc(doc(db, 'payment_requests', requestId), {
+      requestId,
+      uid: user.uid,
+      userDisplayName,
+      userEmail,
+      planTier: input.planTier,
+      method: input.method,
+      amountUsd,
+      promoCode,
+      txReference,
+      senderContact,
+      note,
+      status: 'pending',
+      adminNote: '',
+      receiptId: '',
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    const now = Date.now();
+    return {
+      requestId,
+      uid: user.uid,
+      userDisplayName,
+      userEmail,
+      planTier: input.planTier,
+      method: input.method,
+      amountUsd,
+      promoCode,
+      txReference,
+      senderContact,
+      note,
+      status: 'pending',
+      adminNote: '',
+      receiptId: '',
+      createdAtMs: now,
+      updatedAtMs: now,
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function listUserPaymentRequests(
+  uid: string
+): Promise<PaymentTransferRequestDoc[]> {
+  const path = 'payment_requests';
+  try {
+    const q = query(
+      collection(db, 'payment_requests'),
+      where('uid', '==', uid),
+      limit(15)
+    );
+    const snap = await getDocs(q);
+    return snap.docs
+      .map(mapPaymentRequestDoc)
+      .sort((a, b) => b.createdAtMs - a.createdAtMs);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function cancelUserPendingPaymentRequest(
+  requestId: string
+): Promise<void> {
+  const path = `payment_requests/${requestId}`;
+  try {
+    await deleteDoc(doc(db, 'payment_requests', requestId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function listAdminPaymentRequests(): Promise<PaymentTransferRequestDoc[]> {
+  const path = 'payment_requests';
+  try {
+    const q = query(
+      collection(db, 'payment_requests'),
+      orderBy('createdAt', 'desc'),
+      limit(30)
+    );
+    const snap = await getDocs(q);
+    return snap.docs.map(mapPaymentRequestDoc);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function reviewAdminPaymentRequest(
+  adminUser: User,
+  request: PaymentTransferRequestDoc,
+  decision: 'approved' | 'rejected',
+  adminNote = ''
+): Promise<{ status: 'approved' | 'rejected'; receiptId: string }> {
+  if (!isDeveloperAdmin(adminUser)) {
+    throw new Error('Only the verified developer admin can review payment requests.');
+  }
+  const cleanNote = clampStr(adminNote, 240, '');
+  const now = Date.now();
+  const prefix = request.method === 'binance' ? 'BN' : 'SC';
+  const receiptId =
+    decision === 'approved'
+      ? `${prefix}-${request.requestId.slice(-8).toUpperCase()}`
+      : '';
+
+  const batch = writeBatch(db);
+  const reqRef = doc(db, 'payment_requests', request.requestId);
+  batch.update(reqRef, {
+    status: decision,
+    adminNote: cleanNote,
+    receiptId,
+    updatedAt: serverTimestamp(),
+  });
+
+  if (decision === 'approved') {
+    const subRef = doc(db, 'users', request.uid, 'subscription', 'current');
+    let preservedTrialUsedAt: number | null = null;
+    try {
+      const existingSubSnap = await getDoc(subRef);
+      if (existingSubSnap.exists()) {
+        const existingTrial = existingSubSnap.data()?.trialUsedAt;
+        if (typeof existingTrial === 'number' && Number.isFinite(existingTrial)) {
+          preservedTrialUsedAt = existingTrial;
+        }
+      }
+    } catch {
+      // Proceed without trialUsedAt if unavailable
+    }
+
+    const spec = PLAN_CATALOG[request.planTier];
+    batch.set(subRef, {
+      tier: request.planTier,
+      status: 'active',
+      billingCycle: spec.billingCycle,
+      activatedAt: now,
+      nextBillingAt: now + spec.intervalDays * 86_400_000,
+      amountPaidUsd: request.amountUsd,
+      currency: 'USD',
+      paymentMethodLabel:
+        request.method === 'binance' ? 'Binance Wallet' : 'Sham Cash',
+      receiptId,
+      ...(request.userEmail ? { billingEmail: request.userEmail } : {}),
+      ...(request.promoCode ? { promoCode: request.promoCode } : {}),
+      ...(preservedTrialUsedAt !== null ? { trialUsedAt: preservedTrialUsedAt } : {}),
+      source: request.method,
+      updatedAt: now,
+    });
+  }
+
+  const path = `payment_requests/${request.requestId}`;
+  try {
+    await batch.commit();
+    return { status: decision, receiptId };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
   }
 }
 

@@ -479,7 +479,7 @@
     },
     "UserSubscription": {
       "title": "UserSubscription",
-      "description": "Server-managed user subscription record written exclusively by Firebase Admin SDK.",
+      "description": "Protected user subscription record written by Firebase Admin SDK or verified developer admin upon payment confirmation.",
       "type": "object",
       "properties": {
         "tier": {
@@ -498,11 +498,106 @@
         "nextBillingAt": { "type": ["integer", "null"] },
         "amountPaidUsd": { "type": "number" },
         "currency": { "type": "string", "enum": ["USD"] },
-        "paymentMethodLabel": { "type": "string" },
-        "receiptId": { "type": "string" },
-        "trialUsedAt": { "type": ["integer", "null"] }
+        "paymentMethodLabel": { "type": "string", "maxLength": 60 },
+        "receiptId": { "type": "string", "maxLength": 40 },
+        "billingEmail": { "type": "string", "maxLength": 254 },
+        "promoCode": { "type": "string", "maxLength": 32 },
+        "trialUsedAt": { "type": ["integer", "null"] },
+        "source": {
+          "type": "string",
+          "enum": ["trial", "free_code", "binance", "shamcash", "cancelled"]
+        },
+        "updatedAt": { "type": "integer" }
       },
-      "required": ["tier", "status", "billingCycle", "activatedAt", "amountPaidUsd", "currency", "paymentMethodLabel", "receiptId"]
+      "required": ["tier", "status", "billingCycle", "activatedAt", "nextBillingAt", "amountPaidUsd", "currency", "paymentMethodLabel", "receiptId", "source", "updatedAt"]
+    },
+    "AppPaymentsConfig": {
+      "title": "AppPaymentsConfig",
+      "description": "Binance Wallet and Sham Cash receiving account details managed strictly by the verified developer admin.",
+      "type": "object",
+      "properties": {
+        "configId": { "type": "string", "enum": ["payments"] },
+        "binancePayId": { "type": "string", "maxLength": 80 },
+        "binanceWalletAddress": { "type": "string", "maxLength": 140 },
+        "binanceNetwork": { "type": "string", "maxLength": 40 },
+        "binanceNote": { "type": "string", "maxLength": 200 },
+        "shamCashAccount": { "type": "string", "maxLength": 80 },
+        "shamCashName": { "type": "string", "maxLength": 80 },
+        "shamCashNote": { "type": "string", "maxLength": 200 },
+        "updatedByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "configId",
+        "binancePayId",
+        "binanceWalletAddress",
+        "binanceNetwork",
+        "binanceNote",
+        "shamCashAccount",
+        "shamCashName",
+        "shamCashNote",
+        "updatedByUid",
+        "updatedAt"
+      ]
+    },
+    "PaymentTransferRequest": {
+      "title": "PaymentTransferRequest",
+      "description": "Manual payment transfer verification request submitted via Binance Wallet or Sham Cash.",
+      "type": "object",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userDisplayName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "userEmail": { "type": "string", "format": "email", "maxLength": 254 },
+        "planTier": {
+          "type": "string",
+          "enum": ["pro_monthly", "pro_annual", "coach_monthly"]
+        },
+        "method": { "type": "string", "enum": ["binance", "shamcash"] },
+        "amountUsd": { "type": "number" },
+        "promoCode": { "type": "string", "maxLength": 24 },
+        "txReference": { "type": "string", "minLength": 4, "maxLength": 80 },
+        "senderContact": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "note": { "type": "string", "maxLength": 240 },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "adminNote": { "type": "string", "maxLength": 240 },
+        "receiptId": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "requestId",
+        "uid",
+        "userDisplayName",
+        "userEmail",
+        "planTier",
+        "method",
+        "amountUsd",
+        "promoCode",
+        "txReference",
+        "senderContact",
+        "note",
+        "status",
+        "adminNote",
+        "receiptId",
+        "createdAt",
+        "updatedAt"
+      ]
     },
     "AssistantUsage": {
       "title": "AssistantUsage",
@@ -529,7 +624,7 @@
     },
     "/users/{userId}/subscription/{subDocId}": {
       "schema": { "$ref": "#/entities/UserSubscription" },
-      "description": "Server-written subscription status, readable only by the authenticated owner."
+      "description": "Protected subscription status readable only by owner or verified admin."
     },
     "/users/{userId}/usage/{usageDocId}": {
       "schema": { "$ref": "#/entities/AssistantUsage" },
@@ -563,9 +658,13 @@
       "schema": { "$ref": "#/entities/SupportTicket" },
       "description": "User bug, billing, and general support requests isolated to sender and developer admin."
     },
+    "/payment_requests/{requestId}": {
+      "schema": { "$ref": "#/entities/PaymentTransferRequest" },
+      "description": "Binance Wallet and Sham Cash transfer verification requests isolated to sender and developer admin."
+    },
     "/app_config/{configId}": {
       "schema": { "$ref": "#/entities/AppReleaseConfig" },
-      "description": "Public release APK download URL configuration managed strictly by the verified developer admin."
+      "description": "App configuration docs ('release' APK metadata and 'payments' Binance/Sham Cash receiving accounts) managed strictly by the verified developer admin."
     },
     "/test/{docId}": {
       "schema": { "$ref": "#/entities/ConnectionProbe" },

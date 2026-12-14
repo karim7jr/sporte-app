@@ -6,32 +6,35 @@ import {
   Check,
   CheckCircle2,
   ChevronDown,
+  Clock,
   Copy,
-  CreditCard,
   Crown,
   Download,
-  ExternalLink,
   Gift,
   Headphones,
   Lock,
   LogIn,
   Receipt,
+  RefreshCw,
+  Settings2,
   Smartphone,
   Sparkles,
   Tag,
   Trash2,
   Users,
+  Wallet,
   X,
+  XCircle,
 } from 'lucide-react';
 import { getStrings } from '../domain/i18n';
 import {
   buildFitnessCsvExport,
+  clearPaymentGatewayConfigCache,
   computeOrderSummary,
   createCheckoutSession,
   downloadCsvFile,
   fetchPaymentGatewayConfig,
   formatUsd,
-  getMonetizationConfig,
   isProPlan,
   MonetizationApiError,
   OrderSummaryBreakdown,
@@ -49,13 +52,20 @@ import {
   WeightUnit,
 } from '../domain/types';
 import {
+  cancelUserPendingPaymentRequest,
   createAdminGiftCode,
   deleteAdminGiftCode,
   GiftAccessCodeDoc,
   GiftCodeScope,
   isDeveloperAdmin,
   listAdminGiftCodes,
+  listAdminPaymentRequests,
+  listUserPaymentRequests,
   normalizeGiftCodeInput,
+  PaymentTransferRequestDoc,
+  reviewAdminPaymentRequest,
+  saveAdminPaymentsConfig,
+  submitPaymentTransferRequest,
   toggleAdminGiftCodeActive,
 } from '../firebase/supportAndGiftsService';
 import { getFriendlyAuthError } from '../firebase/authErrors';
@@ -112,7 +122,6 @@ export function ProMembershipModal({
   onClose,
 }: ProMembershipModalProps) {
   const t = getStrings(lang).monetization;
-  const localConfig = getMonetizationConfig();
   const isAdmin = isDeveloperAdmin(firebaseUser);
 
   const [step, setStep] = useState<CheckoutStep>(initialStep);
@@ -127,13 +136,22 @@ export function ProMembershipModal({
         ? 'pro_monthly'
         : 'pro_annual')
   );
-  const [paymentMethod, setPaymentMethod] = useState<PaymentMethodId>('card');
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethodId>('binance');
   const [gatewayConfig, setGatewayConfig] = useState<PaymentGatewayConfig>({
-    stripeConfigured: false,
-    paymentLinkConfigured: Boolean(
-      localConfig.stripeMonthlyUrl || localConfig.stripeAnnualUrl
-    ),
-    availableMethods: ['card', 'wallet', 'instant'],
+    availableMethods: ['binance', 'shamcash', 'instant'],
+    binance: {
+      configured: false,
+      payId: '',
+      walletAddress: '',
+      network: 'TRC20 (USDT)',
+      note: '',
+    },
+    shamcash: {
+      configured: false,
+      accountNumber: '',
+      accountName: '',
+      note: '',
+    },
   });
 
   const [promoInput, setPromoInput] = useState('');
@@ -151,14 +169,46 @@ export function ProMembershipModal({
   const [billingEmail, setBillingEmail] = useState(
     defaultEmail ?? subscription?.billingEmail ?? ''
   );
+  const [txReference, setTxReference] = useState('');
+  const [senderContact, setSenderContact] = useState('');
+  const [transferNote, setTransferNote] = useState('');
+  const [copiedWalletField, setCopiedWalletField] = useState<string | null>(null);
+
   const [checkoutError, setCheckoutError] = useState<string | null>(null);
   const [checkoutNeedsSignIn, setCheckoutNeedsSignIn] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isCancelling, setIsCancelling] = useState(false);
-  const [stripeHostedUrl, setStripeHostedUrl] = useState<string | null>(null);
   const [latestReceipt, setLatestReceipt] = useState<SubscriptionRecord | null>(
     null
   );
+  const [submittedTransfer, setSubmittedTransfer] =
+    useState<PaymentTransferRequestDoc | null>(null);
+  const [myTransferRequests, setMyTransferRequests] = useState<
+    PaymentTransferRequestDoc[]
+  >([]);
+
+  // Developer Admin Wallet Config & Transfer Review state
+  const [showAdminWalletPanel, setShowAdminWalletPanel] = useState(false);
+  const [adminBinancePayId, setAdminBinancePayId] = useState('');
+  const [adminBinanceAddress, setAdminBinanceAddress] = useState('');
+  const [adminBinanceNetwork, setAdminBinanceNetwork] = useState('TRC20 (USDT)');
+  const [adminBinanceNote, setAdminBinanceNote] = useState('');
+  const [adminShamCashAccount, setAdminShamCashAccount] = useState('');
+  const [adminShamCashName, setAdminShamCashName] = useState('');
+  const [adminShamCashNote, setAdminShamCashNote] = useState('');
+  const [savingAdminWallets, setSavingAdminWallets] = useState(false);
+  const [adminWalletNotice, setAdminWalletNotice] = useState<{
+    ok: boolean;
+    message: string;
+  } | null>(null);
+  const [adminRequests, setAdminRequests] = useState<
+    PaymentTransferRequestDoc[]
+  >([]);
+  const [loadingAdminRequests, setLoadingAdminRequests] = useState(false);
+  const [reviewingRequestId, setReviewingRequestId] = useState<string | null>(null);
+  const [adminReviewNotes, setAdminReviewNotes] = useState<
+    Record<string, string>
+  >({});
 
   // Developer Admin Gift Code Manager state
   const [showAdminGiftPanel, setShowAdminGiftPanel] = useState(false);
@@ -174,15 +224,28 @@ export function ProMembershipModal({
   const [creatingGift, setCreatingGift] = useState(false);
   const [adminGiftError, setAdminGiftError] = useState<string | null>(null);
   const [copiedGiftCode, setCopiedGiftCode] = useState<string | null>(null);
-  const copiedGiftTimerRef = useRef<number | null>(null);
+  const copyTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     return () => {
-      if (copiedGiftTimerRef.current !== null) {
-        window.clearTimeout(copiedGiftTimerRef.current);
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
       }
     };
   }, []);
+
+  const loadUserTransfers = useCallback(async () => {
+    if (!firebaseUser?.uid) {
+      setMyTransferRequests([]);
+      return;
+    }
+    try {
+      const items = await listUserPaymentRequests(firebaseUser.uid);
+      setMyTransferRequests(items);
+    } catch {
+      // Ignore transient query issues
+    }
+  }, [firebaseUser?.uid]);
 
   const loadAdminGifts = useCallback(async () => {
     if (!isAdmin) return;
@@ -199,6 +262,34 @@ export function ProMembershipModal({
       );
     } finally {
       setLoadingAdminGifts(false);
+    }
+  }, [isAdmin]);
+
+  const loadAdminWalletData = useCallback(async () => {
+    if (!isAdmin) return;
+    setLoadingAdminRequests(true);
+    try {
+      const [cfg, requests] = await Promise.all([
+        fetchPaymentGatewayConfig(true),
+        listAdminPaymentRequests(),
+      ]);
+      setGatewayConfig(cfg);
+      setAdminBinancePayId(cfg.binance.payId);
+      setAdminBinanceAddress(cfg.binance.walletAddress);
+      setAdminBinanceNetwork(cfg.binance.network || 'TRC20 (USDT)');
+      setAdminBinanceNote(cfg.binance.note);
+      setAdminShamCashAccount(cfg.shamcash.accountNumber);
+      setAdminShamCashName(cfg.shamcash.accountName);
+      setAdminShamCashNote(cfg.shamcash.note);
+      setAdminRequests(requests);
+    } catch (err) {
+      setAdminWalletNotice({
+        ok: false,
+        message:
+          err instanceof Error ? err.message : 'Unable to load transfer requests.',
+      });
+    } finally {
+      setLoadingAdminRequests(false);
     }
   }, [isAdmin]);
 
@@ -221,8 +312,11 @@ export function ProMembershipModal({
       setStep(initialStep);
       setCheckoutError(null);
       setCheckoutNeedsSignIn(false);
-      setStripeHostedUrl(null);
       setLatestReceipt(null);
+      setSubmittedTransfer(null);
+      setTxReference('');
+      setSenderContact('');
+      setTransferNote('');
       setPromoFeedback(null);
       setAppliedPromo(null);
       setPromoInput('');
@@ -266,10 +360,13 @@ export function ProMembershipModal({
     void fetchPaymentGatewayConfig(Boolean(firebaseUser?.uid)).then((cfg) => {
       if (!active) return;
       setGatewayConfig(cfg);
-      if (cfg.availableMethods.length > 0 && !cfg.availableMethods.includes('card')) {
-        setPaymentMethod(cfg.availableMethods[0]);
-      }
+      setPaymentMethod((prev) =>
+        cfg.availableMethods.length > 0 && !cfg.availableMethods.includes(prev)
+          ? cfg.availableMethods[0]
+          : prev
+      );
     });
+    void loadUserTransfers();
 
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
@@ -279,13 +376,19 @@ export function ProMembershipModal({
       active = false;
       window.removeEventListener('keydown', onKeyDown);
     };
-  }, [isOpen, firebaseUser?.uid, onClose]);
+  }, [isOpen, firebaseUser?.uid, loadUserTransfers, onClose]);
 
   useEffect(() => {
     if (isOpen && isAdmin && showAdminGiftPanel) {
       void loadAdminGifts();
     }
   }, [isOpen, isAdmin, showAdminGiftPanel, loadAdminGifts]);
+
+  useEffect(() => {
+    if (isOpen && isAdmin && showAdminWalletPanel) {
+      void loadAdminWalletData();
+    }
+  }, [isOpen, isAdmin, showAdminWalletPanel, loadAdminWalletData]);
 
   if (!isOpen) return null;
 
@@ -299,24 +402,38 @@ export function ProMembershipModal({
   const isFreeCodeApplied =
     Boolean(appliedPromo) && orderSummary.totalCents === 0;
   const effectiveTrialMode = paymentMethod === 'instant' && !isFreeCodeApplied;
-
-  const externalPaymentLink =
-    selectedCycle === 'pro_annual'
-      ? localConfig.stripeAnnualUrl
-      : selectedCycle === 'pro_monthly'
-      ? localConfig.stripeMonthlyUrl
-      : '';
+  const isManualTransferMode =
+    !isFreeCodeApplied &&
+    (paymentMethod === 'binance' || paymentMethod === 'shamcash');
 
   const startCheckoutForPlan = (targetPlan: PaidPlanTier) => {
     setSelectedCycle(targetPlan);
     setCheckoutError(null);
     setCheckoutNeedsSignIn(false);
-    setStripeHostedUrl(null);
+    setSubmittedTransfer(null);
+    setLatestReceipt(null);
     if (appliedPromo && appliedPromo.discountPercent >= 100) {
       setAppliedPromo(null);
       setPromoFeedback(null);
     }
     setStep('checkout');
+  };
+
+  const handleCopyText = async (key: string, value: string) => {
+    if (!value) return;
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopiedWalletField(key);
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+      copyTimerRef.current = window.setTimeout(
+        () => setCopiedWalletField(null),
+        2000
+      );
+    } catch {
+      // Ignore clipboard failure
+    }
   };
 
   const handleApplyPromo = async () => {
@@ -348,7 +465,7 @@ export function ProMembershipModal({
           discountPercent: res.discountPercent,
         });
         if (res.discountPercent >= 100 && paymentMethod === 'instant') {
-          setPaymentMethod('card');
+          setPaymentMethod('binance');
         }
         setPromoFeedback({
           ok: true,
@@ -411,36 +528,73 @@ export function ProMembershipModal({
       return;
     }
 
-    setIsSubmitting(true);
-    setStripeHostedUrl(null);
-    try {
-      const res = await createCheckoutSession({
-        planTier: selectedCycle,
-        paymentMethod: isFreeCodeApplied ? 'card' : paymentMethod,
-        ...(trimmedEmail ? { billingEmail: trimmedEmail } : {}),
-        ...(appliedPromo?.code ? { promoCode: appliedPromo.code } : {}),
-      });
+    if (isManualTransferMode) {
+      if (txReference.trim().length < 4) {
+        setCheckoutError(t.txReferencePlaceholder);
+        return;
+      }
+      if (senderContact.trim().length < 2) {
+        setCheckoutError(t.senderContactPlaceholder);
+        return;
+      }
+    }
 
-      if (res.mode === 'stripe' && res.checkoutUrl) {
-        let insideIframe = false;
-        try {
-          insideIframe = window.self !== window.top;
-        } catch {
-          insideIframe = true;
+    setIsSubmitting(true);
+    try {
+      if (isFreeCodeApplied || effectiveTrialMode) {
+        const res = await createCheckoutSession({
+          planTier: selectedCycle,
+          paymentMethod: isFreeCodeApplied ? 'binance' : 'instant',
+          ...(trimmedEmail ? { billingEmail: trimmedEmail } : {}),
+          ...(appliedPromo?.code ? { promoCode: appliedPromo.code } : {}),
+        });
+        if (res.subscription) {
+          onActivateSubscription(res.subscription);
+          setLatestReceipt(res.subscription);
+          setSubmittedTransfer(null);
+          setStep('receipt');
         }
-        if (!insideIframe) {
-          window.location.assign(res.checkoutUrl);
-          return;
-        }
-        setStripeHostedUrl(res.checkoutUrl);
         return;
       }
 
-      if (res.subscription) {
-        onActivateSubscription(res.subscription);
-        setLatestReceipt(res.subscription);
-        setStep('receipt');
+      const transferMethod =
+        paymentMethod === 'shamcash' ? 'shamcash' : 'binance';
+      let verifiedAmountUsd = orderSummary.totalUsd;
+      let verifiedPromoCode = appliedPromo?.code ?? '';
+
+      try {
+        const serverCheck = await createCheckoutSession({
+          planTier: selectedCycle,
+          paymentMethod: transferMethod,
+          ...(trimmedEmail ? { billingEmail: trimmedEmail } : {}),
+          ...(appliedPromo?.code ? { promoCode: appliedPromo.code } : {}),
+        });
+        if (serverCheck.orderSummary) {
+          verifiedAmountUsd = serverCheck.orderSummary.totalUsd;
+          verifiedPromoCode = serverCheck.orderSummary.promoCode ?? '';
+        }
+      } catch {
+        // Proceed with local computeOrderSummary if backend API is offline
       }
+
+      const submitted = await submitPaymentTransferRequest(firebaseUser, {
+        planTier: selectedCycle,
+        method: transferMethod,
+        amountUsd: verifiedAmountUsd,
+        promoCode: verifiedPromoCode,
+        txReference,
+        senderContact,
+        note: transferNote,
+        billingEmail: trimmedEmail,
+      });
+
+      setSubmittedTransfer(submitted);
+      setLatestReceipt(null);
+      setMyTransferRequests((prev) => [submitted, ...prev]);
+      setTxReference('');
+      setSenderContact('');
+      setTransferNote('');
+      setStep('receipt');
     } catch (err) {
       if (err instanceof MonetizationApiError) {
         if (err.errorCode === 'AUTH_REQUIRED' || err.status === 401) {
@@ -484,6 +638,88 @@ export function ProMembershipModal({
       );
     } finally {
       setIsSubmitting(false);
+    }
+  };
+
+  const handleCancelUserTransfer = async (requestId: string) => {
+    setMyTransferRequests((prev) =>
+      prev.filter((r) => r.requestId !== requestId)
+    );
+    try {
+      await cancelUserPendingPaymentRequest(requestId);
+    } catch {
+      void loadUserTransfers();
+    }
+  };
+
+  const handleSaveAdminWallets = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!firebaseUser || !isAdmin) return;
+    setSavingAdminWallets(true);
+    setAdminWalletNotice(null);
+    try {
+      await saveAdminPaymentsConfig(firebaseUser, {
+        binancePayId: adminBinancePayId,
+        binanceWalletAddress: adminBinanceAddress,
+        binanceNetwork: adminBinanceNetwork,
+        binanceNote: adminBinanceNote,
+        shamCashAccount: adminShamCashAccount,
+        shamCashName: adminShamCashName,
+        shamCashNote: adminShamCashNote,
+      });
+      clearPaymentGatewayConfigCache();
+      const refreshed = await fetchPaymentGatewayConfig(true);
+      setGatewayConfig(refreshed);
+      setAdminWalletNotice({ ok: true, message: t.adminWalletSavedMsg });
+    } catch (err) {
+      setAdminWalletNotice({
+        ok: false,
+        message:
+          err instanceof Error ? err.message : 'Unable to save payment settings.',
+      });
+    } finally {
+      setSavingAdminWallets(false);
+    }
+  };
+
+  const handleReviewTransfer = async (
+    reqItem: PaymentTransferRequestDoc,
+    decision: 'approved' | 'rejected'
+  ) => {
+    if (!firebaseUser || !isAdmin) return;
+    setReviewingRequestId(reqItem.requestId);
+    setAdminWalletNotice(null);
+    try {
+      const note = adminReviewNotes[reqItem.requestId] ?? '';
+      const res = await reviewAdminPaymentRequest(
+        firebaseUser,
+        reqItem,
+        decision,
+        note
+      );
+      setAdminRequests((prev) =>
+        prev.map((item) =>
+          item.requestId === reqItem.requestId
+            ? {
+                ...item,
+                status: res.status,
+                adminNote: note,
+                receiptId: res.receiptId,
+              }
+            : item
+        )
+      );
+      if (reqItem.uid === firebaseUser.uid) {
+        void loadUserTransfers();
+      }
+    } catch (err) {
+      setAdminWalletNotice({
+        ok: false,
+        message:
+          err instanceof Error ? err.message : 'Unable to review transfer.',
+      });
+    } finally {
+      setReviewingRequestId(null);
     }
   };
 
@@ -559,10 +795,10 @@ export function ProMembershipModal({
     try {
       await navigator.clipboard.writeText(code);
       setCopiedGiftCode(code);
-      if (copiedGiftTimerRef.current !== null) {
-        window.clearTimeout(copiedGiftTimerRef.current);
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
       }
-      copiedGiftTimerRef.current = window.setTimeout(() => setCopiedGiftCode(null), 2000);
+      copyTimerRef.current = window.setTimeout(() => setCopiedGiftCode(null), 2000);
     } catch {
       // Ignore clipboard failure
     }
@@ -601,18 +837,18 @@ export function ProMembershipModal({
     id: PaymentMethodId;
     title: string;
     desc: string;
-    icon: typeof CreditCard;
+    icon: typeof Wallet;
   }[] = [
     {
-      id: 'card',
-      title: t.methodCardTitle,
-      desc: t.methodCardDesc,
-      icon: CreditCard,
+      id: 'binance',
+      title: t.methodBinanceTitle,
+      desc: t.methodBinanceDesc,
+      icon: Wallet,
     },
     {
-      id: 'wallet',
-      title: t.methodWalletTitle,
-      desc: t.methodWalletDesc,
+      id: 'shamcash',
+      title: t.methodShamCashTitle,
+      desc: t.methodShamCashDesc,
       icon: Smartphone,
     },
     {
@@ -631,6 +867,28 @@ export function ProMembershipModal({
     if (tier === 'pro_annual') return t.tierAnnual;
     if (tier === 'pro_monthly') return t.tierMonthly;
     return t.tierFree;
+  };
+
+  const methodLabel = (method: 'binance' | 'shamcash') =>
+    method === 'binance' ? t.methodBinanceTitle : t.methodShamCashTitle;
+
+  const statusBadge = (status: PaymentTransferRequestDoc['status']) => {
+    if (status === 'approved') {
+      return {
+        label: t.transferStatusApproved,
+        cls: 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300',
+      };
+    }
+    if (status === 'rejected') {
+      return {
+        label: t.transferStatusRejected,
+        cls: 'bg-rose-100 dark:bg-rose-950/60 text-rose-800 dark:text-rose-300',
+      };
+    }
+    return {
+      label: t.transferStatusPending,
+      cls: 'bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300',
+    };
   };
 
   return (
@@ -756,6 +1014,59 @@ export function ProMembershipModal({
                           </span>
                         </div>
                       )}
+                    </div>
+                  </section>
+                )}
+
+                {/* User's Recent Payment Transfer Requests */}
+                {myTransferRequests.length > 0 && (
+                  <section className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dm-card-muted p-4 space-y-3">
+                    <h4 className="text-xs font-bold text-slate-800 dark:text-slate-200">
+                      {t.myTransfersTitle}
+                    </h4>
+                    <div className="space-y-2">
+                      {myTransferRequests.slice(0, 4).map((reqItem) => {
+                        const badge = statusBadge(reqItem.status);
+                        return (
+                          <div
+                            key={reqItem.requestId}
+                            className="rounded-xl border border-slate-200 bg-white dm-card p-3 flex flex-wrap items-center justify-between gap-2 text-xs"
+                          >
+                            <div className="min-w-0 space-y-0.5">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span className="font-semibold text-slate-900 dark:text-slate-100">
+                                  {planDisplayName(reqItem.planTier)}
+                                </span>
+                                <span className="font-mono font-bold text-teal-700 dark:text-teal-300">
+                                  {formatUsd(reqItem.amountUsd)}
+                                </span>
+                                <span className={`px-2 py-0.5 rounded-md text-[10px] font-semibold ${badge.cls}`}>
+                                  {badge.label}
+                                </span>
+                              </div>
+                              <p className="text-[11px] text-slate-500 dark:text-slate-400 font-mono truncate">
+                                {methodLabel(reqItem.method)} • {reqItem.txReference}
+                              </p>
+                              {reqItem.adminNote && (
+                                <p className="text-[11px] text-slate-600 dark:text-slate-300">
+                                  {reqItem.adminNote}
+                                </p>
+                              )}
+                            </div>
+                            {reqItem.status === 'pending' && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  void handleCancelUserTransfer(reqItem.requestId)
+                                }
+                                className="min-h-[44px] px-3 rounded-lg border border-rose-200 dark:border-rose-900/60 text-rose-600 dark:text-rose-400 text-[11px] font-semibold"
+                              >
+                                {t.cancelPendingTransferBtn}
+                              </button>
+                            )}
+                          </div>
+                        );
+                      })}
                     </div>
                   </section>
                 )}
@@ -941,6 +1252,303 @@ export function ProMembershipModal({
                     </button>
                   </div>
                 </div>
+
+                {/* Developer Admin Binance Wallet & Sham Cash Settings + Transfers Review */}
+                {isAdmin && (
+                  <section className="rounded-2xl border border-teal-200 dark:border-teal-800/70 bg-teal-50/40 dark:bg-[#0f1f26] overflow-hidden">
+                    <button
+                      type="button"
+                      onClick={() => setShowAdminWalletPanel((prev) => !prev)}
+                      className="w-full px-4 py-3.5 flex items-center justify-between gap-3 text-start hover:bg-teal-50/70 dark:hover:bg-teal-950/30 transition-colors"
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <Settings2 className="w-4 h-4 text-teal-600 dark:text-teal-400 shrink-0" />
+                        <span className="text-xs sm:text-sm font-bold text-slate-900 dark:text-slate-100 truncate">
+                          {t.adminWalletPanelTitle}
+                        </span>
+                      </div>
+                      <ChevronDown
+                        className={`w-4 h-4 text-slate-500 transition-transform ${
+                          showAdminWalletPanel ? 'rotate-180' : ''
+                        }`}
+                      />
+                    </button>
+
+                    {showAdminWalletPanel && (
+                      <div className="px-4 pb-4 pt-2 border-t border-teal-200/70 dark:border-teal-900/60 space-y-5">
+                        <p className="text-xs text-slate-600 dark:text-slate-300">
+                          {t.adminWalletPanelDesc}
+                        </p>
+
+                        <form
+                          onSubmit={handleSaveAdminWallets}
+                          className="space-y-4 rounded-xl border border-slate-200 bg-white dm-card p-4"
+                        >
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div className="space-y-1">
+                              <label className="text-[11px] font-semibold text-slate-600 dark:text-slate-300 block">
+                                {t.adminBinancePayIdLabel}
+                              </label>
+                              <input
+                                type="text"
+                                dir="ltr"
+                                maxLength={80}
+                                value={adminBinancePayId}
+                                onChange={(e) => setAdminBinancePayId(e.target.value)}
+                                placeholder="e.g. 123456789"
+                                className="w-full min-h-[44px] px-3 rounded-xl border border-slate-200 bg-slate-50 dm-input text-xs font-mono text-slate-900 dark:text-slate-100"
+                              />
+                            </div>
+                            <div className="space-y-1">
+                              <label className="text-[11px] font-semibold text-slate-600 dark:text-slate-300 block">
+                                {t.adminBinanceNetworkLabel}
+                              </label>
+                              <input
+                                type="text"
+                                dir="ltr"
+                                maxLength={40}
+                                value={adminBinanceNetwork}
+                                onChange={(e) => setAdminBinanceNetwork(e.target.value)}
+                                placeholder="TRC20 (USDT)"
+                                className="w-full min-h-[44px] px-3 rounded-xl border border-slate-200 bg-slate-50 dm-input text-xs font-mono text-slate-900 dark:text-slate-100"
+                              />
+                            </div>
+                            <div className="sm:col-span-2 space-y-1">
+                              <label className="text-[11px] font-semibold text-slate-600 dark:text-slate-300 block">
+                                {t.adminBinanceAddressLabel}
+                              </label>
+                              <input
+                                type="text"
+                                dir="ltr"
+                                maxLength={140}
+                                value={adminBinanceAddress}
+                                onChange={(e) => setAdminBinanceAddress(e.target.value)}
+                                placeholder="T..."
+                                className="w-full min-h-[44px] px-3 rounded-xl border border-slate-200 bg-slate-50 dm-input text-xs font-mono text-slate-900 dark:text-slate-100"
+                              />
+                            </div>
+                            <div className="sm:col-span-2 space-y-1">
+                              <label className="text-[11px] font-semibold text-slate-600 dark:text-slate-300 block">
+                                {t.adminBinanceNoteLabel}
+                              </label>
+                              <input
+                                type="text"
+                                maxLength={200}
+                                value={adminBinanceNote}
+                                onChange={(e) => setAdminBinanceNote(e.target.value)}
+                                className="w-full min-h-[44px] px-3 rounded-xl border border-slate-200 bg-slate-50 dm-input text-xs text-slate-900 dark:text-slate-100"
+                              />
+                            </div>
+
+                            <div className="space-y-1">
+                              <label className="text-[11px] font-semibold text-slate-600 dark:text-slate-300 block">
+                                {t.adminShamCashAccountLabel}
+                              </label>
+                              <input
+                                type="text"
+                                dir="ltr"
+                                maxLength={80}
+                                value={adminShamCashAccount}
+                                onChange={(e) => setAdminShamCashAccount(e.target.value)}
+                                placeholder="09xxxxxxxx"
+                                className="w-full min-h-[44px] px-3 rounded-xl border border-slate-200 bg-slate-50 dm-input text-xs font-mono text-slate-900 dark:text-slate-100"
+                              />
+                            </div>
+                            <div className="space-y-1">
+                              <label className="text-[11px] font-semibold text-slate-600 dark:text-slate-300 block">
+                                {t.adminShamCashNameLabel}
+                              </label>
+                              <input
+                                type="text"
+                                maxLength={80}
+                                value={adminShamCashName}
+                                onChange={(e) => setAdminShamCashName(e.target.value)}
+                                className="w-full min-h-[44px] px-3 rounded-xl border border-slate-200 bg-slate-50 dm-input text-xs text-slate-900 dark:text-slate-100"
+                              />
+                            </div>
+                            <div className="sm:col-span-2 space-y-1">
+                              <label className="text-[11px] font-semibold text-slate-600 dark:text-slate-300 block">
+                                {t.adminShamCashNoteLabel}
+                              </label>
+                              <input
+                                type="text"
+                                maxLength={200}
+                                value={adminShamCashNote}
+                                onChange={(e) => setAdminShamCashNote(e.target.value)}
+                                className="w-full min-h-[44px] px-3 rounded-xl border border-slate-200 bg-slate-50 dm-input text-xs text-slate-900 dark:text-slate-100"
+                              />
+                            </div>
+                          </div>
+
+                          {adminWalletNotice && (
+                            <p
+                              className={`text-xs font-medium ${
+                                adminWalletNotice.ok
+                                  ? 'text-emerald-700 dark:text-emerald-400'
+                                  : 'text-rose-600 dark:text-rose-400'
+                              }`}
+                            >
+                              {adminWalletNotice.message}
+                            </p>
+                          )}
+
+                          <div className="flex justify-end">
+                            <button
+                              type="submit"
+                              disabled={savingAdminWallets}
+                              className="pressable min-h-[44px] px-4 rounded-xl bg-teal-600 hover:bg-teal-700 disabled:opacity-60 text-white text-xs font-semibold"
+                            >
+                              {savingAdminWallets
+                                ? t.adminWalletSavingBtn
+                                : t.adminWalletSaveBtn}
+                            </button>
+                          </div>
+                        </form>
+
+                        {/* Admin Transfer Requests Review */}
+                        <div className="space-y-2.5">
+                          <div className="flex items-center justify-between gap-2">
+                            <h5 className="text-xs font-bold text-slate-800 dark:text-slate-200">
+                              {t.adminRequestsTitle}
+                            </h5>
+                            <button
+                              type="button"
+                              onClick={() => void loadAdminWalletData()}
+                              disabled={loadingAdminRequests}
+                              className="min-h-[44px] px-3 rounded-lg border border-slate-200 dm-btn-secondary text-xs font-semibold inline-flex items-center gap-1.5"
+                            >
+                              <RefreshCw
+                                className={`w-3.5 h-3.5 ${
+                                  loadingAdminRequests ? 'animate-spin' : ''
+                                }`}
+                              />
+                              <span>{t.adminRequestsRefreshBtn}</span>
+                            </button>
+                          </div>
+
+                          {adminRequests.length === 0 ? (
+                            <p className="text-xs text-slate-500 dark:text-slate-400">
+                              {t.adminRequestsEmpty}
+                            </p>
+                          ) : (
+                            <div className="space-y-2.5">
+                              {adminRequests.map((reqItem) => {
+                                const badge = statusBadge(reqItem.status);
+                                const isBusy =
+                                  reviewingRequestId === reqItem.requestId;
+                                return (
+                                  <div
+                                    key={reqItem.requestId}
+                                    className="rounded-xl border border-slate-200 bg-white dm-card p-3.5 space-y-2.5 text-xs"
+                                  >
+                                    <div className="flex flex-wrap items-center justify-between gap-2">
+                                      <div className="flex flex-wrap items-center gap-2 min-w-0">
+                                        <span className="font-bold text-slate-900 dark:text-slate-100">
+                                          {reqItem.userDisplayName}
+                                        </span>
+                                        <span className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                                          {reqItem.userEmail}
+                                        </span>
+                                        <span className={`px-2 py-0.5 rounded-md text-[10px] font-semibold ${badge.cls}`}>
+                                          {badge.label}
+                                        </span>
+                                      </div>
+                                      <span className="font-mono font-bold text-teal-700 dark:text-teal-300">
+                                        {formatUsd(reqItem.amountUsd)} •{' '}
+                                        {planDisplayName(reqItem.planTier)}
+                                      </span>
+                                    </div>
+
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px] text-slate-600 dark:text-slate-300">
+                                      <div>
+                                        <span className="text-slate-400">
+                                          {t.methodLabel}:{' '}
+                                        </span>
+                                        <span className="font-semibold">
+                                          {methodLabel(reqItem.method)}
+                                        </span>
+                                      </div>
+                                      <div>
+                                        <span className="text-slate-400">TxID: </span>
+                                        <span className="font-mono font-semibold select-all">
+                                          {reqItem.txReference}
+                                        </span>
+                                      </div>
+                                      <div>
+                                        <span className="text-slate-400">
+                                          Sender:{' '}
+                                        </span>
+                                        <span className="font-mono select-all">
+                                          {reqItem.senderContact}
+                                        </span>
+                                      </div>
+                                      {reqItem.note && (
+                                        <div>
+                                          <span className="text-slate-400">
+                                            Note:{' '}
+                                          </span>
+                                          <span>{reqItem.note}</span>
+                                        </div>
+                                      )}
+                                    </div>
+
+                                    {reqItem.status === 'pending' && (
+                                      <div className="pt-2 border-t border-slate-100 dm-divider flex flex-col sm:flex-row gap-2">
+                                        <input
+                                          type="text"
+                                          maxLength={240}
+                                          value={
+                                            adminReviewNotes[reqItem.requestId] ?? ''
+                                          }
+                                          onChange={(e) =>
+                                            setAdminReviewNotes((prev) => ({
+                                              ...prev,
+                                              [reqItem.requestId]: e.target.value,
+                                            }))
+                                          }
+                                          placeholder={t.adminReviewNotePlaceholder}
+                                          className="flex-1 min-h-[44px] px-3 rounded-lg border border-slate-200 bg-slate-50 dm-input text-xs text-slate-900 dark:text-slate-100"
+                                        />
+                                        <button
+                                          type="button"
+                                          disabled={isBusy}
+                                          onClick={() =>
+                                            void handleReviewTransfer(
+                                              reqItem,
+                                              'approved'
+                                            )
+                                          }
+                                          className="pressable min-h-[44px] px-3.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5"
+                                        >
+                                          <CheckCircle2 className="w-3.5 h-3.5" />
+                                          <span>{t.adminApproveBtn}</span>
+                                        </button>
+                                        <button
+                                          type="button"
+                                          disabled={isBusy}
+                                          onClick={() =>
+                                            void handleReviewTransfer(
+                                              reqItem,
+                                              'rejected'
+                                            )
+                                          }
+                                          className="pressable min-h-[44px] px-3.5 rounded-lg border border-rose-200 dark:border-rose-900/60 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 disabled:opacity-60 text-xs font-semibold inline-flex items-center justify-center gap-1.5"
+                                        >
+                                          <XCircle className="w-3.5 h-3.5" />
+                                          <span>{t.adminRejectBtn}</span>
+                                        </button>
+                                      </div>
+                                    )}
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    )}
+                  </section>
+                )}
 
                 {/* Developer Admin Free Access Code Manager */}
                 {isAdmin && (
@@ -1173,7 +1781,6 @@ export function ProMembershipModal({
                     type="button"
                     onClick={() => {
                       setCheckoutError(null);
-                      setStripeHostedUrl(null);
                       setStep('plans');
                     }}
                     className="pressable min-h-[44px] px-3.5 py-2 rounded-xl border border-slate-200 dm-btn-secondary text-xs font-semibold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1.5"
@@ -1381,6 +1988,211 @@ export function ProMembershipModal({
                   </div>
                 )}
 
+                {/* Binance Wallet / Sham Cash Receiving Info + Transfer Form */}
+                {isManualTransferMode && (
+                  <section className="rounded-2xl border border-teal-200 dark:border-teal-800/70 bg-teal-50/40 dark:bg-[#0f2228] p-4 space-y-4">
+                    <h4 className="text-xs sm:text-sm font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
+                      {paymentMethod === 'binance' ? (
+                        <Wallet className="w-4 h-4 text-teal-600 dark:text-teal-400 shrink-0" />
+                      ) : (
+                        <Smartphone className="w-4 h-4 text-teal-600 dark:text-teal-400 shrink-0" />
+                      )}
+                      <span>
+                        {paymentMethod === 'binance'
+                          ? t.binanceDetailsTitle
+                          : t.shamCashDetailsTitle}
+                      </span>
+                    </h4>
+
+                    {paymentMethod === 'binance' ? (
+                      gatewayConfig.binance.configured ? (
+                        <div className="space-y-2.5 text-xs">
+                          {gatewayConfig.binance.payId && (
+                            <div className="rounded-xl border border-slate-200 bg-white dm-card p-3 flex items-center justify-between gap-2">
+                              <div className="min-w-0">
+                                <span className="block text-[11px] text-slate-500 dark:text-slate-400">
+                                  {t.binancePayIdField}
+                                </span>
+                                <span
+                                  dir="ltr"
+                                  className="font-mono font-bold text-slate-900 dark:text-slate-100 select-all"
+                                >
+                                  {gatewayConfig.binance.payId}
+                                </span>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  void handleCopyText(
+                                    'binance_pay_id',
+                                    gatewayConfig.binance.payId
+                                  )
+                                }
+                                className="min-h-[44px] px-3 rounded-lg border border-slate-200 dm-btn-secondary text-[11px] font-semibold inline-flex items-center gap-1 shrink-0"
+                              >
+                                <Copy className="w-3.5 h-3.5" />
+                                <span>
+                                  {copiedWalletField === 'binance_pay_id'
+                                    ? t.adminGiftCopiedBtn
+                                    : t.adminGiftCopyBtn}
+                                </span>
+                              </button>
+                            </div>
+                          )}
+
+                          {gatewayConfig.binance.walletAddress && (
+                            <div className="rounded-xl border border-slate-200 bg-white dm-card p-3 flex items-center justify-between gap-2">
+                              <div className="min-w-0">
+                                <span className="block text-[11px] text-slate-500 dark:text-slate-400">
+                                  {t.binanceWalletField} ({gatewayConfig.binance.network})
+                                </span>
+                                <span
+                                  dir="ltr"
+                                  className="font-mono font-bold text-slate-900 dark:text-slate-100 break-all select-all"
+                                >
+                                  {gatewayConfig.binance.walletAddress}
+                                </span>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  void handleCopyText(
+                                    'binance_wallet',
+                                    gatewayConfig.binance.walletAddress
+                                  )
+                                }
+                                className="min-h-[44px] px-3 rounded-lg border border-slate-200 dm-btn-secondary text-[11px] font-semibold inline-flex items-center gap-1 shrink-0"
+                              >
+                                <Copy className="w-3.5 h-3.5" />
+                                <span>
+                                  {copiedWalletField === 'binance_wallet'
+                                    ? t.adminGiftCopiedBtn
+                                    : t.adminGiftCopyBtn}
+                                </span>
+                              </button>
+                            </div>
+                          )}
+
+                          {gatewayConfig.binance.note && (
+                            <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                              {gatewayConfig.binance.note}
+                            </p>
+                          )}
+                        </div>
+                      ) : (
+                        <p className="text-xs text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 rounded-xl px-3.5 py-2.5">
+                          {t.walletNotConfiguredWarning}
+                        </p>
+                      )
+                    ) : gatewayConfig.shamcash.configured ? (
+                      <div className="space-y-2.5 text-xs">
+                        <div className="rounded-xl border border-slate-200 bg-white dm-card p-3 flex items-center justify-between gap-2">
+                          <div className="min-w-0">
+                            <span className="block text-[11px] text-slate-500 dark:text-slate-400">
+                              {t.shamCashAccountField}
+                            </span>
+                            <span
+                              dir="ltr"
+                              className="font-mono font-bold text-slate-900 dark:text-slate-100 select-all"
+                            >
+                              {gatewayConfig.shamcash.accountNumber}
+                            </span>
+                            {gatewayConfig.shamcash.accountName && (
+                              <span className="block text-[11px] text-slate-600 dark:text-slate-300 mt-0.5">
+                                {t.shamCashNameField}:{' '}
+                                {gatewayConfig.shamcash.accountName}
+                              </span>
+                            )}
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              void handleCopyText(
+                                'shamcash_acc',
+                                gatewayConfig.shamcash.accountNumber
+                              )
+                            }
+                            className="min-h-[44px] px-3 rounded-lg border border-slate-200 dm-btn-secondary text-[11px] font-semibold inline-flex items-center gap-1 shrink-0"
+                          >
+                            <Copy className="w-3.5 h-3.5" />
+                            <span>
+                              {copiedWalletField === 'shamcash_acc'
+                                ? t.adminGiftCopiedBtn
+                                : t.adminGiftCopyBtn}
+                            </span>
+                          </button>
+                        </div>
+                        {gatewayConfig.shamcash.note && (
+                          <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                            {gatewayConfig.shamcash.note}
+                          </p>
+                        )}
+                      </div>
+                    ) : (
+                      <p className="text-xs text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 rounded-xl px-3.5 py-2.5">
+                        {t.walletNotConfiguredWarning}
+                      </p>
+                    )}
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                      <div className="space-y-1.5">
+                        <label
+                          htmlFor="transfer-tx-ref"
+                          className="text-xs font-semibold text-slate-700 dark:text-slate-300 block"
+                        >
+                          {t.txReferenceLabel}
+                        </label>
+                        <input
+                          id="transfer-tx-ref"
+                          type="text"
+                          dir="ltr"
+                          maxLength={80}
+                          value={txReference}
+                          onChange={(e) => setTxReference(e.target.value)}
+                          placeholder={t.txReferencePlaceholder}
+                          className="w-full min-h-[44px] px-3 rounded-xl border border-slate-200 bg-white dm-input text-xs font-mono text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500"
+                        />
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <label
+                          htmlFor="transfer-sender-contact"
+                          className="text-xs font-semibold text-slate-700 dark:text-slate-300 block"
+                        >
+                          {t.senderContactLabel}
+                        </label>
+                        <input
+                          id="transfer-sender-contact"
+                          type="text"
+                          maxLength={100}
+                          value={senderContact}
+                          onChange={(e) => setSenderContact(e.target.value)}
+                          placeholder={t.senderContactPlaceholder}
+                          className="w-full min-h-[44px] px-3 rounded-xl border border-slate-200 bg-white dm-input text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500"
+                        />
+                      </div>
+
+                      <div className="sm:col-span-2 space-y-1.5">
+                        <label
+                          htmlFor="transfer-note-input"
+                          className="text-xs font-semibold text-slate-700 dark:text-slate-300 block"
+                        >
+                          {t.transferNoteLabel}
+                        </label>
+                        <input
+                          id="transfer-note-input"
+                          type="text"
+                          maxLength={240}
+                          value={transferNote}
+                          onChange={(e) => setTransferNote(e.target.value)}
+                          placeholder={t.transferNotePlaceholder}
+                          className="w-full min-h-[44px] px-3 rounded-xl border border-slate-200 bg-white dm-input text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500"
+                        />
+                      </div>
+                    </div>
+                  </section>
+                )}
+
                 {checkoutError && (
                   <div
                     role="alert"
@@ -1402,57 +2214,26 @@ export function ProMembershipModal({
                   </div>
                 )}
 
-                {stripeHostedUrl ? (
-                  <a
-                    href={stripeHostedUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="pressable min-h-[48px] w-full px-5 py-3 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-sm font-semibold inline-flex items-center justify-center gap-2"
-                  >
-                    <span>{t.hostedLinkBtn}</span>
-                    <ExternalLink className="w-4 h-4 shrink-0" />
-                  </a>
-                ) : (
-                  <button
-                    type="submit"
-                    disabled={isSubmitting}
-                    className="pressable min-h-[48px] w-full px-5 py-3 rounded-xl bg-teal-600 hover:bg-teal-700 disabled:opacity-60 text-white text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors"
-                  >
-                    {isFreeCodeApplied ? (
-                      <Gift className="w-4 h-4 shrink-0" />
-                    ) : (
-                      <Lock className="w-4 h-4 shrink-0" />
-                    )}
-                    <span>
-                      {isSubmitting
-                        ? gatewayConfig.stripeConfigured &&
-                          !effectiveTrialMode &&
-                          !isFreeCodeApplied
-                          ? t.redirectingStripeBtn
-                          : t.processingPayBtn
-                        : isFreeCodeApplied
-                        ? t.giftCodeCheckoutBtn
-                        : effectiveTrialMode
-                        ? t.activateTrialBtn
-                        : t.payNowBtn(formatUsd(orderSummary.totalUsd))}
-                    </span>
-                  </button>
-                )}
-
-                {externalPaymentLink && !stripeHostedUrl && !isFreeCodeApplied && (
-                  <div className="pt-2 border-t border-slate-100 dm-divider flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
-                    <span>{t.hostedLinkNote}</span>
-                    <a
-                      href={externalPaymentLink}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="min-h-[44px] px-2 font-semibold text-teal-700 dark:text-teal-300 inline-flex items-center gap-1 hover:underline"
-                    >
-                      <span>{t.hostedLinkBtn}</span>
-                      <ExternalLink className="w-3.5 h-3.5 shrink-0" />
-                    </a>
-                  </div>
-                )}
+                <button
+                  type="submit"
+                  disabled={isSubmitting}
+                  className="pressable min-h-[48px] w-full px-5 py-3 rounded-xl bg-teal-600 hover:bg-teal-700 disabled:opacity-60 text-white text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors"
+                >
+                  {isFreeCodeApplied ? (
+                    <Gift className="w-4 h-4 shrink-0" />
+                  ) : (
+                    <Lock className="w-4 h-4 shrink-0" />
+                  )}
+                  <span>
+                    {isSubmitting
+                      ? t.processingPayBtn
+                      : isFreeCodeApplied
+                      ? t.giftCodeCheckoutBtn
+                      : effectiveTrialMode
+                      ? t.activateTrialBtn
+                      : t.submitTransferBtn(formatUsd(orderSummary.totalUsd))}
+                  </span>
+                </button>
 
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
@@ -1477,75 +2258,129 @@ export function ProMembershipModal({
 
             {step === 'receipt' && (
               <div className="space-y-5 text-center py-2">
-                <div className="w-14 h-14 rounded-2xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800/70 text-emerald-600 dark:text-emerald-400 flex items-center justify-center mx-auto">
-                  <CheckCircle2 className="w-8 h-8" />
-                </div>
-
-                <div className="space-y-1.5">
-                  <h4 className="text-lg sm:text-xl font-bold text-slate-900 dark:text-slate-50">
-                    {t.receiptTitle}
-                  </h4>
-                  <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 max-w-md mx-auto leading-relaxed">
-                    {t.receiptSubtitle}
-                  </p>
-                </div>
-
-                {activeRecord && (
-                  <div className="rounded-2xl border border-slate-200 bg-slate-50/70 dm-card-muted p-4 text-start space-y-2.5 max-w-md mx-auto text-xs sm:text-sm">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-slate-500 dark:text-slate-400">
-                        {t.receiptLabel}
-                      </span>
-                      <span className="font-mono font-bold text-slate-900 dark:text-slate-100 tabular-nums">
-                        {activeRecord.receiptId}
-                      </span>
+                {submittedTransfer ? (
+                  <>
+                    <div className="w-14 h-14 rounded-2xl bg-amber-50 dark:bg-amber-950/60 border border-amber-200 dark:border-amber-800/70 text-amber-600 dark:text-amber-400 flex items-center justify-center mx-auto">
+                      <Clock className="w-8 h-8" />
                     </div>
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-slate-500 dark:text-slate-400">
-                        {t.planLineLabel}
-                      </span>
-                      <span className="font-semibold text-teal-700 dark:text-teal-300">
-                        {planDisplayName(activeRecord.tier)}
-                      </span>
+                    <div className="space-y-1.5">
+                      <h4 className="text-lg sm:text-xl font-bold text-slate-900 dark:text-slate-50">
+                        {t.transferSubmittedTitle}
+                      </h4>
+                      <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 max-w-md mx-auto leading-relaxed">
+                        {t.transferSubmittedSubtitle}
+                      </p>
                     </div>
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-slate-500 dark:text-slate-400">
-                        {t.amountPaidLabel}
-                      </span>
-                      <span className="font-mono font-semibold text-slate-900 dark:text-slate-100 tabular-nums">
-                        {formatUsd(activeRecord.amountPaidUsd)}
-                      </span>
-                    </div>
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-slate-500 dark:text-slate-400">
-                        {t.methodLabel}
-                      </span>
-                      <span className="font-semibold text-slate-900 dark:text-slate-100">
-                        {activeRecord.paymentMethodLabel}
-                      </span>
-                    </div>
-                    {activeRecord.nextBillingAt && (
-                      <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-200 dm-divider">
+                    <div className="rounded-2xl border border-slate-200 bg-slate-50/70 dm-card-muted p-4 text-start space-y-2.5 max-w-md mx-auto text-xs sm:text-sm">
+                      <div className="flex items-center justify-between gap-2">
                         <span className="text-slate-500 dark:text-slate-400">
-                          {t.nextBillingLabel}
+                          {t.planLineLabel}
                         </span>
-                        <span className="font-semibold text-slate-900 dark:text-slate-100 tabular-nums">
-                          {formatShortDate(activeRecord.nextBillingAt, lang)}
+                        <span className="font-semibold text-teal-700 dark:text-teal-300">
+                          {planDisplayName(submittedTransfer.planTier)}
                         </span>
                       </div>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-slate-500 dark:text-slate-400">
+                          {t.amountPaidLabel}
+                        </span>
+                        <span className="font-mono font-semibold text-slate-900 dark:text-slate-100 tabular-nums">
+                          {formatUsd(submittedTransfer.amountUsd)}
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-slate-500 dark:text-slate-400">
+                          {t.methodLabel}
+                        </span>
+                        <span className="font-semibold text-slate-900 dark:text-slate-100">
+                          {methodLabel(submittedTransfer.method)}
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-slate-500 dark:text-slate-400">
+                          TxID
+                        </span>
+                        <span className="font-mono font-semibold text-slate-900 dark:text-slate-100">
+                          {submittedTransfer.txReference}
+                        </span>
+                      </div>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <div className="w-14 h-14 rounded-2xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800/70 text-emerald-600 dark:text-emerald-400 flex items-center justify-center mx-auto">
+                      <CheckCircle2 className="w-8 h-8" />
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <h4 className="text-lg sm:text-xl font-bold text-slate-900 dark:text-slate-50">
+                        {t.receiptTitle}
+                      </h4>
+                      <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 max-w-md mx-auto leading-relaxed">
+                        {t.receiptSubtitle}
+                      </p>
+                    </div>
+
+                    {activeRecord && (
+                      <div className="rounded-2xl border border-slate-200 bg-slate-50/70 dm-card-muted p-4 text-start space-y-2.5 max-w-md mx-auto text-xs sm:text-sm">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-slate-500 dark:text-slate-400">
+                            {t.receiptLabel}
+                          </span>
+                          <span className="font-mono font-bold text-slate-900 dark:text-slate-100 tabular-nums">
+                            {activeRecord.receiptId}
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-slate-500 dark:text-slate-400">
+                            {t.planLineLabel}
+                          </span>
+                          <span className="font-semibold text-teal-700 dark:text-teal-300">
+                            {planDisplayName(activeRecord.tier)}
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-slate-500 dark:text-slate-400">
+                            {t.amountPaidLabel}
+                          </span>
+                          <span className="font-mono font-semibold text-slate-900 dark:text-slate-100 tabular-nums">
+                            {formatUsd(activeRecord.amountPaidUsd)}
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-slate-500 dark:text-slate-400">
+                            {t.methodLabel}
+                          </span>
+                          <span className="font-semibold text-slate-900 dark:text-slate-100">
+                            {activeRecord.paymentMethodLabel}
+                          </span>
+                        </div>
+                        {activeRecord.nextBillingAt && (
+                          <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-200 dm-divider">
+                            <span className="text-slate-500 dark:text-slate-400">
+                              {t.nextBillingLabel}
+                            </span>
+                            <span className="font-semibold text-slate-900 dark:text-slate-100 tabular-nums">
+                              {formatShortDate(activeRecord.nextBillingAt, lang)}
+                            </span>
+                          </div>
+                        )}
+                      </div>
                     )}
-                  </div>
+                  </>
                 )}
 
                 <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
-                  <button
-                    type="button"
-                    onClick={handleExportCsv}
-                    className="pressable min-h-[44px] w-full sm:w-auto px-5 py-2.5 rounded-xl border border-slate-200 dm-btn-secondary text-slate-800 dark:text-slate-100 hover:bg-slate-50 text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2"
-                  >
-                    <Download className="w-4 h-4 shrink-0" />
-                    <span>{t.receiptExportBtn}</span>
-                  </button>
+                  {!submittedTransfer && (
+                    <button
+                      type="button"
+                      onClick={handleExportCsv}
+                      className="pressable min-h-[44px] w-full sm:w-auto px-5 py-2.5 rounded-xl border border-slate-200 dm-btn-secondary text-slate-800 dark:text-slate-100 hover:bg-slate-50 text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2"
+                    >
+                      <Download className="w-4 h-4 shrink-0" />
+                      <span>{t.receiptExportBtn}</span>
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={onClose}

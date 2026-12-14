@@ -164,7 +164,7 @@ export function PrivacyPolicyPage({
           title: '3. المساعد الذكي والمدفوعات',
           items: [
             'عند استخدام المساعد الذكي، يتم إرسال استفسارك عبر اتصال مشفر HTTPS لتوليد الإجابة ولا نستخدم محادثاتك للإعلانات الموجهة.',
-            'تتم معالجة المدفوعات والاشتراكات بأمان عبر مزود الدفع المعتمد (Stripe أو Google Play)، ولا يقوم تطبيق Strength and fitness بتخزين أرقام بطاقتك الائتمانية.',
+            'تتم معالجة المدفوعات والاشتراكات عبر طرق الدفع المعتمدة داخل التطبيق (محفظة باينانس، شام كاش، أو فوترة Google Play)، ولا يقوم تطبيق Strength and fitness بتخزين أرقام بطاقات ائتمانية.',
           ],
         },
         {
@@ -203,7 +203,7 @@ export function PrivacyPolicyPage({
           title: '3. Smart Assistant & Payments',
           items: [
             'Smart Assistant queries are transmitted securely over HTTPS to generate fitness and general responses and are not sold to data brokers.',
-            'Subscription billing is handled securely by Stripe or Google Play Billing; Strength and fitness never stores raw credit card numbers.',
+            'Subscription payments are processed via the supported in-app methods (Binance Wallet, Sham Cash, or Google Play Billing); Strength and fitness never stores raw credit card numbers.',
           ],
         },
         {
@@ -480,8 +480,8 @@ export function DeleteAccountPage({
               </div>
               <p className="text-xs sm:text-sm text-teal-700 dark:text-teal-300">
                 {isAr
-                  ? 'إذا كان لديك اشتراك مدفوع نشط عبر Google Play أو Stripe، تأكد أيضاً من إلغاء التجديد من إعدادات اشتراكات المتجر.'
-                  : 'If you have an active recurring subscription via Google Play or Stripe, please also ensure renewal is cancelled in your store subscription settings.'}
+                  ? 'إذا كان لديك اشتراك مدفوع نشط عبر Google Play، تأكد أيضاً من إلغاء التجديد من إعدادات اشتراكات المتجر.'
+                  : 'If you have an active recurring subscription via Google Play, please also ensure renewal is cancelled in your store subscription settings.'}
               </p>
             </div>
           ) : !firebaseUser ? (

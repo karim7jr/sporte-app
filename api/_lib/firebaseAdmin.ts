@@ -33,10 +33,7 @@ export interface AdminSubscriptionRecord {
   billingEmail?: string;
   promoCode?: string;
   trialUsedAt?: number | null;
-  stripeCustomerId?: string;
-  stripeSubscriptionId?: string;
-  stripeSessionId?: string;
-  source?: 'trial' | 'free_code' | 'stripe' | 'cancelled';
+  source?: 'trial' | 'free_code' | 'binance' | 'shamcash' | 'cancelled';
   updatedAt?: number;
 }
 
@@ -786,94 +783,6 @@ export async function redeemFreeAccessCodeInFirestore(input: {
   }
 }
 
-export async function saveStripeSubscriptionInFirestore(input: {
-  uid: string;
-  subscription: AdminSubscriptionRecord;
-  stripeCustomerId?: string;
-  stripeSubscriptionId?: string;
-  stripeSessionId?: string;
-}): Promise<
-  | { ok: true; subscription: AdminSubscriptionRecord }
-  | { ok: false; status: number; errorCode: string; missingEnvVar?: string; error: string }
-> {
-  if (!hasAdminFirestoreAccess()) {
-    return getMissingAdminFirestoreError();
-  }
-  const db = getAdminFirestore();
-  const subRef = db
-    .collection('users')
-    .doc(input.uid)
-    .collection('subscription')
-    .doc('current');
-
-  try {
-    const finalRecord = await db.runTransaction(async (tx) => {
-      const snap = await tx.get(subRef);
-      const existingData = snap.exists
-        ? (snap.data() as Record<string, unknown>)
-        : {};
-      const preservedTrialUsedAt =
-        typeof existingData.trialUsedAt === 'number'
-          ? existingData.trialUsedAt
-          : null;
-      const now = Date.now();
-      const record: AdminSubscriptionRecord = {
-        ...input.subscription,
-        ...(preservedTrialUsedAt ? { trialUsedAt: preservedTrialUsedAt } : {}),
-        ...(input.stripeCustomerId
-          ? { stripeCustomerId: input.stripeCustomerId }
-          : existingData.stripeCustomerId
-          ? { stripeCustomerId: String(existingData.stripeCustomerId) }
-          : {}),
-        ...(input.stripeSubscriptionId
-          ? { stripeSubscriptionId: input.stripeSubscriptionId }
-          : existingData.stripeSubscriptionId
-          ? { stripeSubscriptionId: String(existingData.stripeSubscriptionId) }
-          : {}),
-        ...(input.stripeSessionId ? { stripeSessionId: input.stripeSessionId } : {}),
-        source: 'stripe',
-        updatedAt: now,
-      };
-      tx.set(subRef, record);
-      if (input.stripeCustomerId) {
-        tx.set(
-          db.collection('stripe_customers').doc(input.stripeCustomerId),
-          { uid: input.uid, updatedAt: now },
-          { merge: true }
-        );
-      }
-      return record;
-    });
-
-    return { ok: true, subscription: finalRecord };
-  } catch (err) {
-    if (isFirestorePermissionError(err)) {
-      return getMissingAdminFirestoreError();
-    }
-    return {
-      ok: false,
-      status: 503,
-      errorCode: 'FIRESTORE_WRITE_FAILED',
-      error: 'Unable to save verified subscription to database.',
-    };
-  }
-}
-
-export async function findUidByStripeCustomerId(
-  stripeCustomerId: string
-): Promise<string | null> {
-  if (!hasAdminFirestoreAccess() || !stripeCustomerId) return null;
-  try {
-    const db = getAdminFirestore();
-    const snap = await db.collection('stripe_customers').doc(stripeCustomerId).get();
-    if (!snap.exists) return null;
-    const uid = (snap.data() as { uid?: unknown })?.uid;
-    return typeof uid === 'string' && uid ? uid : null;
-  } catch {
-    return null;
-  }
-}
-
 export async function cancelUserSubscriptionInFirestore(uid: string): Promise<
   | { ok: true; subscription: AdminSubscriptionRecord }
   | { ok: false; status: number; errorCode: string; missingEnvVar?: string; error: string }
@@ -914,9 +823,6 @@ export async function cancelUserSubscriptionInFirestore(uid: string): Promise<
             : 'CANCELLED',
         ...(typeof existing.trialUsedAt === 'number'
           ? { trialUsedAt: existing.trialUsedAt }
-          : {}),
-        ...(typeof existing.stripeCustomerId === 'string'
-          ? { stripeCustomerId: existing.stripeCustomerId }
           : {}),
         source: 'cancelled',
         updatedAt: now,

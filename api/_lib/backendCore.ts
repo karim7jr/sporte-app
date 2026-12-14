@@ -36,7 +36,7 @@ export const APP_RELEASE_HIGHLIGHTS = {
 
 export type PaidPlanTier = 'pro_monthly' | 'pro_annual' | 'coach_monthly';
 export type PlanTier = 'free' | PaidPlanTier;
-export type PaymentMethodId = 'card' | 'wallet' | 'instant';
+export type PaymentMethodId = 'binance' | 'shamcash' | 'instant';
 
 export interface SubscriptionRecord {
   tier: PlanTier;
@@ -154,23 +154,6 @@ export interface PaymentBackendDeps {
         error: string;
       }
   >;
-  saveStripeSubscription?: (input: {
-    uid: string;
-    subscription: SubscriptionRecord;
-    stripeCustomerId?: string;
-    stripeSubscriptionId?: string;
-    stripeSessionId?: string;
-  }) => Promise<
-    | { ok: true; subscription: SubscriptionRecord }
-    | {
-        ok: false;
-        status: number;
-        errorCode: string;
-        missingEnvVar?: string;
-        error: string;
-      }
-  >;
-  findUidByStripeCustomerId?: (customerId: string) => Promise<string | null>;
   cancelUserSubscription?: (uid: string) => Promise<
     | { ok: true; subscription: SubscriptionRecord }
     | {
@@ -597,11 +580,6 @@ export function getAppVersionPayload(rootDir = process.cwd()) {
   };
 }
 
-export function getStripeSecretKey(): string {
-  const raw = (process.env.STRIPE_SECRET_KEY ?? '').trim();
-  return raw.startsWith('sk_') ? raw : '';
-}
-
 export function parsePaidTier(raw: unknown): PaidPlanTier | null {
   return raw === 'pro_monthly' ||
     raw === 'pro_annual' ||
@@ -611,8 +589,8 @@ export function parsePaidTier(raw: unknown): PaidPlanTier | null {
 }
 
 export function parsePaymentMethod(raw: unknown): PaymentMethodId {
-  if (raw === 'wallet' || raw === 'instant') return raw;
-  return 'card';
+  if (raw === 'shamcash' || raw === 'instant') return raw;
+  return 'binance';
 }
 
 function timingSafeEqualString(a: string, b: string): boolean {
@@ -685,20 +663,35 @@ export function normalizePromoCode(raw: unknown): {
 }
 
 export function getPaymentsConfigPayload() {
-  const stripeConfigured = Boolean(getStripeSecretKey());
-  const paymentLinkConfigured = Boolean(
-    (process.env.VITE_STRIPE_MONTHLY_URL ?? '').trim() ||
-      (process.env.VITE_STRIPE_ANNUAL_URL ?? '').trim()
-  );
-  const missingEnvVars: string[] = [];
-  if (!stripeConfigured) {
-    missingEnvVars.push('STRIPE_SECRET_KEY');
-  }
+  const binancePayId = (process.env.BINANCE_PAY_ID ?? '').trim().slice(0, 80);
+  const binanceWalletAddress = (process.env.BINANCE_WALLET_ADDRESS ?? '')
+    .trim()
+    .slice(0, 140);
+  const binanceNetwork =
+    (process.env.BINANCE_NETWORK ?? '').trim().slice(0, 40) || 'TRC20 (USDT)';
+  const binanceNote = (process.env.BINANCE_NOTE ?? '').trim().slice(0, 200);
+
+  const shamCashAccount = (process.env.SHAM_CASH_ACCOUNT ?? '')
+    .trim()
+    .slice(0, 80);
+  const shamCashName = (process.env.SHAM_CASH_NAME ?? '').trim().slice(0, 80);
+  const shamCashNote = (process.env.SHAM_CASH_NOTE ?? '').trim().slice(0, 200);
+
   return {
-    stripeConfigured,
-    paymentLinkConfigured,
-    availableMethods: ['card', 'wallet', 'instant'] as PaymentMethodId[],
-    ...(missingEnvVars.length > 0 ? { missingEnvVars } : {}),
+    availableMethods: ['binance', 'shamcash', 'instant'] as PaymentMethodId[],
+    binance: {
+      configured: Boolean(binancePayId || binanceWalletAddress),
+      payId: binancePayId,
+      walletAddress: binanceWalletAddress,
+      network: binanceNetwork,
+      note: binanceNote,
+    },
+    shamcash: {
+      configured: Boolean(shamCashAccount),
+      accountNumber: shamCashAccount,
+      accountName: shamCashName,
+      note: shamCashNote,
+    },
   };
 }
 
@@ -856,14 +849,13 @@ export function resolveSafeBaseUrl(
 
 export async function createCheckoutSessionPayload(
   rawBody: unknown,
-  baseUrl: string,
+  _baseUrl: string,
   auth: AuthUserContext | null | undefined,
   deps: PaymentBackendDeps = {}
 ): Promise<
   BackendResult<{
-    mode?: 'stripe' | 'direct';
-    checkoutUrl?: string;
-    sessionId?: string;
+    mode?: 'manual_transfer' | 'direct';
+    paymentMethod?: PaymentMethodId;
     subscription?: SubscriptionRecord;
     orderSummary?: OrderSummaryBreakdown;
     errorCode?: string;
@@ -1030,519 +1022,20 @@ export async function createCheckoutSessionPayload(
     };
   }
 
-  // 3) Paid Stripe Checkout ONLY (no client/fallback bypass)
+  // 3) Paid Binance Wallet / Sham Cash Transfer Order Summary (verified in Firestore & activated by admin review)
   const orderSummary = computeOrderSummary(
     tier,
     promo.discountPercent,
     promo.valid ? promo.code : null
   );
-  const spec = PLAN_CATALOG[tier];
-  const stripeSecret = getStripeSecretKey();
-  if (!stripeSecret) {
-    return {
-      status: 503,
-      body: {
-        errorCode: 'MISSING_ENV_VAR',
-        missingEnvVar: 'STRIPE_SECRET_KEY',
-        error:
-          'Missing required server environment variable: STRIPE_SECRET_KEY. Please configure STRIPE_SECRET_KEY in Vercel Environment Variables.',
-      },
-    };
-  }
-
-  try {
-    const params = new URLSearchParams();
-    params.set('mode', 'subscription');
-    params.set(
-      'success_url',
-      `${baseUrl}/?payment=success&session_id={CHECKOUT_SESSION_ID}`
-    );
-    params.set('cancel_url', `${baseUrl}/?payment=cancelled`);
-    params.set('client_reference_id', auth.uid);
-    params.set('metadata[uid]', auth.uid);
-    params.set('metadata[planTier]', tier);
-    params.set('subscription_data[metadata][uid]', auth.uid);
-    params.set('subscription_data[metadata][planTier]', tier);
-    if (orderSummary.promoCode) {
-      params.set('metadata[promoCode]', orderSummary.promoCode);
-      params.set('subscription_data[metadata][promoCode]', orderSummary.promoCode);
-    }
-    if (billingEmail) {
-      params.set('customer_email', billingEmail);
-    }
-
-    const priceId =
-      tier === 'pro_annual'
-        ? (process.env.STRIPE_PRICE_ANNUAL ?? '').trim()
-        : tier === 'coach_monthly'
-        ? (process.env.STRIPE_PRICE_COACH_MONTHLY ?? '').trim()
-        : (process.env.STRIPE_PRICE_MONTHLY ?? '').trim();
-
-    if (priceId && !orderSummary.promoCode) {
-      params.set('line_items[0][price]', priceId);
-      params.set('line_items[0][quantity]', '1');
-    } else {
-      params.set('line_items[0][quantity]', '1');
-      params.set('line_items[0][price_data][currency]', 'usd');
-      params.set(
-        'line_items[0][price_data][unit_amount]',
-        String(orderSummary.totalCents)
-      );
-      params.set(
-        'line_items[0][price_data][recurring][interval]',
-        spec.billingCycle === 'annual' ? 'year' : 'month'
-      );
-      params.set(
-        'line_items[0][price_data][product_data][name]',
-        tier === 'pro_annual'
-          ? 'Strength and fitness Pro (Annual)'
-          : tier === 'coach_monthly'
-          ? 'Strength and fitness Coach Pro (Monthly)'
-          : 'Strength and fitness Pro (Monthly)'
-      );
-    }
-
-    const stripeRes = await fetch('https://api.stripe.com/v1/checkout/sessions', {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${stripeSecret}`,
-        'Content-Type': 'application/x-www-form-urlencoded',
-      },
-      body: params.toString(),
-    });
-
-    const rawStripeText = await stripeRes.text();
-    let sessionData: {
-      id?: string;
-      url?: string;
-      error?: { message?: string };
-    } = {};
-    try {
-      sessionData = rawStripeText
-        ? (JSON.parse(rawStripeText) as typeof sessionData)
-        : {};
-    } catch {
-      sessionData = {};
-    }
-
-    if (!stripeRes.ok || !sessionData.url || !sessionData.id) {
-      return {
-        status: 502,
-        body: {
-          error:
-            sessionData.error?.message ||
-            'Unable to initialize secure payment checkout right now.',
-        },
-      };
-    }
-
-    return {
-      status: 200,
-      body: {
-        mode: 'stripe',
-        checkoutUrl: sessionData.url,
-        sessionId: sessionData.id,
-        orderSummary,
-      },
-    };
-  } catch {
-    return {
-      status: 502,
-      body: {
-        error: 'Payment service temporarily unreachable. Please try again.',
-      },
-    };
-  }
-}
-
-export async function verifyStripeSessionPayload(
-  rawBody: unknown,
-  auth: AuthUserContext | null | undefined,
-  deps: PaymentBackendDeps = {}
-): Promise<
-  BackendResult<{
-    verified?: boolean;
-    subscription?: SubscriptionRecord;
-    errorCode?: string;
-    missingEnvVar?: string;
-    error?: string;
-  }>
-> {
-  if (!auth?.uid) {
-    return {
-      status: 401,
-      body: {
-        errorCode: 'AUTH_REQUIRED',
-        error: 'Authentication required to verify checkout session.',
-      },
-    };
-  }
-
-  const body = (rawBody ?? {}) as { sessionId?: unknown };
-  const sessionId =
-    typeof body.sessionId === 'string' ? body.sessionId.trim() : '';
-  if (!/^cs_(test|live)_[a-zA-Z0-9]{10,120}$/.test(sessionId)) {
-    return {
-      status: 400,
-      body: {
-        errorCode: 'INVALID_SESSION_ID',
-        error: 'Invalid checkout session identifier.',
-      },
-    };
-  }
-
-  const stripeSecret = getStripeSecretKey();
-  if (!stripeSecret) {
-    return {
-      status: 503,
-      body: {
-        errorCode: 'MISSING_ENV_VAR',
-        missingEnvVar: 'STRIPE_SECRET_KEY',
-        error:
-          'Missing required server environment variable: STRIPE_SECRET_KEY. Please configure STRIPE_SECRET_KEY in Vercel Environment Variables.',
-      },
-    };
-  }
-
-  try {
-    const stripeRes = await fetch(
-      `https://api.stripe.com/v1/checkout/sessions/${encodeURIComponent(sessionId)}`,
-      {
-        headers: {
-          Authorization: `Bearer ${stripeSecret}`,
-        },
-      }
-    );
-
-    const rawVerifyText = await stripeRes.text();
-    let session: {
-      id?: string;
-      status?: string;
-      payment_status?: string;
-      amount_total?: number;
-      client_reference_id?: string | null;
-      customer?: string | null;
-      subscription?: string | null;
-      customer_details?: { email?: string };
-      metadata?: { uid?: string; planTier?: string; promoCode?: string };
-    } = {};
-    try {
-      session = rawVerifyText
-        ? (JSON.parse(rawVerifyText) as typeof session)
-        : {};
-    } catch {
-      session = {};
-    }
-
-    if (!stripeRes.ok || !session.id) {
-      return {
-        status: 502,
-        body: { error: 'Unable to verify payment session.' },
-      };
-    }
-
-    const sessionOwnerUid =
-      (session.client_reference_id || session.metadata?.uid || '').trim();
-    if (!sessionOwnerUid || sessionOwnerUid !== auth.uid) {
-      return {
-        status: 403,
-        body: {
-          errorCode: 'SESSION_USER_MISMATCH',
-          error: 'This payment session does not belong to the signed-in account.',
-        },
-      };
-    }
-
-    const paid =
-      session.payment_status === 'paid' || session.status === 'complete';
-    if (!paid) {
-      return { status: 200, body: { verified: false } };
-    }
-
-    const tier = parsePaidTier(session.metadata?.planTier) ?? 'pro_monthly';
-    const spec = PLAN_CATALOG[tier];
-    const now = Date.now();
-    const amountPaidUsd =
-      typeof session.amount_total === 'number' && session.amount_total >= 0
-        ? Number((session.amount_total / 100).toFixed(2))
-        : spec.priceUsd;
-
-    const subscription: SubscriptionRecord = {
-      tier,
-      status: 'active',
-      billingCycle: spec.billingCycle,
-      activatedAt: now,
-      nextBillingAt: now + spec.intervalDays * 86_400_000,
-      amountPaidUsd,
-      currency: 'USD',
-      paymentMethodLabel: 'Stripe Checkout',
-      receiptId: `STR-${session.id.slice(-8).toUpperCase()}`,
-      ...(session.customer_details?.email
-        ? { billingEmail: session.customer_details.email }
-        : {}),
-      ...(session.metadata?.promoCode
-        ? { promoCode: session.metadata.promoCode }
-        : {}),
-    };
-
-    if (deps.saveStripeSubscription) {
-      const saved = await deps.saveStripeSubscription({
-        uid: auth.uid,
-        subscription,
-        stripeCustomerId:
-          typeof session.customer === 'string' ? session.customer : undefined,
-        stripeSubscriptionId:
-          typeof session.subscription === 'string'
-            ? session.subscription
-            : undefined,
-        stripeSessionId: session.id,
-      });
-      if (saved.ok === false) {
-        return {
-          status: saved.status,
-          body: {
-            errorCode: saved.errorCode,
-            ...(saved.missingEnvVar ? { missingEnvVar: saved.missingEnvVar } : {}),
-            error: saved.error,
-          },
-        };
-      }
-      return { status: 200, body: { verified: true, subscription: saved.subscription } };
-    }
-
-    return { status: 200, body: { verified: true, subscription } };
-  } catch {
-    return {
-      status: 502,
-      body: { error: 'Payment verification failed. Please retry.' },
-    };
-  }
-}
-
-export function verifyStripeWebhookSignature(
-  rawBody: string,
-  signatureHeader: string | null | undefined,
-  webhookSecret: string,
-  toleranceSeconds = 300
-): boolean {
-  if (!rawBody || !signatureHeader || !webhookSecret) return false;
-  const parts = signatureHeader.split(',');
-  let timestamp = 0;
-  const signatures: string[] = [];
-  for (const part of parts) {
-    const idx = part.indexOf('=');
-    if (idx <= 0) continue;
-    const key = part.slice(0, idx).trim();
-    const val = part.slice(idx + 1).trim();
-    if (key === 't') {
-      const parsedTs = Number(val);
-      if (Number.isFinite(parsedTs)) timestamp = parsedTs;
-    } else if (key === 'v1' && /^[0-9a-f]{64}$/i.test(val)) {
-      signatures.push(val.toLowerCase());
-    }
-  }
-  if (!timestamp || signatures.length === 0) return false;
-  const ageSeconds = Math.abs(Math.floor(Date.now() / 1000) - timestamp);
-  if (ageSeconds > toleranceSeconds) return false;
-
-  const expected = crypto
-    .createHmac('sha256', webhookSecret)
-    .update(`${timestamp}.${rawBody}`, 'utf8')
-    .digest('hex');
-
-  return signatures.some((sig) => timingSafeEqualString(sig, expected));
-}
-
-export async function processStripeWebhookPayload(
-  rawBody: string,
-  signatureHeader: string | null | undefined,
-  deps: PaymentBackendDeps
-): Promise<
-  BackendResult<{
-    received?: boolean;
-    eventType?: string;
-    handled?: boolean;
-    errorCode?: string;
-    error?: string;
-  }>
-> {
-  const webhookSecret = (process.env.STRIPE_WEBHOOK_SECRET ?? '').trim();
-  if (!webhookSecret) {
-    return {
-      status: 503,
-      body: {
-        errorCode: 'MISSING_ENV_VAR',
-        error: 'STRIPE_WEBHOOK_SECRET is not configured.',
-      },
-    };
-  }
-
-  if (!verifyStripeWebhookSignature(rawBody, signatureHeader, webhookSecret)) {
-    return {
-      status: 400,
-      body: {
-        errorCode: 'INVALID_STRIPE_SIGNATURE',
-        error: 'Invalid Stripe webhook signature.',
-      },
-    };
-  }
-
-  let event: {
-    type?: string;
-    data?: { object?: Record<string, unknown> };
+  return {
+    status: 200,
+    body: {
+      mode: 'manual_transfer',
+      paymentMethod,
+      orderSummary,
+    },
   };
-  try {
-    event = JSON.parse(rawBody) as typeof event;
-  } catch {
-    return {
-      status: 400,
-      body: { errorCode: 'INVALID_JSON', error: 'Malformed Stripe webhook JSON.' },
-    };
-  }
-
-  const eventType = event.type ?? '';
-  const obj = event.data?.object ?? {};
-
-  if (eventType === 'checkout.session.completed') {
-    const paymentStatus = String(obj.payment_status ?? '');
-    const status = String(obj.status ?? '');
-    if (paymentStatus !== 'paid' && status !== 'complete') {
-      return { status: 200, body: { received: true, eventType, handled: false } };
-    }
-    const metadata = (obj.metadata ?? {}) as Record<string, unknown>;
-    const uid =
-      (typeof obj.client_reference_id === 'string' && obj.client_reference_id) ||
-      (typeof metadata.uid === 'string' ? metadata.uid : '');
-    if (!uid || !deps.saveStripeSubscription) {
-      return { status: 200, body: { received: true, eventType, handled: false } };
-    }
-    const tier = parsePaidTier(metadata.planTier) ?? 'pro_monthly';
-    const spec = PLAN_CATALOG[tier];
-    const now = Date.now();
-    const amountTotal =
-      typeof obj.amount_total === 'number' && obj.amount_total >= 0
-        ? Number((obj.amount_total / 100).toFixed(2))
-        : spec.priceUsd;
-    const customerDetails = (obj.customer_details ?? {}) as { email?: string };
-    const sessionId = typeof obj.id === 'string' ? obj.id : 'WEBHOOK';
-    const subscription: SubscriptionRecord = {
-      tier,
-      status: 'active',
-      billingCycle: spec.billingCycle,
-      activatedAt: now,
-      nextBillingAt: now + spec.intervalDays * 86_400_000,
-      amountPaidUsd: amountTotal,
-      currency: 'USD',
-      paymentMethodLabel: 'Stripe Checkout',
-      receiptId: `STR-${sessionId.slice(-8).toUpperCase()}`,
-      ...(typeof customerDetails.email === 'string'
-        ? { billingEmail: customerDetails.email }
-        : {}),
-      ...(typeof metadata.promoCode === 'string'
-        ? { promoCode: metadata.promoCode }
-        : {}),
-    };
-    const res = await deps.saveStripeSubscription({
-      uid,
-      subscription,
-      stripeCustomerId:
-        typeof obj.customer === 'string' ? obj.customer : undefined,
-      stripeSubscriptionId:
-        typeof obj.subscription === 'string' ? obj.subscription : undefined,
-      stripeSessionId: sessionId,
-    });
-    if (res.ok === false) {
-      return {
-        status: res.status,
-        body: { errorCode: res.errorCode, error: res.error },
-      };
-    }
-    return { status: 200, body: { received: true, eventType, handled: true } };
-  }
-
-  if (eventType === 'invoice.paid') {
-    const parentSubMeta = (
-      (obj.parent as { subscription_details?: { metadata?: Record<string, unknown> } })
-        ?.subscription_details?.metadata ??
-      (obj.subscription_details as { metadata?: Record<string, unknown> })?.metadata ??
-      (obj.metadata as Record<string, unknown>) ??
-      {}
-    );
-    const customerId = typeof obj.customer === 'string' ? obj.customer : '';
-    const uid =
-      (typeof parentSubMeta.uid === 'string' && parentSubMeta.uid) ||
-      (customerId && deps.findUidByStripeCustomerId
-        ? await deps.findUidByStripeCustomerId(customerId)
-        : null);
-    if (!uid || !deps.saveStripeSubscription) {
-      return { status: 200, body: { received: true, eventType, handled: false } };
-    }
-    const tier = parsePaidTier(parentSubMeta.planTier) ?? 'pro_monthly';
-    const spec = PLAN_CATALOG[tier];
-    const now = Date.now();
-    const lines = ((obj.lines as { data?: Array<{ period?: { end?: number } }> })?.data ?? []);
-    const periodEndSec = lines[0]?.period?.end;
-    const nextBillingAt =
-      typeof periodEndSec === 'number' && periodEndSec > 0
-        ? periodEndSec * 1000
-        : now + spec.intervalDays * 86_400_000;
-    const amountPaidUsd =
-      typeof obj.amount_paid === 'number' && obj.amount_paid >= 0
-        ? Number((obj.amount_paid / 100).toFixed(2))
-        : spec.priceUsd;
-    const invoiceId = typeof obj.id === 'string' ? obj.id : 'INVOICE';
-    const subscription: SubscriptionRecord = {
-      tier,
-      status: 'active',
-      billingCycle: spec.billingCycle,
-      activatedAt: now,
-      nextBillingAt,
-      amountPaidUsd,
-      currency: 'USD',
-      paymentMethodLabel: 'Stripe Checkout',
-      receiptId: `INV-${invoiceId.slice(-8).toUpperCase()}`,
-      ...(typeof obj.customer_email === 'string'
-        ? { billingEmail: obj.customer_email }
-        : {}),
-    };
-    const res = await deps.saveStripeSubscription({
-      uid,
-      subscription,
-      stripeCustomerId: customerId || undefined,
-      stripeSubscriptionId:
-        typeof obj.subscription === 'string' ? obj.subscription : undefined,
-    });
-    if (res.ok === false) {
-      return {
-        status: res.status,
-        body: { errorCode: res.errorCode, error: res.error },
-      };
-    }
-    return { status: 200, body: { received: true, eventType, handled: true } };
-  }
-
-  if (eventType === 'customer.subscription.deleted') {
-    const metadata = (obj.metadata ?? {}) as Record<string, unknown>;
-    const customerId = typeof obj.customer === 'string' ? obj.customer : '';
-    const uid =
-      (typeof metadata.uid === 'string' && metadata.uid) ||
-      (customerId && deps.findUidByStripeCustomerId
-        ? await deps.findUidByStripeCustomerId(customerId)
-        : null);
-    if (!uid || !deps.cancelUserSubscription) {
-      return { status: 200, body: { received: true, eventType, handled: false } };
-    }
-    const res = await deps.cancelUserSubscription(uid);
-    if (res.ok === false) {
-      return {
-        status: res.status,
-        body: { errorCode: res.errorCode, error: res.error },
-      };
-    }
-    return { status: 200, body: { received: true, eventType, handled: true } };
-  }
-
-  return { status: 200, body: { received: true, eventType, handled: false } };
 }
 
 export function createSupportTicketPayload(rawBody: unknown): BackendResult<{
@@ -1896,9 +1389,6 @@ export function getRuntimeHealthPayload(rootDir = process.cwd()) {
     process.env.GEMINI_API_KEY?.trim() &&
       process.env.GEMINI_API_KEY.trim() !== 'MY_GEMINI_API_KEY'
   );
-  const stripeConfigured = Boolean(
-    process.env.STRIPE_SECRET_KEY?.trim().startsWith('sk_')
-  );
   const rawUpstashUrl = (process.env.UPSTASH_REDIS_REST_URL ?? '').trim();
   const rawUpstashToken = (process.env.UPSTASH_REDIS_REST_TOKEN ?? '').trim();
   let upstashUrlValid = false;
@@ -1963,14 +1453,12 @@ export function getRuntimeHealthPayload(rootDir = process.cwd()) {
     uptimeSec: Math.round(process.uptime()),
     env: {
       GEMINI_API_KEY: geminiConfigured,
-      STRIPE_SECRET_KEY: stripeConfigured,
       UPSTASH_REDIS: upstashConfigured,
     },
     checks: {
       distReady,
       firebaseConfigValid,
       geminiConfigured,
-      stripeConfigured,
       upstashConfigured,
     },
   };

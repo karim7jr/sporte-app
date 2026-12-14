@@ -16,20 +16,16 @@ import {
   getRuntimeHealthPayload,
   normalizeClientErrorReport,
   type PaymentBackendDeps,
-  processStripeWebhookPayload,
   resolveSafeBaseUrl,
   validatePromoPayload,
-  verifyStripeSessionPayload,
 } from './api/_lib/backendCore.ts';
 import {
   activateOneTimeTrialInFirestore,
   cancelUserSubscriptionInFirestore,
   consumeFirestoreAssistantQuota,
   deleteUserServerAccountDocs,
-  findUidByStripeCustomerId,
   getUserSubscriptionRecord,
   redeemFreeAccessCodeInFirestore,
-  saveStripeSubscriptionInFirestore,
   validateFreeAccessCodeInFirestore,
   verifyFirebaseBearerToken,
 } from './api/_lib/firebaseAdmin.ts';
@@ -115,8 +111,6 @@ const expressPaymentDeps: PaymentBackendDeps = {
   validateFreeCodeInDb: validateFreeAccessCodeInFirestore,
   activateOneTimeTrial: activateOneTimeTrialInFirestore,
   redeemFreeAccessCode: redeemFreeAccessCodeInFirestore,
-  saveStripeSubscription: saveStripeSubscriptionInFirestore,
-  findUidByStripeCustomerId,
   cancelUserSubscription: cancelUserSubscriptionInFirestore,
 };
 
@@ -370,66 +364,6 @@ async function startServer() {
       res.status(502).type('text/plain').send('Auth proxy unavailable.');
     }
   });
-
-  // Mount Stripe raw-body webhook BEFORE express.json() so HMAC signature verification sees exact bytes
-  app.post(
-    '/api/payments/webhook',
-    express.raw({ type: 'application/json', limit: '256kb' }),
-    async (req, res) => {
-      const requestId = `req_${crypto.randomBytes(6).toString('hex')}`;
-      res.locals.requestId = requestId;
-      res.setHeader('X-Request-Id', requestId);
-      res.setHeader('Content-Type', 'application/json; charset=utf-8');
-      res.setHeader('Cache-Control', 'no-store');
-      const ip = getExpressClientIp(req);
-      const rl = await checkDistributedRateLimit({
-        bucket: 'stripe_webhook',
-        identifier: `ip:${ip}`,
-        maxRequests: 120,
-        windowSec: 60,
-      });
-      if (rl.allowed === false) {
-        res.setHeader('Retry-After', String(rl.retryAfterSec));
-        res.status(429).json({ errorCode: 'RATE_LIMITED', error: 'Too many requests.' });
-        return;
-      }
-      try {
-        const rawBody = Buffer.isBuffer(req.body)
-          ? req.body.toString('utf8')
-          : typeof req.body === 'string'
-          ? req.body
-          : '';
-        const sigHeader =
-          typeof req.headers['stripe-signature'] === 'string'
-            ? req.headers['stripe-signature']
-            : null;
-        const result = await processStripeWebhookPayload(
-          rawBody,
-          sigHeader,
-          expressPaymentDeps
-        );
-        if (result.status === 200) {
-          logInfo('express_stripe_webhook_processed', {
-            requestId,
-            eventType: (result.body as { eventType?: string })?.eventType,
-          });
-        } else {
-          logWarn('express_stripe_webhook_rejected', {
-            requestId,
-            status: result.status,
-            errorCode: (result.body as { errorCode?: string })?.errorCode,
-          });
-        }
-        res.status(result.status).json(result.body);
-      } catch (err) {
-        logError('express_stripe_webhook_failed', err, { requestId });
-        res.status(500).json({
-          errorCode: 'INTERNAL_ERROR',
-          error: publicErrorMessage(err, 'Unable to process Stripe webhook.'),
-        });
-      }
-    }
-  );
 
   app.use('/api', (req, res, next) => {
     const incomingId =
@@ -818,35 +752,6 @@ async function startServer() {
       res.status(500).json({
         errorCode: 'INTERNAL_ERROR',
         error: publicErrorMessage(err, 'Unable to create support ticket.'),
-      });
-    }
-  });
-
-  app.post('/api/payments/verify-session', async (req, res) => {
-    const guard = await guardExpressApi(req, res, 'verify_session', 15, {
-      requireAuth: true,
-    });
-    if (guard.ok === false) return;
-    try {
-      const result = await verifyStripeSessionPayload(
-        req.body,
-        guard.auth,
-        expressPaymentDeps
-      );
-      if (result.status === 200 && (result.body as { verified?: boolean })?.verified) {
-        logInfo('checkout_session_verified', {
-          requestId: res.locals.requestId,
-          uid: guard.auth?.uid,
-        });
-      }
-      res.status(result.status).json(result.body);
-    } catch (err) {
-      logError('express_verify_session_failed', err, {
-        requestId: res.locals.requestId,
-      });
-      res.status(500).json({
-        errorCode: 'INTERNAL_ERROR',
-        error: publicErrorMessage(err, 'Unable to verify payment session.'),
       });
     }
   });

@@ -3,7 +3,7 @@ export type ThemeMode = 'light' | 'dark';
 export type WeightUnit = 'kg' | 'lbs';
 export type PlanTier = 'free' | 'pro_monthly' | 'pro_annual' | 'coach_monthly';
 
-export type PaymentMethodId = 'card' | 'wallet' | 'instant';
+export type PaymentMethodId = 'binance' | 'shamcash' | 'instant';
 
 export interface SubscriptionRecord {
   tier: PlanTier;

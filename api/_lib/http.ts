@@ -7,10 +7,8 @@ import {
   activateOneTimeTrialInFirestore,
   cancelUserSubscriptionInFirestore,
   consumeFirestoreAssistantQuota,
-  findUidByStripeCustomerId,
   getUserSubscriptionRecord,
   redeemFreeAccessCodeInFirestore,
-  saveStripeSubscriptionInFirestore,
   validateFreeAccessCodeInFirestore,
   verifyFirebaseBearerToken,
 } from './firebaseAdmin.js';
@@ -232,8 +230,6 @@ export function getVercelPaymentDeps(): PaymentBackendDeps {
     validateFreeCodeInDb: validateFreeAccessCodeInFirestore,
     activateOneTimeTrial: activateOneTimeTrialInFirestore,
     redeemFreeAccessCode: redeemFreeAccessCodeInFirestore,
-    saveStripeSubscription: saveStripeSubscriptionInFirestore,
-    findUidByStripeCustomerId,
     cancelUserSubscription: cancelUserSubscriptionInFirestore,
   };
 }
