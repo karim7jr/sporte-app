@@ -345,6 +345,7 @@ export function WorkoutTab({
             <PhysicalConditionsSection
               lang={lang}
               onStartTemplate={onStartTemplate}
+              onPreviewExercise={onWatchVideo}
             />
           </div>
         </Suspense>
@@ -393,7 +394,13 @@ export function WorkoutTab({
                 </p>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <div
+                className={
+                  visibleTemplates.length >= 4
+                    ? 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4'
+                    : 'grid grid-cols-1 md:grid-cols-3 gap-4'
+                }
+              >
                 {visibleTemplates.map((tpl) => (
                   <div
                     key={tpl.id}

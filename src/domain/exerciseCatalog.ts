@@ -788,6 +788,23 @@ export const EXERCISE_CATALOG: Exercise[] = [
       en: 'Brace abs and glutes, roll forward under control without letting lower back sag.',
     },
   },
+  {
+    id: 'seated_forward_fold',
+    name: {
+      ar: 'الانحناء الأمامي العميق بالجلوس (مرونة)',
+      en: 'Deep Seated Forward Fold (Mobility)',
+    },
+    muscle: 'core',
+    equipment: 'bodyweight',
+    isCompound: true,
+    defaultSets: 3,
+    repRangeMin: 30,
+    repRangeMax: 60,
+    cues: {
+      ar: 'اجلس مع فرد الساقين للأمام، انحنِ من مفصل الورك ببطء مع الزفير، أرح الرأس نحو الركبتين ولف الذراعين بلطف حول الساقين.',
+      en: 'Sit tall with extended legs, hinge deeply from the hips on an exhale, rest head gently toward knees, and wrap arms comfortably around legs.',
+    },
+  },
 ];
 
 export interface WorkoutTemplate {
@@ -847,6 +864,14 @@ export const WORKOUT_TEMPLATES: WorkoutTemplate[] = [
     title: { ar: 'الأرجل واللياقة بالمنزل', en: 'Home Legs & Conditioning' },
     subtitle: { ar: 'سكوات · طعن · أرداف · متسلق الجبال', en: 'Squats · Lunges · Glutes · Climbers' },
     exerciseIds: ['home_air_squat', 'home_reverse_lunge', 'home_glute_bridge', 'home_mountain_climbers'],
+  },
+  {
+    id: 'home_mobility_flex',
+    category: 'home',
+    durationMinutes: 18,
+    title: { ar: 'المرونة العميقة وإطالة الجذع بالمنزل', en: 'Deep Mobility & Seated Forward Fold Flow' },
+    subtitle: { ar: 'انحناء أمامي · حائط · جسر الحوض · بلانك', en: 'Forward Fold · Wall Angels · Bridge · Plank' },
+    exerciseIds: ['seated_forward_fold', 'rehab_wall_angel', 'home_glute_bridge', 'home_plank'],
   },
   // Weight-Loss Program Templates (Chronic Safe & Healthy Intensive)
   {

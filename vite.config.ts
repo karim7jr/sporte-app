@@ -57,6 +57,7 @@ export default defineConfig(() => {
           'app-logo-xs.webp',
           'hero-cover.webp',
           'hero-cover-sm.webp',
+          'seated-forward-fold-3d.jpg',
           'og-cover.jpg',
           'play-store-feature.png',
           'apple-touch-icon.png',

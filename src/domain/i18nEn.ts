@@ -687,6 +687,11 @@ export const EN_STRINGS = {
       safeMovementsTitle: 'Recommended Safe Movements',
       avoidMovementsTitle: 'Movements to Avoid',
       startSafeRoutineBtn: 'Start Safe Protocol Session',
+      mobilitySpotlightKicker: '3D Flexibility Guide',
+      mobilitySpotlightTitle: 'Deep Seated Forward Fold (Post-Recovery & Mobility)',
+      mobilitySpotlightBody:
+        'Full posterior-chain and spine lengthening hold with calm breathing. Avoid during acute lumbar disc flare-ups.',
+      mobilityPreviewBtn: 'Launch 3D Pose',
     },
     timer: {
       title: 'Rest Timer',
@@ -714,7 +719,15 @@ export const EN_STRINGS = {
       addToSession: 'Add to Session',
       added: 'In Session',
       watchVideo: '3D Form',
-      videoModalSubtitle: 'Interactive 3D Form Demonstration',
+      spotlightKicker: 'Interactive 3D Flexibility Spotlight',
+      spotlightTitle: 'Deep Seated Forward Fold (Mobility)',
+      spotlightBody:
+        'Full hamstring and spinal lengthening with calm breathing and relaxed arms wrapped around your shins. Inspect the articulated 3D pose from any angle.',
+      spotlightPreviewBtn: 'Launch 3D Pose',
+      videoModalSubtitle: 'Photorealistic 3D Studio — 360° orbit & real-time Male / Female swap',
+      viewerStudioSubtitle: 'Compare Deep Seated Fold vs Neutral A-Pose in 3D Studio',
+      viewerPhotorealBtn: 'Fold / A-Pose Studio',
+      viewerAnatomyBtn: 'Animated 3D Viewer',
       cuesTitle: 'Key Form Cues',
       closeVideo: 'Close',
       emptyResults: 'No exercises match your current search or filter. Try clearing the search box.',

@@ -139,24 +139,42 @@ export function getRecommendedCameraPresets(exercise: Exercise): {
     id === 'lying_leg_curl' ||
     id === 'inverted_row' ||
     id === 'ab_wheel_rollout' ||
-    id === 'russian_twist';
+    id === 'russian_twist' ||
+    id === 'seated_forward_fold';
 
-  const centerY = floorHorizontal ? 0.5 : 0.96;
+  const centerY = id === 'seated_forward_fold' ? 0.36 : floorHorizontal ? 0.5 : 0.96;
+  const defaultPreset: CameraPresetId =
+    id === 'seated_forward_fold' ? 'side' : 'isometric';
 
   return {
-    defaultPreset: 'isometric',
+    defaultPreset,
     presets: {
       isometric: {
-        position: floorHorizontal ? [2.15, 1.35, 1.9] : [1.98, 1.45, 2.25],
-        target: [0, centerY, 0],
+        position:
+          id === 'seated_forward_fold'
+            ? [1.85, 0.98, 1.55]
+            : floorHorizontal
+              ? [2.15, 1.35, 1.9]
+              : [1.98, 1.45, 2.25],
+        target: [0, centerY, id === 'seated_forward_fold' ? 0.14 : 0],
       },
       side: {
-        position: floorHorizontal ? [2.6, 0.95, 0.08] : [2.55, 1.15, 0.05],
-        target: [0, centerY, 0],
+        position:
+          id === 'seated_forward_fold'
+            ? [2.25, 0.72, 0.14]
+            : floorHorizontal
+              ? [2.6, 0.95, 0.08]
+              : [2.55, 1.15, 0.05],
+        target: [0, centerY, id === 'seated_forward_fold' ? 0.14 : 0],
       },
       front: {
-        position: floorHorizontal ? [0.05, 1.4, 2.55] : [0.05, 1.24, 2.65],
-        target: [0, centerY, 0],
+        position:
+          id === 'seated_forward_fold'
+            ? [0.05, 1.05, 2.2]
+            : floorHorizontal
+              ? [0.05, 1.4, 2.55]
+              : [0.05, 1.24, 2.65],
+        target: [0, centerY, id === 'seated_forward_fold' ? 0.14 : 0],
       },
     },
   };
@@ -164,6 +182,7 @@ export function getRecommendedCameraPresets(exercise: Exercise): {
 
 export function getExerciseCycleDuration(exercise: Exercise): number {
   const id = exercise.id;
+  if (id === 'seated_forward_fold') return 4.4;
   if (id === 'home_plank' || id === 'rehab_wall_sit') return 3.6;
   if (id === 'home_mountain_climbers' || id === 'rehab_step_march') return 1.6;
   if (id === 'rehab_bird_dog' || id === 'rehab_dead_bug' || id === 'russian_twist') {
@@ -1187,6 +1206,35 @@ export function applyExercisePose(
     poseArmIK(rig, 'R', _handR.set(-0.15, 0.11, wheelZ), _poleR.set(-0.35, 0.65, -0.45));
     rig.snapBarToHands('ab_wheel');
     rig.equipment.abWheelGroup.position.y = 0.1;
+  } else if (id === 'seated_forward_fold') {
+    rig.setEquipmentMode(['mat']);
+    // Smooth exhale-deepening fold: 0.35 preparatory hinge -> 1.0 deep seated fold with head on knees & arms wrapped
+    const { val, phase: p } = peakCurve(tNorm);
+    phase = p === 'concentric' ? 'eccentric' : p === 'eccentric' ? 'concentric' : 'hold';
+    contraction = 0.35 + val * 0.65;
+
+    // Seated pelvis anchored on the mat
+    j.pelvis.position.set(0, 0.14, -0.22);
+    j.pelvis.rotation.x = 0.32 + val * 0.68;
+
+    // Legs extended straight forward resting comfortably along the mat
+    poseLegIK(rig, 'L', _footL.set(0.085, 0.074, 0.6), _kneePoleL.set(0.06, 0.95, 0.2), false);
+    poseLegIK(rig, 'R', _footR.set(-0.085, 0.074, 0.6), _kneePoleR.set(-0.06, 0.95, 0.2), false);
+    j.ankleL.rotation.x = -0.18;
+    j.ankleR.rotation.x = -0.18;
+
+    // Deep spinal flexion + relaxed neck lowering forehead toward knees
+    j.spineLower.rotation.x = 0.28 + val * 0.42;
+    j.spineUpper.rotation.x = 0.24 + val * 0.36;
+    j.neck.rotation.x = 0.18 + val * 0.24;
+    j.head.rotation.x = 0.16 + val * 0.22;
+
+    // Arms reach forward along legs and wrap around shins/ankles at deep fold
+    const wrapZ = 0.24 + val * 0.24;
+    const wrapY = 0.2 - val * 0.075;
+    const wrapX = 0.145 - val * 0.04;
+    poseArmIK(rig, 'L', _handL.set(wrapX, wrapY, wrapZ), _poleL.set(0.55, 0.35, -0.55));
+    poseArmIK(rig, 'R', _handR.set(-wrapX, wrapY, wrapZ), _poleR.set(-0.55, 0.35, -0.55));
   }
 
   // =========================================================================

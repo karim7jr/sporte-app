@@ -713,6 +713,11 @@ export const AR_STRINGS = {
       safeMovementsTitle: 'التمارين والحركات الآمنة',
       avoidMovementsTitle: 'حركات يُنصح بتجنبها',
       startSafeRoutineBtn: 'ابدأ الجلسة الآمنة الآن',
+      mobilitySpotlightKicker: 'دليل المرونة ثلاثي الأبعاد',
+      mobilitySpotlightTitle: 'الانحناء الأمامي العميق بالجلوس (للمرونة والتعافي المتقدم)',
+      mobilitySpotlightBody:
+        'إطالة متكاملة لمرونة أسفل الظهر وأوتار الركبة مع تنفس بطيء وهادئ. غير مناسبة أثناء نوبات الانزلاق الغضروفي الحادة.',
+      mobilityPreviewBtn: 'تشغيل المجسم 3D',
     },
     timer: {
       title: 'مؤقت الراحة',
@@ -740,7 +745,15 @@ export const AR_STRINGS = {
       addToSession: 'أضف للجلسة',
       added: 'في الجلسة',
       watchVideo: 'مجسم 3D',
-      videoModalSubtitle: 'محاكاة ثلاثية الأبعاد للأداء الصحيح',
+      spotlightKicker: 'عرض 3D تفاعلي للمرونة',
+      spotlightTitle: 'الانحناء الأمامي العميق بالجلوس (مرونة)',
+      spotlightBody:
+        'إطالة عميقة للعمود الفقري والعضلات الخلفية مع تنفس منتظم وإرخاء الذراعين حول الساقين. عاين الوضعية بزاوية 360°.',
+      spotlightPreviewBtn: 'تشغيل المجسم 3D',
+      videoModalSubtitle: 'استوديو 3D واقعي — تدوير 360° وتبديل فوري بين ذكر / أنثى',
+      viewerStudioSubtitle: 'مقارنة وقفة الإطالة العميقة ووقفة A-Pose في استوديو 3D',
+      viewerPhotorealBtn: 'مقارنة الإطالة / A-Pose',
+      viewerAnatomyBtn: 'الحركة الواقعية 3D',
       cuesTitle: 'نقاط الأداء الصحيح',
       closeVideo: 'إغلاق',
       emptyResults: 'لا توجد تمارين مطابقة لبحثك الحالي. جرّب مسح البحث أو تغيير الفلتر.',

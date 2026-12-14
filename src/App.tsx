@@ -105,6 +105,7 @@ import type {
 import { getLocalEpochDay, MAX_DAILY_WATER_ML } from './domain/nutrition';
 import {
   Exercise,
+  Gender,
   HealthSyncSource,
   MealEntry,
   ReminderSettings,
@@ -218,6 +219,30 @@ function detectInitialTab(): TabKey {
   return 'today';
 }
 
+function detectInitialWorkoutMode(): WorkoutWorkspaceMode {
+  if (typeof window === 'undefined') return 'gym';
+  const m = new URLSearchParams(window.location.search).get('mode');
+  if (
+    m === 'gym' ||
+    m === 'home' ||
+    m === 'weight_loss' ||
+    m === 'rehab' ||
+    m === 'run'
+  ) {
+    return m;
+  }
+  return 'gym';
+}
+
+function detectInitialProfileSection(): ProfileSectionMode {
+  if (typeof window === 'undefined') return 'calculator';
+  const s = new URLSearchParams(window.location.search).get('sec');
+  if (s === 'calculator' || s === 'recipes' || s === 'guide') {
+    return s;
+  }
+  return 'calculator';
+}
+
 async function buildDefaultSets(
   exercise: Exercise,
   history: SavedWorkoutSession[],
@@ -251,9 +276,12 @@ export default function App() {
   const [data, setData] = useState<AppPersistedData>(() => loadAppData());
   const [activeTab, setActiveTab] = useState<TabKey>(() => detectInitialTab());
   const [hasAnimatedTab, setHasAnimatedTab] = useState(false);
-  const [workoutMode, setWorkoutMode] = useState<WorkoutWorkspaceMode>('gym');
-  const [profileSection, setProfileSection] =
-    useState<ProfileSectionMode>('calculator');
+  const [workoutMode, setWorkoutMode] = useState<WorkoutWorkspaceMode>(() =>
+    detectInitialWorkoutMode()
+  );
+  const [profileSection, setProfileSection] = useState<ProfileSectionMode>(() =>
+    detectInitialProfileSection()
+  );
   const [appRoute, setAppRoute] = useState<AppRoute>(() => detectAppRoute());
   const [todayEpochDay, setTodayEpochDay] = useState<number>(() =>
     getLocalEpochDay()
@@ -309,7 +337,12 @@ export default function App() {
     },
     []
   );
-  const [showAssistant, setShowAssistant] = useState(false);
+  const [showAssistant, setShowAssistant] = useState(() => {
+    if (typeof window === 'undefined') return false;
+    return (
+      new URLSearchParams(window.location.search).get('open') === 'assistant'
+    );
+  });
   const [showUpdateModal, setShowUpdateModal] = useState(() => {
     if (typeof window === 'undefined') return false;
     return new URLSearchParams(window.location.search).get('open') === 'updates';
@@ -473,6 +506,10 @@ export default function App() {
       setAppRoute(nextRoute);
       if (nextRoute === 'app') {
         setActiveTab(detectInitialTab());
+        setWorkoutMode(detectInitialWorkoutMode());
+        setProfileSection(detectInitialProfileSection());
+        const openParam = new URLSearchParams(window.location.search).get('open');
+        if (openParam === 'assistant') setShowAssistant(true);
       }
     };
     window.addEventListener('popstate', onPopState);
@@ -1713,6 +1750,8 @@ export default function App() {
         <DownloadWebsitePage
           lang={lang}
           theme={theme}
+          defaultGender={data.profile?.gender ?? Gender.MALE}
+          isModalOpen={Boolean(videoExercise || showSupportModal)}
           onToggleLanguage={toggleLanguage}
           onToggleTheme={toggleTheme}
           onOpenWebApp={openWebAppView}
@@ -1758,6 +1797,14 @@ export default function App() {
           onOpenPrivacyPolicy={openPrivacyPolicyView}
           onOpenDeleteAccount={openDeleteAccountView}
           onOpenSupport={() => openSupportModal('billing')}
+          onPreview3DExercise={() => {
+            void import('./domain/exerciseCatalog').then(({ EXERCISE_CATALOG }) => {
+              const match =
+                EXERCISE_CATALOG.find((ex) => ex.id === 'seated_forward_fold') ??
+                EXERCISE_CATALOG[0];
+              if (match) setVideoExercise(match);
+            });
+          }}
         />
         {showSupportModal && (
           <Suspense fallback={null}>
@@ -1767,6 +1814,16 @@ export default function App() {
               firebaseUser={firebaseUser}
               defaultCategory={supportCategory}
               onClose={() => setShowSupportModal(false)}
+            />
+          </Suspense>
+        )}
+        {videoExercise && (
+          <Suspense fallback={null}>
+            <ExerciseVideoModal
+              exercise={videoExercise}
+              lang={lang}
+              defaultGender={data.profile?.gender ?? Gender.MALE}
+              onClose={() => setVideoExercise(null)}
             />
           </Suspense>
         )}
@@ -2198,6 +2255,7 @@ export default function App() {
           <ExerciseVideoModal
             exercise={videoExercise}
             lang={lang}
+            defaultGender={data.profile?.gender ?? Gender.MALE}
             onClose={() => setVideoExercise(null)}
           />
         </Suspense>

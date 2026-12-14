@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { RectAreaLightUniformsLib } from 'three/examples/jsm/lights/RectAreaLightUniformsLib.js';
 import {
   ChevronDown,
   ChevronUp,
@@ -10,18 +11,23 @@ import {
   RotateCcw,
 } from 'lucide-react';
 import { getStrings } from '../../domain/i18n';
-import type { Exercise, Language } from '../../domain/types';
+import { Gender, type Exercise, type Language } from '../../domain/types';
 import {
   applyExercisePose,
   type CameraPresetId,
   getRecommendedCameraPresets,
   type MovementPhase,
 } from './exerciseAnimations';
-import { createExerciseHumanoidRig } from './ExerciseHumanoidRig';
+import {
+  createExerciseHumanoidRig,
+  type ExerciseHumanoidRig,
+} from './ExerciseHumanoidRig';
+import { createDarkStudioFloorTextures } from './photorealMaterials';
 
 interface Exercise3DViewerProps {
   exercise: Exercise;
   lang: Language;
+  defaultGender?: Gender;
 }
 
 const PHASE_LABELS: Record<Language, Record<MovementPhase, string>> = {
@@ -38,6 +44,8 @@ const PHASE_LABELS: Record<Language, Record<MovementPhase, string>> = {
     isometric: 'Isometric Hold',
   },
 };
+
+let rectAreaLightReady = false;
 
 function detectSoftwareWebGL(): boolean {
   try {
@@ -58,16 +66,40 @@ function detectSoftwareWebGL(): boolean {
   }
 }
 
-export function Exercise3DViewer({ exercise, lang }: Exercise3DViewerProps) {
+export function Exercise3DViewer({
+  exercise,
+  lang,
+  defaultGender = Gender.MALE,
+}: Exercise3DViewerProps) {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const phaseTextRef = useRef<HTMLSpanElement | null>(null);
   const progressBarRef = useRef<HTMLDivElement | null>(null);
+  const rigRef = useRef<ExerciseHumanoidRig | null>(null);
+
+  const [activeGender, setActiveGender] = useState<Gender>(defaultGender);
+  const [genderManuallyOverridden, setGenderManuallyOverridden] =
+    useState(false);
 
   const [isPlaying, setIsPlaying] = useState(true);
   const [speed, setSpeed] = useState<0.5 | 1 | 1.5>(1);
   const [activePreset, setActivePreset] = useState<CameraPresetId>('isometric');
   const [hudExpanded, setHudExpanded] = useState(true);
   const [webglError, setWebglError] = useState(false);
+
+  // Sync with User Profile gender automatically unless manually toggled during this open modal
+  useEffect(() => {
+    if (!genderManuallyOverridden) {
+      setActiveGender(defaultGender);
+    }
+  }, [defaultGender, genderManuallyOverridden]);
+
+  const activeGenderRef = useRef<Gender>(activeGender);
+  activeGenderRef.current = activeGender;
+
+  // Real-time zero-hitch mesh swap preserving current animation frame, camera angle & playback
+  useEffect(() => {
+    rigRef.current?.setGender(activeGender);
+  }, [activeGender]);
 
   const isPlayingRef = useRef(isPlaying);
   isPlayingRef.current = isPlaying;
@@ -112,6 +144,11 @@ export function Exercise3DViewer({ exercise, lang }: Exercise3DViewerProps) {
     [cameraSetup]
   );
 
+  const handleManualGenderToggle = useCallback((nextGender: Gender) => {
+    setGenderManuallyOverridden(true);
+    setActiveGender(nextGender);
+  }, []);
+
   useEffect(() => {
     setActivePreset(cameraSetup.defaultPreset);
     setIsPlaying(true);
@@ -137,7 +174,6 @@ export function Exercise3DViewer({ exercise, lang }: Exercise3DViewerProps) {
     }
 
     const gl = renderer.getContext();
-
     const initialW = Math.max(container.clientWidth, 300);
     const initialH = Math.max(container.clientHeight, 220);
 
@@ -147,7 +183,7 @@ export function Exercise3DViewer({ exercise, lang }: Exercise3DViewerProps) {
     renderer.setSize(initialW, initialH, false);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.05;
+    renderer.toneMappingExposure = 1.08;
     renderer.shadowMap.enabled = !isSoftwareGl;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.domElement.style.width = '100%';
@@ -170,9 +206,10 @@ export function Exercise3DViewer({ exercise, lang }: Exercise3DViewerProps) {
       onContextRestored
     );
 
+    // Seamless Dark Slate-Charcoal Studio Atmosphere (#12181B)
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x0b1220);
-    scene.fog = new THREE.FogExp2(0x0b1220, 0.065);
+    scene.background = new THREE.Color(0x12181b);
+    scene.fog = new THREE.FogExp2(0x12181b, 0.052);
 
     const pmrem = new THREE.PMREMGenerator(renderer);
     const roomEnv = new RoomEnvironment();
@@ -180,18 +217,18 @@ export function Exercise3DViewer({ exercise, lang }: Exercise3DViewerProps) {
     scene.environment = envRT.texture;
     roomEnv.dispose();
 
-    const camera = new THREE.PerspectiveCamera(40, initialW / initialH, 0.1, 40);
+    const camera = new THREE.PerspectiveCamera(38, initialW / initialH, 0.1, 35);
     const defCfg = cameraSetup.presets[cameraSetup.defaultPreset];
     camera.position.set(...defCfg.position);
 
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.target.set(...defCfg.target);
     controls.enableDamping = !isSoftwareGl;
-    controls.dampingFactor = 0.07;
-    controls.minDistance = 1.45;
-    controls.maxDistance = 5.0;
-    controls.minPolarAngle = 0.12;
-    controls.maxPolarAngle = Math.PI / 2 - 0.04;
+    controls.dampingFactor = 0.068;
+    controls.minDistance = 1.3;
+    controls.maxDistance = 4.9;
+    controls.minPolarAngle = 0.1;
+    controls.maxPolarAngle = Math.PI / 2 - 0.03;
     controls.enablePan = false;
     controls.update();
 
@@ -200,12 +237,12 @@ export function Exercise3DViewer({ exercise, lang }: Exercise3DViewerProps) {
     };
     controls.addEventListener('start', onControlsStart);
 
-    // Three-point studio lighting (balanced warm key + cool fill + rim for muscle relief)
-    const hemiLight = new THREE.HemisphereLight(0xe2e8f0, 0x1e293b, 0.85);
+    // Cinematic Studio Lighting: Soft Overhead Key + Overhead Softbox + Dramatic Dual Rim Lights
+    const hemiLight = new THREE.HemisphereLight(0xd1d5db, 0x12181b, 0.45);
     scene.add(hemiLight);
 
-    const keyLight = new THREE.DirectionalLight(0xfff6eb, 1.75);
-    keyLight.position.set(2.8, 4.4, 3.2);
+    const keyLight = new THREE.DirectionalLight(0xfff5e9, 2.02);
+    keyLight.position.set(1.35, 4.4, 2.25);
     keyLight.castShadow = !isSoftwareGl;
     keyLight.shadow.mapSize.set(1024, 1024);
     keyLight.shadow.camera.near = 0.5;
@@ -215,51 +252,68 @@ export function Exercise3DViewer({ exercise, lang }: Exercise3DViewerProps) {
     keyLight.shadow.camera.top = 2.6;
     keyLight.shadow.camera.bottom = -2.4;
     keyLight.shadow.bias = -0.0005;
+    keyLight.shadow.normalBias = 0.02;
     scene.add(keyLight);
 
-    const fillLight = new THREE.DirectionalLight(0xcbd5e1, 0.55);
-    fillLight.position.set(-2.6, 1.8, 2.2);
-    scene.add(fillLight);
+    if (!isSoftwareGl) {
+      if (!rectAreaLightReady) {
+        RectAreaLightUniformsLib.init();
+        rectAreaLightReady = true;
+      }
+      const overheadSoftbox = new THREE.RectAreaLight(0xfff4ea, 3.0, 2.4, 1.8);
+      overheadSoftbox.position.set(0, 3.2, 0.55);
+      overheadSoftbox.lookAt(0, 0.7, 0);
+      scene.add(overheadSoftbox);
+    }
 
-    const rimLight = new THREE.DirectionalLight(0x38bdf8, 0.72);
-    rimLight.position.set(-2.4, 2.6, -2.9);
-    scene.add(rimLight);
+    // Dramatic rim lights sculpting compression fabric folds, muscle definition & spinal curvature
+    const rimLeft = new THREE.DirectionalLight(0xcbe6ff, 2.2);
+    rimLeft.position.set(-2.5, 2.7, -2.6);
+    scene.add(rimLeft);
 
-    // Ground Stage Platform + Subtle Ring (matches turnaround pedestal)
-    const stageGeo = new THREE.CylinderGeometry(1.65, 1.72, 0.04, 48);
-    const stageMat = new THREE.MeshStandardMaterial({
-      color: 0x1a2438,
-      roughness: 0.76,
-      metalness: 0.14,
+    const rimRight = new THREE.DirectionalLight(0xe0efff, 1.55);
+    rimRight.position.set(2.4, 2.1, -2.4);
+    scene.add(rimRight);
+
+    // Seamless Matte Dark Slate-Charcoal Floor + Soft Radial Contact Shadow
+    const floorTextures = createDarkStudioFloorTextures(
+      renderer.capabilities.getMaxAnisotropy()
+    );
+    const floorGeo = new THREE.CircleGeometry(5.6, 64);
+    const floorMat = new THREE.MeshStandardMaterial({
+      color: 0x151c20,
+      roughness: 0.88,
+      roughnessMap: floorTextures?.floorRoughness ?? null,
+      metalness: 0.04,
     });
-    const stageMesh = new THREE.Mesh(stageGeo, stageMat);
-    stageMesh.position.y = -0.02;
-    stageMesh.receiveShadow = true;
-    scene.add(stageMesh);
+    const floorMesh = new THREE.Mesh(floorGeo, floorMat);
+    floorMesh.rotation.x = -Math.PI / 2;
+    floorMesh.position.y = 0;
+    floorMesh.receiveShadow = true;
+    scene.add(floorMesh);
 
-    const ringGeo = new THREE.RingGeometry(1.56, 1.6, 64);
-    const ringMat = new THREE.MeshBasicMaterial({
-      color: 0x14b8a6,
+    const shadowPlaneGeo = new THREE.PlaneGeometry(1.75, 1.95);
+    const shadowPlaneMat = new THREE.MeshBasicMaterial({
+      color: 0x000000,
+      map: floorTextures?.contactShadowAlpha ?? null,
       transparent: true,
-      opacity: 0.42,
-      side: THREE.DoubleSide,
+      opacity: 0.56,
+      depthWrite: false,
     });
-    const ringMesh = new THREE.Mesh(ringGeo, ringMat);
-    ringMesh.rotation.x = -Math.PI / 2;
-    ringMesh.position.y = 0.002;
-    scene.add(ringMesh);
+    const shadowPlane = new THREE.Mesh(shadowPlaneGeo, shadowPlaneMat);
+    shadowPlane.rotation.x = -Math.PI / 2;
+    shadowPlane.position.set(0, 0.002, 0);
+    scene.add(shadowPlane);
 
-    const gridHelper = new THREE.GridHelper(6, 18, 0x1e293b, 0x162033);
-    gridHelper.position.y = -0.039;
-    scene.add(gridHelper);
-
-    // Articulated 3D Anatomical Muscle Figure
+    // Photorealistic Dual-Gender Humanoid Rig
     const rig = createExerciseHumanoidRig({
       maxAnisotropy: renderer.capabilities.getMaxAnisotropy(),
+      initialGender: activeGenderRef.current,
     });
+    rigRef.current = rig;
     scene.add(rig.group);
 
-    // Pre-compile scene shaders before starting animation loop on hardware WebGL
+    // Pre-compile BOTH Male & Female shaders at init so real-time toggle has zero stutter
     if (!isSoftwareGl) {
       renderer.compile(scene, camera);
     }
@@ -285,7 +339,10 @@ export function Exercise3DViewer({ exercise, lang }: Exercise3DViewerProps) {
 
     const afterDraw = (cb: () => void) => {
       if (disposed) return;
-      if (typeof WebGL2RenderingContext !== 'undefined' && gl instanceof WebGL2RenderingContext) {
+      if (
+        typeof WebGL2RenderingContext !== 'undefined' &&
+        gl instanceof WebGL2RenderingContext
+      ) {
         const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
         activeSync = sync;
         gl.flush();
@@ -297,7 +354,9 @@ export function Exercise3DViewer({ exercise, lang }: Exercise3DViewerProps) {
             }
             return;
           }
-          const state = sync ? gl.getSyncParameter(sync, gl.SYNC_STATUS) : gl.SIGNALED;
+          const state = sync
+            ? gl.getSyncParameter(sync, gl.SYNC_STATUS)
+            : gl.SIGNALED;
           if (state === gl.UNSIGNALED) {
             softwareTimerId = window.setTimeout(poll, 5);
           } else {
@@ -317,7 +376,10 @@ export function Exercise3DViewer({ exercise, lang }: Exercise3DViewerProps) {
     const stepFrame = (now: number) => {
       if (disposed) return;
 
-      const rawDt = Math.min((now - lastTimestamp) / 1000, isSoftwareGl ? 0.12 : 0.05);
+      const rawDt = Math.min(
+        (now - lastTimestamp) / 1000,
+        isSoftwareGl ? 0.12 : 0.05
+      );
       lastTimestamp = now;
 
       if (isPlayingRef.current) {
@@ -329,7 +391,8 @@ export function Exercise3DViewer({ exercise, lang }: Exercise3DViewerProps) {
 
       if (phaseTextRef.current && poseRes.phase !== lastPhaseRendered) {
         lastPhaseRendered = poseRes.phase;
-        phaseTextRef.current.textContent = phaseDictRef.current[poseRes.phase];
+        phaseTextRef.current.textContent =
+          phaseDictRef.current[poseRes.phase];
       }
       if (progressBarRef.current) {
         progressBarRef.current.style.width = `${Math.round(
@@ -338,10 +401,12 @@ export function Exercise3DViewer({ exercise, lang }: Exercise3DViewerProps) {
       }
 
       if (cameraTransitionRef.current.active) {
-        camera.position.lerp(cameraTransitionRef.current.targetPos, 0.12);
-        controls.target.lerp(cameraTransitionRef.current.targetLook, 0.12);
+        const dampAlpha = 1 - Math.exp(-7.5 * rawDt);
+        camera.position.lerp(cameraTransitionRef.current.targetPos, dampAlpha);
+        controls.target.lerp(cameraTransitionRef.current.targetLook, dampAlpha);
         if (
-          camera.position.distanceTo(cameraTransitionRef.current.targetPos) < 0.02
+          camera.position.distanceTo(cameraTransitionRef.current.targetPos) <
+          0.018
         ) {
           camera.position.copy(cameraTransitionRef.current.targetPos);
           controls.target.copy(cameraTransitionRef.current.targetLook);
@@ -365,6 +430,7 @@ export function Exercise3DViewer({ exercise, lang }: Exercise3DViewerProps) {
 
     return () => {
       disposed = true;
+      rigRef.current = null;
       cancelAnimationFrame(rafId);
       if (softwareTimerId !== null) {
         window.clearTimeout(softwareTimerId);
@@ -387,12 +453,11 @@ export function Exercise3DViewer({ exercise, lang }: Exercise3DViewerProps) {
         onContextRestored
       );
       rig.dispose();
-      stageGeo.dispose();
-      stageMat.dispose();
-      ringGeo.dispose();
-      ringMat.dispose();
-      gridHelper.geometry.dispose();
-      (gridHelper.material as THREE.Material).dispose();
+      floorGeo.dispose();
+      floorMat.dispose();
+      shadowPlaneGeo.dispose();
+      shadowPlaneMat.dispose();
+      floorTextures?.dispose();
       envRT.dispose();
       pmrem.dispose();
       renderer.dispose();
@@ -414,10 +479,13 @@ export function Exercise3DViewer({ exercise, lang }: Exercise3DViewerProps) {
           presetIso: '3/4',
           presetSide: 'جانبي',
           presetFront: 'أمامي',
+          maleBtn: 'ذكر',
+          femaleBtn: 'أنثى',
           hint: 'اسحب للتدوير 360° · قرّب للتكبير',
           targetMuscle: `العضلة المستهدفة: ${muscleLabel}`,
           toggleControls: hudExpanded ? 'إخفاء التحكم' : 'إظهار التحكم',
-          fallback: 'تعذّر تفعيل العرض ثلاثي الأبعاد على هذا المتصفح. يمكنك اتباع نقاط الأداء أدناه.',
+          fallback:
+            'تعذّر تفعيل العرض ثلاثي الأبعاد على هذا المتصفح. يمكنك اتباع نقاط الأداء أدناه.',
         }
       : {
           play: 'Play',
@@ -426,54 +494,89 @@ export function Exercise3DViewer({ exercise, lang }: Exercise3DViewerProps) {
           presetIso: '3/4',
           presetSide: 'Side',
           presetFront: 'Front',
+          maleBtn: 'Male',
+          femaleBtn: 'Female',
           hint: 'Drag to orbit 360° · Pinch/scroll to zoom',
           targetMuscle: `Target: ${muscleLabel}`,
           toggleControls: hudExpanded ? 'Hide Controls' : 'Show Controls',
-          fallback: '3D WebGL preview is unavailable on this device. Follow the form cues below.',
+          fallback:
+            '3D WebGL preview is unavailable on this device. Follow the form cues below.',
         };
 
   if (webglError) {
     return (
-      <div className="w-full aspect-video rounded-xl border border-slate-700 bg-slate-900 p-6 flex items-center justify-center text-center">
+      <div className="w-full aspect-video rounded-xl border border-slate-800 bg-[#12181B] p-6 flex items-center justify-center text-center">
         <p className="text-sm text-slate-200 max-w-md">{labels.fallback}</p>
       </div>
     );
   }
 
   return (
-    <div className="relative w-full aspect-[4/3] sm:aspect-video rounded-xl overflow-hidden bg-[#0b1220] border border-slate-200 dark:border-[#2a384f] select-none">
-      {/* Isolated WebGL mount container */}
+    <div className="relative w-full aspect-[4/3] sm:aspect-video min-h-[300px] rounded-xl overflow-hidden bg-[#12181B] border border-slate-800 select-none">
+      {/* Isolated WebGL Mount Container */}
       <div ref={mountRef} className="w-full h-full" />
 
-      {/* Top semantic status chips (no backdrop-blur over WebGL) */}
+      {/* Top Overlay: Target Muscle + Live Male/Female Toggle + Movement Phase */}
       <div className="pointer-events-none absolute top-2.5 inset-x-2.5 z-10 flex flex-wrap items-center justify-between gap-2">
-        <div className="inline-flex items-center gap-2 rounded-lg bg-slate-950/90 border border-slate-700/80 px-2.5 py-1.5 text-[11px] font-semibold text-teal-300">
-          <span className="w-2 h-2 rounded-full bg-teal-400 shrink-0" aria-hidden="true" />
-          <span>{labels.targetMuscle}</span>
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex items-center rounded-lg bg-[#12181B]/95 border border-slate-700/80 px-2.5 py-1.5 text-[11px] font-semibold text-teal-300">
+            <span>{labels.targetMuscle}</span>
+          </div>
+
+          <div className="hidden sm:inline-flex items-center gap-2 rounded-lg bg-[#12181B]/95 border border-slate-700/80 px-2.5 py-1.5 text-[11px] font-medium text-slate-200">
+            <span ref={phaseTextRef}>{PHASE_LABELS[lang].concentric}</span>
+            <div className="w-12 h-1.5 rounded-full bg-slate-800 overflow-hidden">
+              <div
+                ref={progressBarRef}
+                className="h-full bg-teal-400 transition-none"
+                style={{ width: '0%' }}
+              />
+            </div>
+          </div>
         </div>
 
-        <div className="inline-flex items-center gap-2 rounded-lg bg-slate-950/90 border border-slate-700/80 px-2.5 py-1.5 text-[11px] font-medium text-slate-200">
-          <span ref={phaseTextRef}>{PHASE_LABELS[lang].concentric}</span>
-          <div className="w-12 h-1.5 rounded-full bg-slate-800 overflow-hidden">
-            <div
-              ref={progressBarRef}
-              className="h-full bg-teal-400 transition-none"
-              style={{ width: '0%' }}
-            />
-          </div>
+        {/* Clean Modern Male / Female Switcher (Solid Dark + Emerald-Teal Accent, no backdrop-blur) */}
+        <div
+          role="group"
+          aria-label="3D Character Model"
+          className="pointer-events-auto inline-flex items-center gap-1 rounded-xl bg-[#12181B]/95 border border-slate-700/90 p-1 shadow-md"
+        >
+          <button
+            type="button"
+            onClick={() => handleManualGenderToggle(Gender.MALE)}
+            aria-pressed={activeGender === Gender.MALE}
+            className={`min-h-[36px] px-3 py-1 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors ${
+              activeGender === Gender.MALE
+                ? 'bg-teal-600 text-white shadow-sm'
+                : 'text-slate-300 hover:bg-slate-800 hover:text-white'
+            }`}
+          >
+            {labels.maleBtn}
+          </button>
+          <button
+            type="button"
+            onClick={() => handleManualGenderToggle(Gender.FEMALE)}
+            aria-pressed={activeGender === Gender.FEMALE}
+            className={`min-h-[36px] px-3 py-1 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors ${
+              activeGender === Gender.FEMALE
+                ? 'bg-teal-600 text-white shadow-sm'
+                : 'text-slate-300 hover:bg-slate-800 hover:text-white'
+            }`}
+          >
+            {labels.femaleBtn}
+          </button>
         </div>
       </div>
 
-      {/* Consolidated compact bottom dock (no backdrop-blur over WebGL) */}
+      {/* Collapsible Compact Bottom Dock (#12181B Dark Slate Theme) */}
       <div className="absolute bottom-2.5 inset-x-2.5 z-10 flex flex-col items-center gap-1.5 pointer-events-none">
         {hudExpanded && (
-          <div className="pointer-events-auto w-full max-w-xl rounded-xl bg-slate-950/92 border border-slate-700/80 px-2 py-1.5 flex flex-wrap items-center justify-between gap-1.5 shadow-lg">
-            {/* Play / Pause */}
+          <div className="pointer-events-auto w-full max-w-xl rounded-xl bg-[#12181B]/95 border border-slate-700/80 px-2 py-1.5 flex flex-wrap items-center justify-between gap-1.5 shadow-xl">
             <button
               type="button"
               onClick={() => setIsPlaying((p) => !p)}
               aria-label={isPlaying ? labels.pause : labels.play}
-              className="min-h-[44px] min-w-[44px] px-3 rounded-lg bg-teal-600 hover:bg-teal-500 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors"
+              className="min-h-[42px] min-w-[44px] px-3 rounded-lg bg-teal-600 hover:bg-teal-500 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors"
             >
               {isPlaying ? (
                 <Pause className="w-4 h-4 shrink-0" />
@@ -483,17 +586,16 @@ export function Exercise3DViewer({ exercise, lang }: Exercise3DViewerProps) {
               <span>{isPlaying ? labels.pause : labels.play}</span>
             </button>
 
-            {/* Speed selector */}
             <div className="flex items-center gap-1">
               {([0.5, 1, 1.5] as const).map((val) => (
                 <button
                   key={val}
                   type="button"
                   onClick={() => setSpeed(val)}
-                  className={`min-h-[44px] min-w-[44px] px-2.5 rounded-lg text-xs font-semibold tabular-nums transition-colors ${
+                  className={`min-h-[42px] min-w-[42px] px-2.5 rounded-lg text-xs font-semibold tabular-nums transition-colors ${
                     speed === val
-                      ? 'bg-slate-700 text-teal-300 border border-teal-500/50'
-                      : 'bg-slate-900 text-slate-300 hover:bg-slate-800 border border-slate-800'
+                      ? 'bg-[#1e292e] text-teal-300 border border-teal-500/60'
+                      : 'bg-[#171f23] text-slate-300 hover:bg-[#1e272c] border border-slate-800'
                   }`}
                 >
                   {val}x
@@ -501,7 +603,6 @@ export function Exercise3DViewer({ exercise, lang }: Exercise3DViewerProps) {
               ))}
             </div>
 
-            {/* Camera Angle Presets + Reset */}
             <div className="flex items-center gap-1">
               {(
                 [
@@ -514,10 +615,10 @@ export function Exercise3DViewer({ exercise, lang }: Exercise3DViewerProps) {
                   key={presetId}
                   type="button"
                   onClick={() => handleSelectPreset(presetId)}
-                  className={`min-h-[44px] px-2.5 rounded-lg text-xs font-semibold transition-colors ${
+                  className={`min-h-[42px] px-2.5 rounded-lg text-xs font-semibold transition-colors ${
                     activePreset === presetId
-                      ? 'bg-slate-700 text-white border border-slate-500'
-                      : 'bg-slate-900 text-slate-300 hover:bg-slate-800 border border-slate-800'
+                      ? 'bg-teal-700/85 text-white border border-teal-500/70'
+                      : 'bg-[#171f23] text-slate-300 hover:bg-[#1e272c] border border-slate-800'
                   }`}
                 >
                   {text}
@@ -529,7 +630,7 @@ export function Exercise3DViewer({ exercise, lang }: Exercise3DViewerProps) {
                 onClick={() => handleSelectPreset(cameraSetup.defaultPreset)}
                 aria-label={labels.resetView}
                 title={labels.resetView}
-                className="min-h-[44px] min-w-[44px] rounded-lg bg-slate-900 hover:bg-slate-800 text-slate-300 border border-slate-800 flex items-center justify-center transition-colors"
+                className="min-h-[42px] min-w-[42px] rounded-lg bg-[#171f23] hover:bg-[#1e272c] text-slate-300 border border-slate-800 flex items-center justify-center transition-colors"
               >
                 <RotateCcw className="w-4 h-4" />
               </button>
@@ -539,7 +640,7 @@ export function Exercise3DViewer({ exercise, lang }: Exercise3DViewerProps) {
                 onClick={() => setHudExpanded(false)}
                 aria-label={labels.toggleControls}
                 title={labels.toggleControls}
-                className="min-h-[44px] min-w-[44px] rounded-lg bg-slate-900 hover:bg-slate-800 text-slate-300 border border-slate-800 flex items-center justify-center transition-colors"
+                className="min-h-[42px] min-w-[42px] rounded-lg bg-[#171f23] hover:bg-[#1e272c] text-slate-300 border border-slate-800 flex items-center justify-center transition-colors"
               >
                 <ChevronDown className="w-4 h-4" />
               </button>
@@ -553,7 +654,7 @@ export function Exercise3DViewer({ exercise, lang }: Exercise3DViewerProps) {
               type="button"
               onClick={() => setIsPlaying((p) => !p)}
               aria-label={isPlaying ? labels.pause : labels.play}
-              className="min-h-[44px] min-w-[44px] px-3 rounded-lg bg-slate-950/92 border border-slate-700 text-teal-300 flex items-center justify-center"
+              className="min-h-[40px] min-w-[44px] px-3 rounded-lg bg-[#12181B]/95 border border-slate-700 text-teal-300 flex items-center justify-center"
             >
               {isPlaying ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
             </button>
@@ -561,7 +662,7 @@ export function Exercise3DViewer({ exercise, lang }: Exercise3DViewerProps) {
               type="button"
               onClick={() => setHudExpanded(true)}
               aria-label={labels.toggleControls}
-              className="min-h-[44px] px-3 rounded-lg bg-slate-950/92 border border-slate-700 text-slate-200 text-xs font-semibold inline-flex items-center gap-1.5"
+              className="min-h-[40px] px-3 rounded-lg bg-[#12181B]/95 border border-slate-700 text-slate-200 text-xs font-semibold inline-flex items-center gap-1.5"
             >
               <ChevronUp className="w-4 h-4" />
               <span>{labels.toggleControls}</span>
@@ -569,7 +670,7 @@ export function Exercise3DViewer({ exercise, lang }: Exercise3DViewerProps) {
           </div>
         )}
 
-        <p className="text-[11px] font-medium text-slate-300/90 bg-slate-950/80 px-2.5 py-0.5 rounded-md">
+        <p className="text-[11px] font-medium text-slate-300/90 bg-[#12181B]/85 px-2.5 py-0.5 rounded-md">
           {labels.hint}
         </p>
       </div>

@@ -50,6 +50,7 @@ export function CatalogTab({
   const [envFilter, setEnvFilter] = useState<'all' | 'home' | 'gym'>('all');
   const [selectedMuscle, setSelectedMuscle] = useState<'all' | MuscleGroup>('all');
   const [visibleCount, setVisibleCount] = useState(CATALOG_PAGE_LIMIT);
+  const [spotlightImgFailed, setSpotlightImgFailed] = useState(false);
 
   useEffect(() => {
     setVisibleCount(CATALOG_PAGE_LIMIT);
@@ -57,6 +58,11 @@ export function CatalogTab({
 
   const homeTemplates = useMemo(
     () => WORKOUT_TEMPLATES.filter((tpl) => tpl.category === 'home'),
+    []
+  );
+
+  const seatedFoldExercise = useMemo(
+    () => EXERCISE_CATALOG.find((ex) => ex.id === 'seated_forward_fold'),
     []
   );
 
@@ -83,6 +89,16 @@ export function CatalogTab({
   const showHomeRoutines =
     envFilter === 'home' ||
     (envFilter === 'all' && !debouncedQuery.trim() && selectedMuscle === 'all');
+
+  const showMobilitySpotlight =
+    Boolean(seatedFoldExercise) &&
+    envFilter !== 'gym' &&
+    !debouncedQuery.trim() &&
+    (selectedMuscle === 'all' || selectedMuscle === 'core');
+
+  const seatedFoldInSession = seatedFoldExercise
+    ? activeExerciseIds.includes(seatedFoldExercise.id)
+    : false;
 
   return (
     <div className="space-y-6">
@@ -150,7 +166,13 @@ export function CatalogTab({
             </p>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
+          <div
+            className={
+              homeTemplates.length >= 4
+                ? 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5'
+                : 'grid grid-cols-1 md:grid-cols-3 gap-3.5'
+            }
+          >
             {homeTemplates.map((tpl) => (
               <div
                 key={tpl.id}
@@ -175,6 +197,88 @@ export function CatalogTab({
                 </button>
               </div>
             ))}
+          </div>
+        </section>
+      )}
+
+      {/* 3D Flexibility & Posture Spotlight */}
+      {showMobilitySpotlight && seatedFoldExercise && (
+        <section className="overflow-hidden rounded-2xl border border-slate-800/80 dark:border-[#253652] bg-gradient-to-br from-slate-950 via-[#0d1726] to-[#0f2529] text-white shadow-sm">
+          <div className="grid grid-cols-1 md:grid-cols-12 items-stretch">
+            <div className="md:col-span-5 relative min-h-[190px] sm:min-h-[220px] bg-slate-950 overflow-hidden">
+              {!spotlightImgFailed ? (
+                <img
+                  src="/seated-forward-fold-3d.jpg"
+                  alt={t.spotlightTitle}
+                  width={1200}
+                  height={900}
+                  loading="lazy"
+                  decoding="async"
+                  referrerPolicy="no-referrer"
+                  onError={() => setSpotlightImgFailed(true)}
+                  className="absolute inset-0 w-full h-full object-cover object-center"
+                />
+              ) : (
+                <div
+                  aria-hidden="true"
+                  className="absolute inset-0 bg-gradient-to-br from-slate-950 via-teal-950/70 to-slate-900 flex items-center justify-center"
+                >
+                  <Box className="w-10 h-10 text-teal-400/70" />
+                </div>
+              )}
+              <div
+                aria-hidden="true"
+                className="absolute inset-0 bg-gradient-to-t from-slate-950/75 via-transparent to-transparent md:bg-gradient-to-e md:from-transparent md:to-slate-950/60"
+              />
+            </div>
+
+            <div className="md:col-span-7 p-5 sm:p-6 flex flex-col justify-between gap-4">
+              <div className="space-y-2">
+                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-teal-300">
+                  <Box className="w-3.5 h-3.5 shrink-0" />
+                  <span>{t.spotlightKicker}</span>
+                </span>
+                <h3 className="text-base sm:text-lg font-bold text-white [text-wrap:balance]">
+                  {t.spotlightTitle}
+                </h3>
+                <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
+                  {t.spotlightBody}
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => onWatchVideo(seatedFoldExercise)}
+                  className="pressable min-h-[44px] px-4 py-2 rounded-xl bg-teal-500 hover:bg-teal-400 text-slate-950 text-xs sm:text-sm font-bold inline-flex items-center gap-2 whitespace-nowrap"
+                >
+                  <Box className="w-4 h-4 shrink-0" />
+                  <span>{t.spotlightPreviewBtn}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onAddExercise(seatedFoldExercise)}
+                  disabled={seatedFoldInSession}
+                  className={`pressable min-h-[44px] px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors ${
+                    seatedFoldInSession
+                      ? 'bg-teal-950/70 border border-teal-700/70 text-teal-300'
+                      : 'border border-white/20 bg-white/10 hover:bg-white/15 text-white'
+                  }`}
+                >
+                  {seatedFoldInSession ? (
+                    <>
+                      <Check className="w-4 h-4 shrink-0" />
+                      <span>{t.added}</span>
+                    </>
+                  ) : (
+                    <>
+                      <Plus className="w-4 h-4 shrink-0" />
+                      <span>{t.addToSession}</span>
+                    </>
+                  )}
+                </button>
+              </div>
+            </div>
           </div>
         </section>
       )}

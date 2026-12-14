@@ -1,8 +1,8 @@
 import { Suspense, useEffect, useState } from 'react';
 import { ensureWebsiteLanguageStrings } from '../domain/i18nWebsite';
 import type { PaidPlanTier } from '../domain/monetization';
-import { Language, ThemeMode } from '../domain/types';
-import { DownloadWebsitePage } from './DownloadWebsitePage';
+import { Exercise, Gender, Language, ThemeMode } from '../domain/types';
+import { DownloadWebsitePage, type WebsiteAppSectionTarget } from './DownloadWebsitePage';
 import { lazyWithRetry } from '../utils/lazyWithRetry';
 import {
   attachAutoUpdateLifecycle,
@@ -18,26 +18,37 @@ const LazyCompliancePortal = lazyWithRetry(() =>
 const LazySupportModal = lazyWithRetry(() =>
   import('./SupportModal').then((m) => ({ default: m.SupportModal }))
 );
+const LazyExerciseVideoModal = lazyWithRetry(() =>
+  import('./ExerciseVideoModal').then((m) => ({
+    default: m.ExerciseVideoModal,
+  }))
+);
 
 const PRIMARY_STORAGE_KEY = 'strength_fitness_app_data_v1';
 const LEGACY_STORAGE_KEY = 'qowafit_app_data_v1';
 
-function readInitialPrefs(): { lang: Language; theme: ThemeMode } {
+function readInitialPrefs(): { lang: Language; theme: ThemeMode; gender: Gender } {
   try {
     const raw =
       localStorage.getItem(PRIMARY_STORAGE_KEY) ||
       localStorage.getItem(LEGACY_STORAGE_KEY);
     if (raw) {
-      const parsed = JSON.parse(raw) as { language?: unknown; theme?: unknown };
+      const parsed = JSON.parse(raw) as {
+        language?: unknown;
+        theme?: unknown;
+        profile?: { gender?: unknown };
+      };
       return {
         lang: parsed?.language === 'en' ? 'en' : 'ar',
         theme: parsed?.theme === 'dark' ? 'dark' : 'light',
+        gender:
+          parsed?.profile?.gender === Gender.FEMALE ? Gender.FEMALE : Gender.MALE,
       };
     }
   } catch {
     // Ignore storage access errors in restricted contexts
   }
-  return { lang: 'ar', theme: 'light' };
+  return { lang: 'ar', theme: 'light', gender: Gender.MALE };
 }
 
 function persistPref(patch: Partial<{ language: Language; theme: ThemeMode }>): void {
@@ -76,6 +87,7 @@ export function WebsitePortalShell() {
   const [prefs, setPrefs] = useState(readInitialPrefs);
   const [view, setView] = useState<PortalView>(detectPortalView);
   const [showSupport, setShowSupport] = useState(false);
+  const [previewExercise, setPreviewExercise] = useState<Exercise | null>(null);
 
   const lang = prefs.lang;
   const theme = prefs.theme;
@@ -148,6 +160,42 @@ export function WebsitePortalShell() {
     setShowSupport(true);
   };
 
+  const openSectionInApp = (section: WebsiteAppSectionTarget) => {
+    if (section === 'catalog') {
+      window.history.pushState({}, '', '/catalog');
+    } else if (section === 'recipes') {
+      window.history.pushState({}, '', '/nutrition?sec=recipes');
+    } else if (section === 'profile') {
+      window.history.pushState({}, '', '/nutrition');
+    } else if (
+      section === 'gym' ||
+      section === 'home' ||
+      section === 'weight_loss' ||
+      section === 'rehab' ||
+      section === 'running'
+    ) {
+      window.history.pushState({}, '', `/workout?mode=${section === 'running' ? 'run' : section}`);
+    } else {
+      window.history.pushState({}, '', section === 'assistant' ? '/today?open=assistant' : '/today');
+    }
+    setView('app');
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  };
+
+  const open3DFlexPreview = async () => {
+    const [{ ensureLanguageStrings }, { EXERCISE_CATALOG }] = await Promise.all([
+      import('../domain/i18n'),
+      import('../domain/exerciseCatalog'),
+    ]);
+    await ensureLanguageStrings(lang);
+    const match =
+      EXERCISE_CATALOG.find((ex) => ex.id === 'seated_forward_fold') ??
+      EXERCISE_CATALOG[0];
+    if (match) {
+      setPreviewExercise(match);
+    }
+  };
+
   if (view === 'app') {
     return (
       <Suspense fallback={<div className="min-h-screen bg-slate-50 dm-canvas" />}>
@@ -169,14 +217,18 @@ export function WebsitePortalShell() {
       <DownloadWebsitePage
         lang={lang}
         theme={theme}
+        defaultGender={prefs.gender}
+        isModalOpen={Boolean(previewExercise || showSupport)}
         onToggleLanguage={() => void toggleLanguage()}
         onToggleTheme={toggleTheme}
         onOpenWebApp={() => openWebApp()}
+        onNavigateAppSection={openSectionInApp}
         onOpenUpdates={openUpdates}
         onOpenProPlan={openProPlan}
         onOpenPrivacyPolicy={openPrivacy}
         onOpenDeleteAccount={openDeleteAccount}
         onOpenSupport={() => void openSupport()}
+        onPreview3DExercise={() => void open3DFlexPreview()}
       />
       {showSupport && (
         <Suspense fallback={null}>
@@ -186,6 +238,16 @@ export function WebsitePortalShell() {
             firebaseUser={null}
             defaultCategory="billing"
             onClose={() => setShowSupport(false)}
+          />
+        </Suspense>
+      )}
+      {previewExercise && (
+        <Suspense fallback={null}>
+          <LazyExerciseVideoModal
+            exercise={previewExercise}
+            lang={lang}
+            defaultGender={prefs.gender}
+            onClose={() => setPreviewExercise(null)}
           />
         </Suspense>
       )}
