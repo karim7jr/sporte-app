@@ -943,7 +943,11 @@ async function startServer() {
 
   // Always serve signed APK download with proper filename header, or 404 if absent
   app.get(
-    ['/downloads/Strength-and-fitness.apk', '/downloads/AzmFit.apk'],
+    [
+      '/downloads/Strength-and-fitness.apk',
+      '/downloads/Strength.and.fitness.apk',
+      '/downloads/AzmFit.apk',
+    ],
     (_req, res) => {
       const candidates = [
         path.resolve(__dirname, 'public/downloads/Strength-and-fitness.apk'),

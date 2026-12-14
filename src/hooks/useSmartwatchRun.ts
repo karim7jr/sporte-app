@@ -734,11 +734,25 @@ export function useSmartwatchRun(bodyWeightKg: number = 72) {
 
     watchIdRef.current = navigator.geolocation.watchPosition(
       (pos) => {
-        const accuracy = pos.coords.accuracy;
+        const lat = pos.coords.latitude;
+        const lng = pos.coords.longitude;
+        if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
+          return;
+        }
+        const rawAccuracy = pos.coords.accuracy;
+        const accuracy =
+          typeof rawAccuracy === 'number' &&
+          Number.isFinite(rawAccuracy) &&
+          rawAccuracy >= 0
+            ? rawAccuracy
+            : 999;
         const point: RunTrackPoint = {
-          lat: pos.coords.latitude,
-          lng: pos.coords.longitude,
-          timestamp: pos.timestamp || Date.now(),
+          lat,
+          lng,
+          timestamp:
+            typeof pos.timestamp === 'number' && Number.isFinite(pos.timestamp) && pos.timestamp > 0
+              ? pos.timestamp
+              : Date.now(),
           accuracy,
         };
 
@@ -762,18 +776,26 @@ export function useSmartwatchRun(bodyWeightKg: number = 72) {
 
           const last = prev.routePoints[prev.routePoints.length - 1];
           let addedMeters = 0;
-          let speedKmh =
-            typeof pos.coords.speed === 'number' && pos.coords.speed >= 0
-              ? Number((pos.coords.speed * 3.6).toFixed(1))
-              : prev.currentSpeedKmh;
+          const hasValidSensorSpeed =
+            typeof pos.coords.speed === 'number' &&
+            Number.isFinite(pos.coords.speed) &&
+            pos.coords.speed >= 0;
+          let speedKmh = hasValidSensorSpeed
+            ? Number((pos.coords.speed! * 3.6).toFixed(1))
+            : prev.currentSpeedKmh;
 
           if (last) {
             const dist = haversineDistanceMeters(last, point);
             const dtSec = Math.max(1, (point.timestamp - last.timestamp) / 1000);
-            // Filter tiny static drift (< 3m) and implausible GPS teleports (> 15 m/s)
-            if (dist >= 3 && dist / dtSec <= 15) {
+            // Filter tiny static drift (< 3m), non-finite values, and implausible GPS teleports (> 15 m/s)
+            if (
+              Number.isFinite(dist) &&
+              Number.isFinite(dtSec) &&
+              dist >= 3 &&
+              dist / dtSec <= 15
+            ) {
               addedMeters = dist;
-              if (pos.coords.speed === null || pos.coords.speed === undefined) {
+              if (!hasValidSensorSpeed) {
                 speedKmh = Number(((dist / dtSec) * 3.6).toFixed(1));
               }
             } else {

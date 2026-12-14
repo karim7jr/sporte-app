@@ -264,10 +264,11 @@ export async function flushPendingSyncQueue(
         savePendingSyncQueue(remaining);
         return { syncedCount, remainingCount: remaining.length };
       }
-      savePendingSyncQueue(queue.slice(i));
+      const nextQueue = [...remaining, ...queue.slice(i)];
+      savePendingSyncQueue(nextQueue);
       return {
         syncedCount,
-        remainingCount: queue.length - i,
+        remainingCount: nextQueue.length,
         fatalError: err,
       };
     }

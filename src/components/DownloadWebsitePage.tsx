@@ -7,11 +7,14 @@ import {
   Calculator,
   Check,
   ChefHat,
+  ChevronRight,
   Copy,
   Crown,
   Download,
+  Droplets,
   Dumbbell,
   Flame,
+  Footprints,
   Gift,
   Globe,
   Headphones,
@@ -43,12 +46,25 @@ import { getCached, invalidateCache, setCached } from '../storage/smartCache';
 const APK_STATUS_CACHE_KEY = 'apk_status_v2';
 const APK_STATUS_TTL_MS = 5 * 60 * 1000;
 
+export type WebsiteAppSectionTarget =
+  | 'today'
+  | 'profile'
+  | 'gym'
+  | 'catalog'
+  | 'recipes'
+  | 'weight_loss'
+  | 'home'
+  | 'rehab'
+  | 'running'
+  | 'assistant';
+
 interface DownloadWebsitePageProps {
   lang: Language;
   theme: ThemeMode;
   onToggleLanguage: () => void;
   onToggleTheme: () => void;
   onOpenWebApp: () => void;
+  onNavigateAppSection?: (section: WebsiteAppSectionTarget) => void;
   onOpenUpdates?: () => void;
   onOpenProPlan?: (plan: PaidPlanTier) => void;
   onOpenPrivacyPolicy?: () => void;
@@ -62,6 +78,7 @@ export function DownloadWebsitePage({
   onToggleLanguage,
   onToggleTheme,
   onOpenWebApp,
+  onNavigateAppSection,
   onOpenUpdates,
   onOpenProPlan,
   onOpenPrivacyPolicy,
@@ -193,6 +210,53 @@ export function DownloadWebsitePage({
     offline: WifiOff,
   };
 
+  const iconPaletteMap: Record<string, string> = {
+    gift_codes:
+      'bg-amber-50 dark:bg-amber-950/60 border-amber-200/70 dark:border-amber-800/60 text-amber-600 dark:text-amber-400',
+    support:
+      'bg-sky-50 dark:bg-sky-950/60 border-sky-200/70 dark:border-sky-800/60 text-sky-600 dark:text-sky-400',
+    weight_loss:
+      'bg-amber-50 dark:bg-amber-950/60 border-amber-200/70 dark:border-amber-800/60 text-amber-600 dark:text-amber-400',
+    rehab:
+      'bg-rose-50 dark:bg-rose-950/60 border-rose-200/70 dark:border-rose-800/60 text-rose-600 dark:text-rose-400',
+    home:
+      'bg-cyan-50 dark:bg-cyan-950/60 border-cyan-200/70 dark:border-cyan-800/60 text-cyan-600 dark:text-cyan-400',
+    recipes:
+      'bg-emerald-50 dark:bg-emerald-950/60 border-emerald-200/70 dark:border-emerald-800/60 text-emerald-600 dark:text-emerald-400',
+    running:
+      'bg-sky-50 dark:bg-sky-950/60 border-sky-200/70 dark:border-sky-800/60 text-sky-600 dark:text-sky-400',
+    assistant:
+      'bg-violet-50 dark:bg-violet-950/60 border-violet-200/70 dark:border-violet-800/60 text-violet-600 dark:text-violet-400',
+    plans:
+      'bg-amber-50 dark:bg-amber-950/60 border-amber-200/70 dark:border-amber-800/60 text-amber-600 dark:text-amber-400',
+    updates:
+      'bg-teal-50 dark:bg-teal-950/60 border-teal-200/70 dark:border-teal-800/60 text-teal-600 dark:text-teal-400',
+    engine:
+      'bg-teal-50 dark:bg-teal-950/60 border-teal-200/70 dark:border-teal-800/60 text-teal-600 dark:text-teal-400',
+    catalog:
+      'bg-indigo-50 dark:bg-indigo-950/60 border-indigo-200/70 dark:border-indigo-800/60 text-indigo-600 dark:text-indigo-400',
+    timer:
+      'bg-cyan-50 dark:bg-cyan-950/60 border-cyan-200/70 dark:border-cyan-800/60 text-cyan-600 dark:text-cyan-400',
+    nutrition:
+      'bg-emerald-50 dark:bg-emerald-950/60 border-emerald-200/70 dark:border-emerald-800/60 text-emerald-600 dark:text-emerald-400',
+    recovery:
+      'bg-rose-50 dark:bg-rose-950/60 border-rose-200/70 dark:border-rose-800/60 text-rose-600 dark:text-rose-400',
+    analytics:
+      'bg-indigo-50 dark:bg-indigo-950/60 border-indigo-200/70 dark:border-indigo-800/60 text-indigo-600 dark:text-indigo-400',
+    coach:
+      'bg-violet-50 dark:bg-violet-950/60 border-violet-200/70 dark:border-violet-800/60 text-violet-600 dark:text-violet-400',
+    offline:
+      'bg-slate-100 dark:bg-slate-800/70 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300',
+  };
+
+  const openSectionInApp = (section: WebsiteAppSectionTarget) => {
+    if (onNavigateAppSection) {
+      onNavigateAppSection(section);
+    } else {
+      onOpenWebApp();
+    }
+  };
+
   const getWebsiteShareUrl = () => {
     if (typeof window === 'undefined') return '/download';
     return `${window.location.origin}/download`;
@@ -268,6 +332,12 @@ export function DownloadWebsitePage({
             aria-label="Website sections"
             className="hidden md:flex items-center gap-4 text-sm font-medium text-slate-600 dark:text-slate-300"
           >
+            <a
+              href="#sections"
+              className="min-h-[44px] px-2 inline-flex items-center hover:text-teal-700 dark:hover:text-teal-300 transition-colors whitespace-nowrap"
+            >
+              {w.navSections}
+            </a>
             <a
               href="#whats-new"
               className="min-h-[44px] px-2 inline-flex items-center hover:text-teal-700 dark:hover:text-teal-300 transition-colors whitespace-nowrap"
@@ -395,7 +465,7 @@ export function DownloadWebsitePage({
                 </p>
                 <h1
                   id="website-hero-title"
-                  className="text-2xl sm:text-4xl font-bold tracking-tight text-white leading-tight"
+                  className="text-2xl sm:text-4xl font-bold tracking-tight text-white leading-tight [text-wrap:balance]"
                 >
                   {w.heroTitle}
                 </h1>
@@ -483,6 +553,214 @@ export function DownloadWebsitePage({
           </div>
         </section>
 
+        {/* 1. Interactive Daily Vital Indicators Summary */}
+        <section id="vitals" aria-labelledby="website-vitals-title" className="space-y-5">
+          <div className="space-y-1.5 max-w-2xl">
+            <h2
+              id="website-vitals-title"
+              className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-50 [text-wrap:balance]"
+            >
+              {w.vitalsTitle}
+            </h2>
+            <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+              {w.vitalsSubtitle}
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            {w.vitalsCards.map((card) => {
+              const vitalMeta =
+                card.id === 'calories'
+                  ? {
+                      icon: Flame,
+                      iconWell:
+                        'bg-amber-50 dark:bg-amber-950/60 border-amber-200/70 dark:border-amber-800/60 text-amber-600 dark:text-amber-400',
+                      ringClass: 'text-amber-500 dark:text-amber-400',
+                      accentText: 'text-amber-700 dark:text-amber-300',
+                      hoverBorder: 'hover:border-amber-400 dark:hover:border-amber-500',
+                      target: 'profile' as WebsiteAppSectionTarget,
+                    }
+                  : card.id === 'water'
+                  ? {
+                      icon: Droplets,
+                      iconWell:
+                        'bg-sky-50 dark:bg-sky-950/60 border-sky-200/70 dark:border-sky-800/60 text-sky-600 dark:text-sky-400',
+                      ringClass: 'text-sky-500 dark:text-sky-400',
+                      accentText: 'text-sky-700 dark:text-sky-300',
+                      hoverBorder: 'hover:border-sky-400 dark:hover:border-sky-500',
+                      target: 'today' as WebsiteAppSectionTarget,
+                    }
+                  : card.id === 'workouts'
+                  ? {
+                      icon: Dumbbell,
+                      iconWell:
+                        'bg-teal-50 dark:bg-teal-950/60 border-teal-200/70 dark:border-teal-800/60 text-teal-600 dark:text-teal-400',
+                      ringClass: 'text-teal-600 dark:text-teal-400',
+                      accentText: 'text-teal-700 dark:text-teal-300',
+                      hoverBorder: 'hover:border-teal-400 dark:hover:border-teal-500',
+                      target: 'gym' as WebsiteAppSectionTarget,
+                    }
+                  : {
+                      icon: Footprints,
+                      iconWell:
+                        'bg-indigo-50 dark:bg-indigo-950/60 border-indigo-200/70 dark:border-indigo-800/60 text-indigo-600 dark:text-indigo-400',
+                      ringClass: 'text-indigo-600 dark:text-indigo-400',
+                      accentText: 'text-indigo-700 dark:text-indigo-300',
+                      hoverBorder: 'hover:border-indigo-400 dark:hover:border-indigo-500',
+                      target: 'today' as WebsiteAppSectionTarget,
+                    };
+              const Icon = vitalMeta.icon;
+              return (
+                <button
+                  key={card.id}
+                  type="button"
+                  onClick={() => openSectionInApp(vitalMeta.target)}
+                  className={`card-hover pressable text-start rounded-2xl border border-slate-200 bg-white dm-card p-5 flex flex-col justify-between gap-4 transition-colors ${vitalMeta.hoverBorder}`}
+                >
+                  <div className="space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <div
+                          className={`w-10 h-10 rounded-xl border flex items-center justify-center shrink-0 ${vitalMeta.iconWell}`}
+                        >
+                          <Icon className="w-5 h-5" />
+                        </div>
+                        <span className="text-xs sm:text-sm font-semibold text-slate-700 dark:text-slate-200 truncate">
+                          {card.title}
+                        </span>
+                      </div>
+                      <WebsiteVitalRing
+                        percent={card.progress}
+                        strokeClass={vitalMeta.ringClass}
+                      />
+                    </div>
+
+                    <div>
+                      <p className="text-2xl font-bold text-slate-900 dark:text-slate-50">
+                        <span className="font-mono tabular-nums" dir="ltr">
+                          {card.value}
+                        </span>{' '}
+                        <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+                          {card.unit}
+                        </span>
+                      </p>
+                      <p className="mt-1 text-xs text-slate-600 dark:text-slate-300">
+                        {card.meta}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="pt-3 border-t border-slate-100 dm-divider flex items-center justify-between gap-2">
+                    <span className={`text-xs font-semibold ${vitalMeta.accentText}`}>
+                      {card.actionLabel}
+                    </span>
+                    <ChevronRight className="w-4 h-4 text-slate-400 rtl:rotate-180 shrink-0" />
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+
+        {/* 2. Organized Visual Grid for Main App Sections */}
+        <section id="sections" aria-labelledby="website-sections-title" className="cv-auto space-y-5">
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+            <div className="space-y-1.5 max-w-2xl">
+              <h2
+                id="website-sections-title"
+                className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-50 [text-wrap:balance]"
+              >
+                {w.sectionsTitle}
+              </h2>
+              <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+                {w.sectionsSubtitle}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={onOpenWebApp}
+              className="min-h-[44px] px-5 py-2.5 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-sm font-semibold inline-flex items-center justify-center gap-2 sm:whitespace-nowrap transition-colors shrink-0"
+            >
+              <span>{w.openWebAppCta}</span>
+              <ArrowUpRight className="w-4 h-4 shrink-0" />
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            {w.sectionsCards.map((sec) => {
+              const Icon =
+                sec.id === 'gym'
+                  ? Dumbbell
+                  : sec.id === 'catalog'
+                  ? BookOpen
+                  : sec.id === 'recipes'
+                  ? ChefHat
+                  : sec.id === 'weight_loss'
+                  ? Flame
+                  : sec.id === 'home'
+                  ? Home
+                  : sec.id === 'rehab'
+                  ? Activity
+                  : sec.id === 'running'
+                  ? Watch
+                  : Sparkles;
+
+              const palette =
+                sec.id === 'gym'
+                  ? 'bg-teal-50 dark:bg-teal-950/60 border-teal-200/70 dark:border-teal-800/60 text-teal-600 dark:text-teal-400'
+                  : sec.id === 'catalog'
+                  ? 'bg-indigo-50 dark:bg-indigo-950/60 border-indigo-200/70 dark:border-indigo-800/60 text-indigo-600 dark:text-indigo-400'
+                  : sec.id === 'recipes'
+                  ? 'bg-emerald-50 dark:bg-emerald-950/60 border-emerald-200/70 dark:border-emerald-800/60 text-emerald-600 dark:text-emerald-400'
+                  : sec.id === 'weight_loss'
+                  ? 'bg-amber-50 dark:bg-amber-950/60 border-amber-200/70 dark:border-amber-800/60 text-amber-600 dark:text-amber-400'
+                  : sec.id === 'home'
+                  ? 'bg-cyan-50 dark:bg-cyan-950/60 border-cyan-200/70 dark:border-cyan-800/60 text-cyan-600 dark:text-cyan-400'
+                  : sec.id === 'rehab'
+                  ? 'bg-rose-50 dark:bg-rose-950/60 border-rose-200/70 dark:border-rose-800/60 text-rose-600 dark:text-rose-400'
+                  : sec.id === 'running'
+                  ? 'bg-sky-50 dark:bg-sky-950/60 border-sky-200/70 dark:border-sky-800/60 text-sky-600 dark:text-sky-400'
+                  : 'bg-violet-50 dark:bg-violet-950/60 border-violet-200/70 dark:border-violet-800/60 text-violet-600 dark:text-violet-400';
+
+              return (
+                <button
+                  key={sec.id}
+                  type="button"
+                  onClick={() => openSectionInApp(sec.id)}
+                  className="card-hover pressable text-start rounded-2xl border border-slate-200 bg-white dm-card hover:border-teal-400 dark:hover:border-teal-500 p-5 flex flex-col justify-between gap-3.5 transition-colors"
+                >
+                  <div className="space-y-3">
+                    <div className="flex items-start justify-between gap-3">
+                      <div
+                        className={`w-11 h-11 rounded-xl border flex items-center justify-center shrink-0 ${palette}`}
+                      >
+                        <Icon className="w-5 h-5" />
+                      </div>
+                      <ChevronRight className="w-4 h-4 text-slate-400 rtl:rotate-180 shrink-0 mt-1" />
+                    </div>
+                    <div className="space-y-1">
+                      <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">
+                        {sec.title}
+                      </h3>
+                      <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+                        {sec.desc}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="pt-2.5 border-t border-slate-100 dm-divider flex items-center justify-between gap-2 text-xs">
+                    <span className="text-slate-500 dark:text-slate-400 font-medium">
+                      {sec.meta}
+                    </span>
+                    <span className="font-semibold text-teal-700 dark:text-teal-300 shrink-0">
+                      {sec.cta}
+                    </span>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+
         {/* What's New in v2.1.0 Release Section */}
         <section
           id="whats-new"
@@ -493,7 +771,7 @@ export function DownloadWebsitePage({
               <p className="text-xs font-bold uppercase tracking-wider text-teal-700 dark:text-teal-300">
                 {w.versionBadge}
               </p>
-              <h2 className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-slate-50">
+              <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-50 [text-wrap:balance]">
                 {w.whatsNewTitle}
               </h2>
               <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
@@ -513,13 +791,18 @@ export function DownloadWebsitePage({
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             {w.whatsNewItems.map((item) => {
               const Icon = featureIcons[item.id] ?? Sparkles;
+              const palette =
+                iconPaletteMap[item.id] ??
+                'bg-teal-50 dark:bg-teal-950/60 border-teal-200/70 dark:border-teal-800/60 text-teal-600 dark:text-teal-400';
               return (
                 <article
                   key={item.id}
                   className="rounded-2xl border border-slate-200 bg-white dm-card p-5 space-y-3"
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <div className="w-10 h-10 rounded-xl bg-teal-50 dark:bg-teal-950/60 border border-teal-100 dark:border-teal-900/60 text-teal-700 dark:text-teal-300 flex items-center justify-center">
+                    <div
+                      className={`w-10 h-10 rounded-xl border flex items-center justify-center ${palette}`}
+                    >
                       <Icon className="w-5 h-5" />
                     </div>
                     <span className="text-xs font-bold text-teal-700 dark:text-teal-300">
@@ -641,7 +924,7 @@ export function DownloadWebsitePage({
         {/* Core Features Grid */}
         <section id="features" className="cv-auto space-y-6">
           <div className="space-y-2 max-w-2xl">
-            <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-slate-50">
+            <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-slate-50 [text-wrap:balance]">
               {w.featuresTitle}
             </h2>
             <p className="text-sm sm:text-base text-slate-600 dark:text-slate-300 leading-relaxed">
@@ -652,12 +935,17 @@ export function DownloadWebsitePage({
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
             {w.features.map((feat) => {
               const Icon = featureIcons[feat.id] ?? Dumbbell;
+              const palette =
+                iconPaletteMap[feat.id] ??
+                'bg-teal-50 dark:bg-teal-950/60 border-teal-200/70 dark:border-teal-800/60 text-teal-600 dark:text-teal-400';
               return (
                 <article
                   key={feat.id}
                   className="rounded-2xl border border-slate-200 bg-white dm-card p-6 space-y-3"
                 >
-                  <div className="w-11 h-11 rounded-xl bg-teal-50 dark:bg-teal-950/60 border border-teal-100 dark:border-teal-900/60 text-teal-700 dark:text-teal-300 flex items-center justify-center">
+                  <div
+                    className={`w-11 h-11 rounded-xl border flex items-center justify-center ${palette}`}
+                  >
                     <Icon className="w-5 h-5" />
                   </div>
                   <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">
@@ -847,6 +1135,51 @@ export function DownloadWebsitePage({
           </div>
         </div>
       )}
+    </div>
+  );
+}
+
+function WebsiteVitalRing({
+  percent,
+  strokeClass,
+}: {
+  percent: number;
+  strokeClass: string;
+}) {
+  const clamped = Math.max(0, Math.min(100, percent));
+  const radius = 16;
+  const circumference = 2 * Math.PI * radius;
+  const dashOffset = circumference - (clamped / 100) * circumference;
+
+  return (
+    <div
+      className="relative w-11 h-11 flex items-center justify-center shrink-0"
+      aria-hidden="true"
+    >
+      <svg viewBox="0 0 40 40" className="w-11 h-11 -rotate-90">
+        <circle
+          cx="20"
+          cy="20"
+          r={radius}
+          fill="none"
+          strokeWidth="3.5"
+          className="stroke-slate-100 dark:stroke-[#1d293c]"
+        />
+        <circle
+          cx="20"
+          cy="20"
+          r={radius}
+          fill="none"
+          strokeWidth="3.5"
+          strokeLinecap="round"
+          strokeDasharray={circumference}
+          strokeDashoffset={dashOffset}
+          className={`${strokeClass} stroke-current`}
+        />
+      </svg>
+      <span className="absolute text-[10px] font-bold font-mono tabular-nums text-slate-700 dark:text-slate-200">
+        {clamped}%
+      </span>
     </div>
   );
 }

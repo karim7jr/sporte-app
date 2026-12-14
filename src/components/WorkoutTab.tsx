@@ -353,35 +353,6 @@ export function WorkoutTab({
           {/* Background-capable Rest Timer */}
           {restTimerNode}
 
-          {feedback && (
-            <div
-              role="status"
-              aria-live="polite"
-              className={`rounded-xl border px-4 py-3 text-sm font-medium flex items-center justify-between gap-3 ${
-                feedback.variant === 'warning'
-                  ? 'border-amber-200 dark:border-amber-800/70 bg-amber-50 dark:bg-amber-950/40 text-amber-900 dark:text-amber-200'
-                  : 'border-teal-200 dark:border-teal-800 bg-teal-50 dark:bg-teal-950/50 text-teal-800 dark:text-teal-200'
-              }`}
-            >
-              <div className="flex items-center gap-2 min-w-0">
-                {feedback.variant === 'warning' ? (
-                  <AlertTriangle className="w-4 h-4 shrink-0 text-amber-600 dark:text-amber-400" />
-                ) : (
-                  <Check className="w-4 h-4 shrink-0 text-teal-600 dark:text-teal-400" />
-                )}
-                <span>{feedback.message}</span>
-              </div>
-              <button
-                type="button"
-                onClick={() => setFeedback(null)}
-                aria-label={t.dismiss}
-                className="min-h-[44px] min-w-[44px] -my-1 -me-1 rounded-xl opacity-75 hover:opacity-100 hover:bg-black/5 dark:hover:bg-white/10 flex items-center justify-center shrink-0 transition-opacity"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-          )}
-
           {/* Deload Suggestion Alert */}
           {activeSession && deloadSuggested && !dismissedDeload && (
             <div

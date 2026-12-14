@@ -1784,6 +1784,37 @@ export default function App() {
           onToggleLanguage={toggleLanguage}
           onToggleTheme={toggleTheme}
           onOpenWebApp={openWebAppView}
+          onNavigateAppSection={(section) => {
+            if (section === 'gym') {
+              setWorkoutMode('gym');
+              navigateToTab('workout');
+            } else if (section === 'catalog') {
+              navigateToTab('catalog');
+            } else if (section === 'recipes') {
+              setProfileSection('recipes');
+              navigateToTab('profile');
+            } else if (section === 'profile') {
+              setProfileSection('calculator');
+              navigateToTab('profile');
+            } else if (section === 'weight_loss') {
+              setWorkoutMode('weight_loss');
+              navigateToTab('workout');
+            } else if (section === 'home') {
+              setWorkoutMode('home');
+              navigateToTab('workout');
+            } else if (section === 'rehab') {
+              setWorkoutMode('rehab');
+              navigateToTab('workout');
+            } else if (section === 'running') {
+              setWorkoutMode('run');
+              navigateToTab('workout');
+            } else if (section === 'assistant') {
+              navigateToTab('today');
+              setShowAssistant(true);
+            } else {
+              navigateToTab('today');
+            }
+          }}
           onOpenUpdates={() => {
             openWebAppView();
             setShowUpdateModal(true);
@@ -2011,6 +2042,7 @@ export default function App() {
               navigateToTab('profile');
             }}
             onNavigateToWorkout={() => navigateToTab('workout')}
+            onNavigateToCatalog={() => navigateToTab('catalog')}
             onNavigateToHomeWorkouts={() => {
               setWorkoutMode('home');
               navigateToTab('workout');

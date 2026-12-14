@@ -20,7 +20,7 @@ export interface ExercisePoseResult {
 }
 
 const UPPER_ARM_LEN = 0.27;
-const FOREARM_LEN = 0.275;
+const FOREARM_LEN = 0.297;
 const THIGH_LEN = 0.41;
 const SHIN_LEN = 0.405;
 
@@ -122,9 +122,13 @@ export function getRecommendedCameraPresets(exercise: Exercise): {
     id === 'flat_db_press' ||
     id === 'decline_barbell_press' ||
     id === 'skull_crusher' ||
+    id === 'seated_cable_row' ||
+    id === 'single_arm_db_row' ||
+    id === 'cable_crunch' ||
     id === 'home_pushups' ||
     id === 'home_incline_pushups' ||
     id === 'home_diamond_pushup' ||
+    id === 'home_pike_pushup' ||
     id === 'home_plank' ||
     id === 'home_mountain_climbers' ||
     id === 'home_superman' ||
@@ -721,8 +725,8 @@ export function applyExercisePose(
 
     // Standing on top of step box (top y = 0.34)
     j.pelvis.position.set(0, 1.25 + val * 0.09, 0.02);
-    j.ankleL.rotation.x = -0.14 + val * 0.68;
-    j.ankleR.rotation.x = -0.14 + val * 0.68;
+    j.ankleL.rotation.x = -0.02 + val * 0.56;
+    j.ankleR.rotation.x = -0.02 + val * 0.56;
     j.shoulderL.rotation.set(0, 0, 0.08);
     j.shoulderR.rotation.set(0, 0, -0.08);
   }
@@ -769,7 +773,7 @@ export function applyExercisePose(
     const isCable = id === 'cable_lateral_raise';
     rig.setEquipmentMode(isCable ? ['cable_low'] : ['dumbbells'], {
       pulleyY: 0.25,
-      pulleyZ: 0.05,
+      pulleyZ: isCable ? 0.16 : 0.05,
       pulleySpreadX: -0.68,
     });
     const { val, phase: p } = peakCurve(tNorm);

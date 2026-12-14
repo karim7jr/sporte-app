@@ -74,9 +74,15 @@ export function useSmartReminders({
 }: UseSmartRemindersParams) {
   const [activeAlert, setActiveAlert] = useState<ActiveReminderAlert | null>(null);
   const [notificationPermission, setNotificationPermission] =
-    useState<NotificationPermission | 'unsupported'>(() =>
-      typeof Notification !== 'undefined' ? Notification.permission : 'unsupported'
-    );
+    useState<NotificationPermission | 'unsupported'>(() => {
+      try {
+        return typeof Notification !== 'undefined'
+          ? Notification.permission
+          : 'unsupported';
+      } catch {
+        return 'unsupported';
+      }
+    });
 
   const dispatchNotification = useCallback(
     (type: 'water' | 'workout') => {
@@ -128,10 +134,16 @@ export function useSmartReminders({
         }
       }
 
-      if (
-        typeof Notification !== 'undefined' &&
-        Notification.permission === 'granted'
-      ) {
+      let canNotify = false;
+      try {
+        canNotify =
+          typeof Notification !== 'undefined' &&
+          Notification.permission === 'granted';
+      } catch {
+        canNotify = false;
+      }
+
+      if (canNotify) {
         try {
           new Notification(title, {
             body,

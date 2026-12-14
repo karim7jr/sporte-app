@@ -39,6 +39,25 @@ const PHASE_LABELS: Record<Language, Record<MovementPhase, string>> = {
   },
 };
 
+function detectSoftwareWebGL(): boolean {
+  try {
+    const probeCanvas = document.createElement('canvas');
+    const gl =
+      probeCanvas.getContext('webgl2') ||
+      probeCanvas.getContext('webgl');
+    if (!gl) return true;
+    const ext = gl.getExtension('WEBGL_debug_renderer_info');
+    const param = ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER;
+    const rendererStr = String(gl.getParameter(param) || '');
+    gl.getExtension('WEBGL_lose_context')?.loseContext();
+    return /swiftshader|llvmpipe|softpipe|software|basic render/i.test(
+      rendererStr
+    );
+  } catch {
+    return false;
+  }
+}
+
 export function Exercise3DViewer({ exercise, lang }: Exercise3DViewerProps) {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const phaseTextRef = useRef<HTMLSpanElement | null>(null);
@@ -55,6 +74,17 @@ export function Exercise3DViewer({ exercise, lang }: Exercise3DViewerProps) {
 
   const speedRef = useRef(speed);
   speedRef.current = speed;
+
+  const phaseDictRef = useRef(PHASE_LABELS[lang]);
+  const lastPhaseRef = useRef<MovementPhase>('concentric');
+
+  useEffect(() => {
+    phaseDictRef.current = PHASE_LABELS[lang];
+    if (phaseTextRef.current) {
+      phaseTextRef.current.textContent =
+        phaseDictRef.current[lastPhaseRef.current];
+    }
+  }, [lang]);
 
   const cameraTransitionRef = useRef<{
     active: boolean;
@@ -93,10 +123,11 @@ export function Exercise3DViewer({ exercise, lang }: Exercise3DViewerProps) {
 
     setWebglError(false);
 
+    const isSoftwareGl = detectSoftwareWebGL();
     let renderer: THREE.WebGLRenderer;
     try {
       renderer = new THREE.WebGLRenderer({
-        antialias: true,
+        antialias: !isSoftwareGl,
         alpha: false,
         powerPreference: 'high-performance',
       });
@@ -106,16 +137,6 @@ export function Exercise3DViewer({ exercise, lang }: Exercise3DViewerProps) {
     }
 
     const gl = renderer.getContext();
-    let isSoftwareGl = false;
-    try {
-      const dbg = gl.getExtension('WEBGL_debug_renderer_info');
-      const unmasked = dbg
-        ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) || '')
-        : String(gl.getParameter(gl.RENDERER) || '');
-      isSoftwareGl = /swiftshader|llvmpipe|softpipe|software/i.test(unmasked);
-    } catch {
-      isSoftwareGl = false;
-    }
 
     const initialW = Math.max(container.clientWidth, 300);
     const initialH = Math.max(container.clientHeight, 220);
@@ -165,7 +186,7 @@ export function Exercise3DViewer({ exercise, lang }: Exercise3DViewerProps) {
 
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.target.set(...defCfg.target);
-    controls.enableDamping = true;
+    controls.enableDamping = !isSoftwareGl;
     controls.dampingFactor = 0.07;
     controls.minDistance = 1.45;
     controls.maxDistance = 5.0;
@@ -238,6 +259,11 @@ export function Exercise3DViewer({ exercise, lang }: Exercise3DViewerProps) {
     });
     scene.add(rig.group);
 
+    // Pre-compile scene shaders before starting animation loop on hardware WebGL
+    if (!isSoftwareGl) {
+      renderer.compile(scene, camera);
+    }
+
     const resizeObserver = new ResizeObserver((entries) => {
       for (const entry of entries) {
         const w = Math.max(Math.floor(entry.contentRect.width), 100);
@@ -251,16 +277,47 @@ export function Exercise3DViewer({ exercise, lang }: Exercise3DViewerProps) {
 
     let rafId = 0;
     let softwareTimerId: number | null = null;
+    let activeSync: WebGLSync | null = null;
     let disposed = false;
     let simElapsed = 0;
     let lastTimestamp = performance.now();
     let lastPhaseRendered: MovementPhase | null = null;
-    const phaseDict = PHASE_LABELS[lang];
+
+    const afterDraw = (cb: () => void) => {
+      if (disposed) return;
+      if (typeof WebGL2RenderingContext !== 'undefined' && gl instanceof WebGL2RenderingContext) {
+        const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+        activeSync = sync;
+        gl.flush();
+        const poll = () => {
+          if (disposed) {
+            if (sync) {
+              gl.deleteSync(sync);
+              if (activeSync === sync) activeSync = null;
+            }
+            return;
+          }
+          const state = sync ? gl.getSyncParameter(sync, gl.SYNC_STATUS) : gl.SIGNALED;
+          if (state === gl.UNSIGNALED) {
+            softwareTimerId = window.setTimeout(poll, 5);
+          } else {
+            if (sync) {
+              gl.deleteSync(sync);
+              if (activeSync === sync) activeSync = null;
+            }
+            softwareTimerId = window.setTimeout(cb, 80);
+          }
+        };
+        softwareTimerId = window.setTimeout(poll, 5);
+      } else {
+        softwareTimerId = window.setTimeout(cb, 80);
+      }
+    };
 
     const stepFrame = (now: number) => {
       if (disposed) return;
 
-      const rawDt = Math.min((now - lastTimestamp) / 1000, 0.05);
+      const rawDt = Math.min((now - lastTimestamp) / 1000, isSoftwareGl ? 0.12 : 0.05);
       lastTimestamp = now;
 
       if (isPlayingRef.current) {
@@ -268,10 +325,11 @@ export function Exercise3DViewer({ exercise, lang }: Exercise3DViewerProps) {
       }
 
       const poseRes = applyExercisePose(rig, exercise, simElapsed);
+      lastPhaseRef.current = poseRes.phase;
 
       if (phaseTextRef.current && poseRes.phase !== lastPhaseRendered) {
         lastPhaseRendered = poseRes.phase;
-        phaseTextRef.current.textContent = phaseDict[poseRes.phase];
+        phaseTextRef.current.textContent = phaseDictRef.current[poseRes.phase];
       }
       if (progressBarRef.current) {
         progressBarRef.current.style.width = `${Math.round(
@@ -295,11 +353,9 @@ export function Exercise3DViewer({ exercise, lang }: Exercise3DViewerProps) {
       renderer.render(scene, camera);
 
       if (isSoftwareGl) {
-        // Software GL pacing: schedule next frame safely after draw finishes
-        softwareTimerId = window.setTimeout(() => {
-          softwareTimerId = null;
+        afterDraw(() => {
           if (!disposed) rafId = requestAnimationFrame(stepFrame);
-        }, 16);
+        });
       } else {
         rafId = requestAnimationFrame(stepFrame);
       }
@@ -313,6 +369,14 @@ export function Exercise3DViewer({ exercise, lang }: Exercise3DViewerProps) {
       if (softwareTimerId !== null) {
         window.clearTimeout(softwareTimerId);
         softwareTimerId = null;
+      }
+      if (
+        activeSync &&
+        typeof WebGL2RenderingContext !== 'undefined' &&
+        gl instanceof WebGL2RenderingContext
+      ) {
+        gl.deleteSync(activeSync);
+        activeSync = null;
       }
       resizeObserver.disconnect();
       controls.removeEventListener('start', onControlsStart);
@@ -336,7 +400,7 @@ export function Exercise3DViewer({ exercise, lang }: Exercise3DViewerProps) {
         container.removeChild(renderer.domElement);
       }
     };
-  }, [exercise, lang, cameraSetup]);
+  }, [exercise, cameraSetup]);
 
   const catStrings = getStrings(lang).catalog;
   const muscleLabel = catStrings.muscles[exercise.muscle];

@@ -100,9 +100,13 @@ export function useRestTimer(lang: Language) {
     return initial.current.pausedRemainingSec ?? initial.current.durationSec;
   });
   const [justFinished, setJustFinished] = useState(false);
-  const [notificationPermission, setNotificationPermission] = useState<NotificationPermission>(
-    typeof Notification !== 'undefined' ? Notification.permission : 'denied'
-  );
+  const [notificationPermission, setNotificationPermission] = useState<NotificationPermission>(() => {
+    try {
+      return typeof Notification !== 'undefined' ? Notification.permission : 'denied';
+    } catch {
+      return 'denied';
+    }
+  });
 
   const isRunning = endTimeMs !== null;
 
@@ -137,11 +141,16 @@ export function useRestTimer(lang: Language) {
         // Ignore
       }
     }
-    if (
-      typeof Notification !== 'undefined' &&
-      Notification.permission === 'granted' &&
-      document.visibilityState === 'hidden'
-    ) {
+    let canNotify = false;
+    try {
+      canNotify =
+        typeof Notification !== 'undefined' &&
+        Notification.permission === 'granted' &&
+        document.visibilityState === 'hidden';
+    } catch {
+      canNotify = false;
+    }
+    if (canNotify) {
       try {
         new Notification(title, { body });
       } catch {

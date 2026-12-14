@@ -30,6 +30,7 @@ export const EN_PWA = {
 };
 
 export const EN_WEBSITE = {
+  navSections: 'Sections',
   navWhatsNew: "What's New",
   navPlans: 'Plans',
   navFeatures: 'Features',
@@ -47,6 +48,120 @@ export const EN_WEBSITE = {
   copyLinkBtn: 'Copy Website Link',
   shareBtn: 'Share Website',
   copiedLink: 'Link copied!',
+  vitalsTitle: 'Interactive Daily Vital Indicators',
+  vitalsSubtitle: 'A clean, motivating daily layout tracking calories, hydration, workout consistency, and steps in one interactive hub.',
+  vitalsCards: [
+    {
+      id: 'calories',
+      title: 'Calories & Macros',
+      value: '2,150',
+      unit: 'kcal target',
+      meta: 'Protein · Carbs · Fat precision',
+      progress: 78,
+      actionLabel: 'Nutrition Calculator',
+    },
+    {
+      id: 'water',
+      title: 'Daily Hydration',
+      value: '2.5 / 3.0',
+      unit: 'liters/day',
+      meta: 'Smart hydration nudges',
+      progress: 83,
+      actionLabel: 'Track Water',
+    },
+    {
+      id: 'workouts',
+      title: 'Weekly Consistency',
+      value: '4 / 5',
+      unit: 'sessions',
+      meta: 'Smart progressive overload',
+      progress: 80,
+      actionLabel: 'Start Workout',
+    },
+    {
+      id: 'steps',
+      title: 'Steps & Daily Recovery',
+      value: '8,450',
+      unit: 'steps / 10k',
+      meta: 'Health Connect sync',
+      progress: 85,
+      actionLabel: 'View Activity',
+    },
+  ] as readonly {
+    id: 'calories' | 'water' | 'workouts' | 'steps';
+    title: string;
+    value: string;
+    unit: string;
+    meta: string;
+    progress: number;
+    actionLabel: string;
+  }[],
+  sectionsTitle: 'Main App Sections — Organized Visual Hub',
+  sectionsSubtitle: 'Jump directly into gym & home workouts, 3D form guides, healthy recipes, physical rehab, or GPS run tracking.',
+  sectionsCards: [
+    {
+      id: 'gym',
+      title: 'Gym & Strength Programs',
+      desc: 'Structured lifting plans with smart weight suggestions and background rest timer.',
+      meta: 'Smart overload · Rest timer',
+      cta: 'Open Workouts',
+    },
+    {
+      id: 'catalog',
+      title: '3D Exercise Library',
+      desc: '56 exercises with bilingual guidance and interactive 3D anatomical form models.',
+      meta: '3D model · AR / EN',
+      cta: 'Browse Catalog',
+    },
+    {
+      id: 'recipes',
+      title: 'Healthy Macro Recipes',
+      desc: '41 high-protein breakfast, main, and snack recipes with 1-tap meal logging.',
+      meta: '41 recipes · 1-tap log',
+      cta: 'Explore Recipes',
+    },
+    {
+      id: 'weight_loss',
+      title: 'Weight-Loss Programs',
+      desc: 'Dedicated tracks for healthy users vs safe chronic medical condition care.',
+      meta: 'Healthy · Chronic care',
+      cta: 'View Tracks',
+    },
+    {
+      id: 'home',
+      title: 'Home Workouts (No Gear)',
+      desc: 'Full bodyweight templates built for training anywhere with rep progression.',
+      meta: 'Zero gear · Bodyweight',
+      cta: 'Train at Home',
+    },
+    {
+      id: 'rehab',
+      title: 'Disc & Physical Rehab',
+      desc: 'Spine, neck, knee, and shoulder protocols highlighting safe vs avoided moves.',
+      meta: 'Disc · Knee · Shoulder',
+      cta: 'Open Rehab',
+    },
+    {
+      id: 'running',
+      title: 'Smartwatch & GPS Run',
+      desc: 'Bluetooth heart rate telemetry, live GPS route mapping, and pace tracking.',
+      meta: 'BLE · GPS tracking',
+      cta: 'Track Run',
+    },
+    {
+      id: 'assistant',
+      title: 'Smart AI Assistant & Coach',
+      desc: 'Instant training and daily lifestyle guidance plus live Coach & Trainee cloud sync.',
+      meta: 'AI Assistant · Cloud sync',
+      cta: 'Launch App',
+    },
+  ] as readonly {
+    id: 'gym' | 'catalog' | 'recipes' | 'weight_loss' | 'home' | 'rehab' | 'running' | 'assistant';
+    title: string;
+    desc: string;
+    meta: string;
+    cta: string;
+  }[],
   whatsNewTitle: "What's New in Version 2.1.0",
   whatsNewSubtitle: 'Complete update featuring 100% Free Developer Access Codes, direct Support & Currency Help Center, Weight-Loss tracks, Disc Rehab, and 1-month free Pro trials.',
   whatsNewItems: [

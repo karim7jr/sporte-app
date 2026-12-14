@@ -57,10 +57,10 @@ export function AppCoverShowcase({
       {/* Measured contrast scrim for WCAG AA legibility */}
       <div
         aria-hidden="true"
-        className="absolute inset-0 bg-gradient-to-t from-slate-950/95 via-slate-950/65 to-slate-950/30"
+        className="absolute inset-0 bg-gradient-to-t from-slate-950/95 via-slate-950/65 to-slate-950/35"
       />
 
-      <div className="relative z-10 flex flex-col sm:flex-row sm:items-end justify-between gap-4 p-5 sm:p-7 min-h-[168px] sm:min-h-[195px]">
+      <div className="relative z-10 flex flex-col sm:flex-row sm:items-end justify-between gap-5 p-5 sm:p-7 min-h-[172px] sm:min-h-[200px]">
         <div className="flex items-start sm:items-center gap-3.5 sm:gap-4 max-w-2xl">
           <picture aria-hidden="true" className="shrink-0">
             <source
@@ -76,14 +76,14 @@ export function AppCoverShowcase({
               height={64}
               decoding="async"
               referrerPolicy="no-referrer"
-              className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl border border-white/15 object-cover shrink-0 shadow-lg"
+              className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl border border-white/20 object-cover shrink-0 shadow-lg"
             />
           </picture>
-          <div className="min-w-0 space-y-1">
+          <div className="min-w-0 space-y-1.5">
             <h1 className="text-lg sm:text-2xl font-bold tracking-tight text-white [text-wrap:balance]">
               {cover.title}
             </h1>
-            <p className="text-xs sm:text-sm text-slate-200 leading-relaxed">
+            <p className="text-xs sm:text-sm text-slate-200 leading-relaxed max-w-xl">
               {cover.subtitle}
             </p>
           </div>
@@ -92,7 +92,7 @@ export function AppCoverShowcase({
         <button
           type="button"
           onClick={onStartWorkout}
-          className="pressable min-h-[44px] px-5 py-2.5 rounded-xl bg-teal-500 hover:bg-teal-400 text-slate-950 text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0"
+          className="pressable min-h-[44px] px-5 py-2.5 rounded-xl bg-teal-500 hover:bg-teal-400 text-slate-950 text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 shadow-sm"
         >
           <Dumbbell className="w-4 h-4 shrink-0" />
           <span>{cover.startBtn}</span>
