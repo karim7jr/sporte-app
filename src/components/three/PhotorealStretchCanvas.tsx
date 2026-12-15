@@ -103,6 +103,11 @@ export function PhotorealStretchCanvas({
   const currentPoseBlendRef = useRef<number>(initialPose === 'fold' ? 0 : 1);
   const pausedRef = useRef(paused);
   pausedRef.current = paused;
+  const dirtyRenderRef = useRef(true);
+
+  useEffect(() => {
+    dirtyRenderRef.current = true;
+  }, [activeGender, paused]);
 
   const cameraTransitionRef = useRef<{
     active: boolean;
@@ -124,6 +129,7 @@ export function PhotorealStretchCanvas({
       cameraTransitionRef.current.targetPos.set(...cfg.position);
       cameraTransitionRef.current.targetLook.set(...cfg.target);
       cameraTransitionRef.current.active = true;
+      dirtyRenderRef.current = true;
     },
     [cameraPreset, onPoseChange]
   );
@@ -135,6 +141,7 @@ export function PhotorealStretchCanvas({
       cameraTransitionRef.current.targetPos.set(...cfg.position);
       cameraTransitionRef.current.targetLook.set(...cfg.target);
       cameraTransitionRef.current.active = true;
+      dirtyRenderRef.current = true;
     },
     [poseMode]
   );
@@ -233,8 +240,13 @@ export function PhotorealStretchCanvas({
 
     const onControlsStart = () => {
       cameraTransitionRef.current.active = false;
+      dirtyRenderRef.current = true;
+    };
+    const onControlsChange = () => {
+      dirtyRenderRef.current = true;
     };
     controls.addEventListener('start', onControlsStart);
+    controls.addEventListener('change', onControlsChange);
 
     const hemiLight = new THREE.HemisphereLight(0xd1d5db, 0x12181b, 0.45);
     scene.add(hemiLight);
@@ -331,6 +343,7 @@ export function PhotorealStretchCanvas({
         camera.aspect = w / h;
         camera.updateProjectionMatrix();
         renderer.setSize(w, h, false);
+        dirtyRenderRef.current = true;
       }
     });
     resizeObserver.observe(container);
@@ -387,9 +400,18 @@ export function PhotorealStretchCanvas({
       );
       lastTimestamp = now;
 
-      if (!pausedRef.current) {
+      const isPaused = pausedRef.current;
+      if (!isPaused) {
         simElapsed += dt;
+      }
 
+      const blendDiff = Math.abs(
+        currentPoseBlendRef.current - targetPoseBlendRef.current
+      );
+      const isBlendingPose = blendDiff >= 0.0005;
+      const isCameraAnimating = cameraTransitionRef.current.active;
+
+      if (!isPaused || isBlendingPose) {
         const nextBlend = THREE.MathUtils.damp(
           currentPoseBlendRef.current,
           targetPoseBlendRef.current,
@@ -400,7 +422,34 @@ export function PhotorealStretchCanvas({
           Math.abs(nextBlend - targetPoseBlendRef.current) < 0.0005
             ? targetPoseBlendRef.current
             : nextBlend;
+      }
 
+      if (isCameraAnimating) {
+        const dampAlpha = 1 - Math.exp(-7.5 * dt);
+        camera.position.lerp(cameraTransitionRef.current.targetPos, dampAlpha);
+        controls.target.lerp(
+          cameraTransitionRef.current.targetLook,
+          dampAlpha
+        );
+        if (
+          camera.position.distanceTo(cameraTransitionRef.current.targetPos) <
+          0.015
+        ) {
+          camera.position.copy(cameraTransitionRef.current.targetPos);
+          controls.target.copy(cameraTransitionRef.current.targetLook);
+          cameraTransitionRef.current.active = false;
+        }
+      }
+
+      const controlsMoved = controls.update();
+      const shouldRender =
+        !isPaused ||
+        dirtyRenderRef.current ||
+        isBlendingPose ||
+        isCameraAnimating ||
+        controlsMoved;
+
+      if (shouldRender) {
         rig.applyBlendedPose(currentPoseBlendRef.current, simElapsed);
 
         const foldRatio = 1 - currentPoseBlendRef.current;
@@ -411,25 +460,8 @@ export function PhotorealStretchCanvas({
           1
         );
 
-        if (cameraTransitionRef.current.active) {
-          const dampAlpha = 1 - Math.exp(-7.5 * dt);
-          camera.position.lerp(cameraTransitionRef.current.targetPos, dampAlpha);
-          controls.target.lerp(
-            cameraTransitionRef.current.targetLook,
-            dampAlpha
-          );
-          if (
-            camera.position.distanceTo(cameraTransitionRef.current.targetPos) <
-            0.015
-          ) {
-            camera.position.copy(cameraTransitionRef.current.targetPos);
-            controls.target.copy(cameraTransitionRef.current.targetLook);
-            cameraTransitionRef.current.active = false;
-          }
-        }
-
-        controls.update();
         renderer.render(scene, camera);
+        dirtyRenderRef.current = false;
       }
 
       if (isSoftwareGl) {
@@ -461,6 +493,7 @@ export function PhotorealStretchCanvas({
       }
       resizeObserver.disconnect();
       controls.removeEventListener('start', onControlsStart);
+      controls.removeEventListener('change', onControlsChange);
       controls.dispose();
       renderer.domElement.removeEventListener('webglcontextlost', onContextLost);
       renderer.domElement.removeEventListener(
@@ -519,24 +552,25 @@ export function PhotorealStretchCanvas({
             'Photorealistic WebGL 3D view is unavailable on this browser.',
         };
 
-  if (webglError) {
-    return (
-      <div className="w-full h-full min-h-[260px] rounded-xl border border-slate-800 bg-[#12181B] p-6 flex items-center justify-center text-center">
-        <p className="text-sm text-slate-300 max-w-md">{labels.fallback}</p>
-      </div>
-    );
-  }
-
   return (
     <div
       className={`relative w-full ${
         compact ? 'h-full min-h-[260px]' : 'aspect-[4/3] sm:aspect-video min-h-[300px]'
       } rounded-xl overflow-hidden bg-[#12181B] border border-slate-800 select-none`}
     >
-      <div ref={mountRef} className="w-full h-full" />
+      <div
+        ref={mountRef}
+        className={webglError ? 'hidden' : 'w-full h-full'}
+      />
 
-      {/* Top Overlay: Status Label + Real-Time Male/Female Switch */}
-      <div className="pointer-events-none absolute top-2.5 inset-x-2.5 z-10 flex flex-wrap items-center justify-between gap-2">
+      {webglError ? (
+        <div className="w-full h-full min-h-[260px] p-6 flex items-center justify-center text-center">
+          <p className="text-sm text-slate-300 max-w-md">{labels.fallback}</p>
+        </div>
+      ) : (
+        <>
+          {/* Top Overlay: Status Label + Real-Time Male/Female Switch */}
+          <div className="pointer-events-none absolute top-2.5 inset-x-2.5 z-10 flex flex-wrap items-center justify-between gap-2">
         <div className="inline-flex items-center rounded-lg bg-[#12181B]/95 border border-slate-700/80 px-2.5 py-1.5 text-[11px] font-semibold text-teal-300">
           <span className="truncate">
             {poseMode === 'fold' ? labels.badgeFold : labels.badgeApose}
@@ -694,12 +728,14 @@ export function PhotorealStretchCanvas({
           </div>
         )}
 
-        {!compact && (
-          <p className="text-[11px] font-medium text-slate-300/90 bg-[#12181B]/85 px-2.5 py-0.5 rounded-md">
-            {labels.orbitHint}
-          </p>
-        )}
-      </div>
+            {!compact && (
+              <p className="text-[11px] font-medium text-slate-300/90 bg-[#12181B]/85 px-2.5 py-0.5 rounded-md">
+                {labels.orbitHint}
+              </p>
+            )}
+          </div>
+        </>
+      )}
     </div>
   );
 }

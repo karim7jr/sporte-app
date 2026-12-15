@@ -503,21 +503,22 @@ export function Exercise3DViewer({
             '3D WebGL preview is unavailable on this device. Follow the form cues below.',
         };
 
-  if (webglError) {
-    return (
-      <div className="w-full aspect-video rounded-xl border border-slate-800 bg-[#12181B] p-6 flex items-center justify-center text-center">
-        <p className="text-sm text-slate-200 max-w-md">{labels.fallback}</p>
-      </div>
-    );
-  }
-
   return (
     <div className="relative w-full aspect-[4/3] sm:aspect-video min-h-[300px] rounded-xl overflow-hidden bg-[#12181B] border border-slate-800 select-none">
-      {/* Isolated WebGL Mount Container */}
-      <div ref={mountRef} className="w-full h-full" />
+      {/* Isolated WebGL Mount Container (kept mounted for context recovery) */}
+      <div
+        ref={mountRef}
+        className={webglError ? 'hidden' : 'w-full h-full'}
+      />
 
-      {/* Top Overlay: Target Muscle + Live Male/Female Toggle + Movement Phase */}
-      <div className="pointer-events-none absolute top-2.5 inset-x-2.5 z-10 flex flex-wrap items-center justify-between gap-2">
+      {webglError ? (
+        <div className="w-full h-full min-h-[300px] p-6 flex items-center justify-center text-center">
+          <p className="text-sm text-slate-200 max-w-md">{labels.fallback}</p>
+        </div>
+      ) : (
+        <>
+          {/* Top Overlay: Target Muscle + Live Male/Female Toggle + Movement Phase */}
+          <div className="pointer-events-none absolute top-2.5 inset-x-2.5 z-10 flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
           <div className="inline-flex items-center rounded-lg bg-[#12181B]/95 border border-slate-700/80 px-2.5 py-1.5 text-[11px] font-semibold text-teal-300">
             <span>{labels.targetMuscle}</span>
@@ -670,10 +671,12 @@ export function Exercise3DViewer({
           </div>
         )}
 
-        <p className="text-[11px] font-medium text-slate-300/90 bg-[#12181B]/85 px-2.5 py-0.5 rounded-md">
-          {labels.hint}
-        </p>
-      </div>
+            <p className="text-[11px] font-medium text-slate-300/90 bg-[#12181B]/85 px-2.5 py-0.5 rounded-md">
+              {labels.hint}
+            </p>
+          </div>
+        </>
+      )}
     </div>
   );
 }

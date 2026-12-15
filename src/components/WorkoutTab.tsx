@@ -124,6 +124,15 @@ export function WorkoutTab({
     variant: 'success' | 'warning';
   } | null>(null);
   const feedbackTimerRef = useRef<number | null>(null);
+  const [lastTrainingMode, setLastTrainingMode] = useState<'gym' | 'home'>(() =>
+    workoutMode === 'gym' ? 'gym' : 'home'
+  );
+
+  useEffect(() => {
+    if (workoutMode === 'gym' || workoutMode === 'home') {
+      setLastTrainingMode(workoutMode);
+    }
+  }, [workoutMode]);
 
   useEffect(() => {
     return () => {
@@ -312,7 +321,7 @@ export function WorkoutTab({
                 </span>
                 <button
                   type="button"
-                  onClick={() => onChangeWorkoutMode('home')}
+                  onClick={() => onChangeWorkoutMode(lastTrainingMode)}
                   className="min-h-[44px] px-4 py-2 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-xs font-semibold transition-colors"
                 >
                   {t.activeSessionReturnBtn}
@@ -335,7 +344,7 @@ export function WorkoutTab({
                 </span>
                 <button
                   type="button"
-                  onClick={() => onChangeWorkoutMode('home')}
+                  onClick={() => onChangeWorkoutMode(lastTrainingMode)}
                   className="min-h-[44px] px-4 py-2 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-xs font-semibold transition-colors"
                 >
                   {t.activeSessionReturnBtn}

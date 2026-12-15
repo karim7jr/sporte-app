@@ -861,6 +861,39 @@ async function deleteUserOwnedRootCollectionPaginated(
   }
 }
 
+async function deleteUserPendingPaymentRequests(uid: string): Promise<void> {
+  const colRef = collection(db, 'payment_requests');
+  let cursor: QueryDocumentSnapshot<DocumentData> | null = null;
+  while (true) {
+    const q: Query<DocumentData> = cursor
+      ? query(
+          colRef,
+          where('uid', '==', uid),
+          startAfter(cursor),
+          limit(FIRESTORE_PAGE_LIMIT)
+        )
+      : query(colRef, where('uid', '==', uid), limit(FIRESTORE_PAGE_LIMIT));
+    const snap: QuerySnapshot<DocumentData> = await getDocs(q);
+    if (snap.empty) {
+      break;
+    }
+    const pendingDocs = snap.docs.filter(
+      (docSnap) => docSnap.data().status === 'pending'
+    );
+    if (pendingDocs.length > 0) {
+      const batch = writeBatch(db);
+      pendingDocs.forEach((docSnap) => {
+        batch.delete(docSnap.ref);
+      });
+      await batch.commit();
+    }
+    if (snap.docs.length < FIRESTORE_PAGE_LIMIT) {
+      break;
+    }
+    cursor = snap.docs[snap.docs.length - 1];
+  }
+}
+
 export async function deleteOwnAccountAndCloudData(
   user: User,
   knownAccount: UserAccount | null = null
@@ -894,6 +927,7 @@ export async function deleteOwnAccountAndCloudData(
       await deleteTraineeSubcollectionPaginated(user.uid, 'coach_notes');
     }
     await deleteUserOwnedRootCollectionPaginated(user.uid, 'support_tickets');
+    await deleteUserPendingPaymentRequests(user.uid);
 
     const { cleanupAccountServerDocs } = await import('../domain/monetization');
     await cleanupAccountServerDocs().catch(() => {

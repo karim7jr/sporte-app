@@ -908,19 +908,25 @@ export async function deleteUserServerAccountDocs(uid: string): Promise<void> {
   try {
     const db = getAdminFirestore();
     const userRef = db.collection('users').doc(uid);
-    const [subSnap, usageSnap] = await Promise.all([
+    const [subSnap, usageSnap, payReqSnap] = await Promise.all([
       userRef.collection('subscription').get(),
       userRef.collection('usage').get(),
+      db.collection('payment_requests').where('uid', '==', uid).get(),
     ]);
-    if (subSnap.empty && usageSnap.empty) return;
-    const batch = db.batch();
-    for (const docSnap of subSnap.docs) {
-      batch.delete(docSnap.ref);
+    const refsToDelete = [
+      ...subSnap.docs.map((d) => d.ref),
+      ...usageSnap.docs.map((d) => d.ref),
+      ...payReqSnap.docs.map((d) => d.ref),
+    ];
+    if (refsToDelete.length === 0) return;
+    const BATCH_LIMIT = 450;
+    for (let i = 0; i < refsToDelete.length; i += BATCH_LIMIT) {
+      const batch = db.batch();
+      for (const ref of refsToDelete.slice(i, i + BATCH_LIMIT)) {
+        batch.delete(ref);
+      }
+      await batch.commit();
     }
-    for (const docSnap of usageSnap.docs) {
-      batch.delete(docSnap.ref);
-    }
-    await batch.commit();
   } catch (err) {
     if (isFirestorePermissionError(err)) {
       console.warn(

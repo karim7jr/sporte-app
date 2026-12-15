@@ -1,4 +1,4 @@
-import { FormEvent, Suspense, useMemo, useRef, useState } from 'react';
+import { FormEvent, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
   BarChart3,
@@ -255,20 +255,36 @@ export function TodayTab({
   const [hasAnimatedWorkspace, setHasAnimatedWorkspace] = useState(false);
   const mealFormRef = useRef<HTMLInputElement | null>(null);
   const waterSectionRef = useRef<HTMLDivElement | null>(null);
+  const scrollTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (scrollTimerRef.current !== null) {
+        window.clearTimeout(scrollTimerRef.current);
+      }
+    };
+  }, []);
+
   const switchWorkspaceView = (nextView: TodayWorkspaceView) => {
     setHasAnimatedWorkspace(true);
     setWorkspaceView(nextView);
   };
   const focusMealLog = () => {
     switchWorkspaceView('daily');
-    window.setTimeout(() => {
+    if (scrollTimerRef.current !== null) {
+      window.clearTimeout(scrollTimerRef.current);
+    }
+    scrollTimerRef.current = window.setTimeout(() => {
       mealFormRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
       mealFormRef.current?.focus();
     }, 60);
   };
   const scrollToWaterCard = () => {
     switchWorkspaceView('daily');
-    window.setTimeout(() => {
+    if (scrollTimerRef.current !== null) {
+      window.clearTimeout(scrollTimerRef.current);
+    }
+    scrollTimerRef.current = window.setTimeout(() => {
       waterSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
     }, 60);
   };
@@ -381,9 +397,7 @@ export function TodayTab({
     if (!Number.isFinite(kcal) || kcal <= 0 || kcal > MAX_MEAL_KCAL) {
       return {
         ok: false,
-        error: kcal <= 0 || !Number.isFinite(kcal)
-          ? t.mealErrorKcalRange
-          : t.mealErrorKcalRange,
+        error: t.mealErrorKcalRange,
       };
     }
 

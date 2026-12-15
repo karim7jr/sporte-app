@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { getLocalEpochDay } from '../domain/nutrition';
 import { Language, ReminderSettings } from '../domain/types';
 
@@ -158,59 +158,85 @@ export function useSmartReminders({
     [dailyWaterGoalMl, lang, todayWaterMl]
   );
 
+  const dispatchRef = useRef(dispatchNotification);
+  dispatchRef.current = dispatchNotification;
+
+  const liveParamsRef = useRef({
+    settings,
+    todayWaterMl,
+    dailyWaterGoalMl,
+    hasCompletedWorkoutToday,
+    onUpdateSettings,
+  });
+  liveParamsRef.current = {
+    settings,
+    todayWaterMl,
+    dailyWaterGoalMl,
+    hasCompletedWorkoutToday,
+    onUpdateSettings,
+  };
+
   const checkDueReminders = useCallback(() => {
+    const {
+      settings: s,
+      todayWaterMl: waterMl,
+      dailyWaterGoalMl: waterGoalMl,
+      hasCompletedWorkoutToday: completedToday,
+      onUpdateSettings: updateSettings,
+    } = liveParamsRef.current;
+
     const now = new Date();
     const nowMs = now.getTime();
     const currentHour = now.getHours();
     const currentMinutes = currentHour * 60 + now.getMinutes();
     const todayEpoch = getLocalEpochDay(now);
 
+    const patch: Partial<ReminderSettings> = {};
+    let waterDue = false;
+    let workoutDue = false;
+
     if (
-      settings.waterEnabled &&
-      todayWaterMl < dailyWaterGoalMl &&
-      currentHour >= settings.waterStartHour &&
-      currentHour < settings.waterEndHour
+      s.waterEnabled &&
+      waterMl < waterGoalMl &&
+      currentHour >= s.waterStartHour &&
+      currentHour < s.waterEndHour
     ) {
-      const intervalMs = settings.waterIntervalMinutes * 60_000;
-      const lastWater = settings.lastWaterNotifiedAt ?? 0;
+      const intervalMs = s.waterIntervalMinutes * 60_000;
+      const lastWater = s.lastWaterNotifiedAt ?? 0;
       if (nowMs - lastWater >= intervalMs) {
-        onUpdateSettings({ lastWaterNotifiedAt: nowMs });
-        dispatchNotification('water');
-        return;
+        patch.lastWaterNotifiedAt = nowMs;
+        waterDue = true;
       }
     }
 
     if (
-      settings.workoutEnabled &&
-      !hasCompletedWorkoutToday &&
-      settings.workoutDays.includes(now.getDay()) &&
-      settings.lastWorkoutNotifiedDay !== todayEpoch
+      s.workoutEnabled &&
+      !completedToday &&
+      s.workoutDays.includes(now.getDay()) &&
+      s.lastWorkoutNotifiedDay !== todayEpoch
     ) {
-      const scheduledMinutes = parseMinutesOfDay(settings.workoutTime);
+      const scheduledMinutes = parseMinutesOfDay(s.workoutTime);
       if (currentMinutes >= scheduledMinutes) {
-        onUpdateSettings({ lastWorkoutNotifiedDay: todayEpoch });
-        dispatchNotification('workout');
+        patch.lastWorkoutNotifiedDay = todayEpoch;
+        workoutDue = true;
       }
     }
-  }, [
-    dailyWaterGoalMl,
-    dispatchNotification,
-    hasCompletedWorkoutToday,
-    onUpdateSettings,
-    settings.lastWaterNotifiedAt,
-    settings.lastWorkoutNotifiedDay,
-    settings.waterEnabled,
-    settings.waterEndHour,
-    settings.waterIntervalMinutes,
-    settings.waterStartHour,
-    settings.workoutDays,
-    settings.workoutEnabled,
-    settings.workoutTime,
-    todayWaterMl,
-  ]);
+
+    if (waterDue || workoutDue) {
+      updateSettings(patch);
+      if (waterDue) {
+        dispatchRef.current('water');
+      }
+      if (workoutDue) {
+        dispatchRef.current('workout');
+      }
+    }
+  }, []);
+
+  const remindersEnabled = settings.waterEnabled || settings.workoutEnabled;
 
   useEffect(() => {
-    if (!settings.waterEnabled && !settings.workoutEnabled) return;
+    if (!remindersEnabled) return;
     checkDueReminders();
     const timer = window.setInterval(checkDueReminders, 30_000);
     const onFocusOrVisibility = () => {
@@ -225,7 +251,7 @@ export function useSmartReminders({
       window.removeEventListener('focus', onFocusOrVisibility);
       document.removeEventListener('visibilitychange', onFocusOrVisibility);
     };
-  }, [checkDueReminders, settings.waterEnabled, settings.workoutEnabled]);
+  }, [checkDueReminders, remindersEnabled]);
 
   const requestNotificationPermission = useCallback(async () => {
     if (typeof Notification === 'undefined') {
