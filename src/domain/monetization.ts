@@ -188,20 +188,37 @@ export function clearPaymentGatewayConfigCache(): void {
 }
 
 function defaultPaymentGatewayConfig(): PaymentGatewayConfig {
+  const env =
+    typeof import.meta !== 'undefined' && import.meta.env
+      ? (import.meta.env as Record<string, string | undefined>)
+      : ({} as Record<string, string | undefined>);
+
+  const payId = (env.VITE_BINANCE_PAY_ID ?? '').trim().slice(0, 80);
+  const walletAddress = (env.VITE_BINANCE_WALLET_ADDRESS ?? '')
+    .trim()
+    .slice(0, 140);
+  const network =
+    (env.VITE_BINANCE_NETWORK ?? '').trim().slice(0, 40) || 'TRC20 (USDT)';
+  const binanceNote = (env.VITE_BINANCE_NOTE ?? '').trim().slice(0, 200);
+
+  const accountNumber = (env.VITE_SHAM_CASH_ACCOUNT ?? '').trim().slice(0, 80);
+  const accountName = (env.VITE_SHAM_CASH_NAME ?? '').trim().slice(0, 80);
+  const shamCashNote = (env.VITE_SHAM_CASH_NOTE ?? '').trim().slice(0, 200);
+
   return {
     availableMethods: ['binance', 'shamcash', 'instant'],
     binance: {
-      configured: false,
-      payId: '',
-      walletAddress: '',
-      network: 'TRC20 (USDT)',
-      note: '',
+      configured: Boolean(payId || walletAddress),
+      payId,
+      walletAddress,
+      network,
+      note: binanceNote,
     },
     shamcash: {
-      configured: false,
-      accountNumber: '',
-      accountName: '',
-      note: '',
+      configured: Boolean(accountNumber),
+      accountNumber,
+      accountName,
+      note: shamCashNote,
     },
   };
 }
@@ -211,46 +228,68 @@ export async function fetchPaymentGatewayConfig(
 ): Promise<PaymentGatewayConfig> {
   if (!forceRefresh) {
     const cached = getCached<PaymentGatewayConfig>(PAYMENT_CONFIG_CACHE_KEY);
-    if (cached) return cached;
+    if (cached && (cached.binance.configured || cached.shamcash.configured)) {
+      return cached;
+    }
   }
 
   let resolved = defaultPaymentGatewayConfig();
   const token = await getOptionalFirebaseIdToken();
 
-  if (token) {
-    try {
-      const res = await fetch('/api/payments/config', {
-        cache: 'no-store',
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      if (res.ok) {
-        const data = await parseApiJson<Partial<PaymentGatewayConfig>>(
-          res,
-          'Payment config fetch failed'
-        );
-        resolved = {
-          availableMethods: Array.isArray(data.availableMethods)
-            ? data.availableMethods
-            : ['binance', 'shamcash', 'instant'],
-          binance: {
-            configured: Boolean(data.binance?.payId || data.binance?.walletAddress),
-            payId: String(data.binance?.payId ?? '').trim(),
-            walletAddress: String(data.binance?.walletAddress ?? '').trim(),
-            network: String(data.binance?.network ?? 'TRC20 (USDT)').trim() || 'TRC20 (USDT)',
-            note: String(data.binance?.note ?? '').trim(),
-          },
-          shamcash: {
-            configured: Boolean(data.shamcash?.accountNumber),
-            accountNumber: String(data.shamcash?.accountNumber ?? '').trim(),
-            accountName: String(data.shamcash?.accountName ?? '').trim(),
-            note: String(data.shamcash?.note ?? '').trim(),
-          },
-        };
-      }
-    } catch {
-      // Continue with Firestore config lookup
-    }
+  try {
+    const res = await fetch('/api/payments/config', {
+      cache: 'no-store',
+      ...(token ? { headers: { Authorization: `Bearer ${token}` } } : {}),
+    });
+    if (res.ok) {
+      const data = await parseApiJson<Partial<PaymentGatewayConfig>>(
+        res,
+        'Payment config fetch failed'
+      );
+      const apiPayId = String(data.binance?.payId ?? '').trim() || resolved.binance.payId;
+      const apiWalletAddress =
+        String(data.binance?.walletAddress ?? '').trim() ||
+        resolved.binance.walletAddress;
+      const apiNetwork =
+        String(data.binance?.network ?? '').trim() ||
+        resolved.binance.network ||
+        'TRC20 (USDT)';
+      const apiBinanceNote =
+        String(data.binance?.note ?? '').trim() || resolved.binance.note;
 
+      const apiShamAccount =
+        String(data.shamcash?.accountNumber ?? '').trim() ||
+        resolved.shamcash.accountNumber;
+      const apiShamName =
+        String(data.shamcash?.accountName ?? '').trim() ||
+        resolved.shamcash.accountName;
+      const apiShamNote =
+        String(data.shamcash?.note ?? '').trim() || resolved.shamcash.note;
+
+      resolved = {
+        availableMethods: Array.isArray(data.availableMethods)
+          ? data.availableMethods
+          : ['binance', 'shamcash', 'instant'],
+        binance: {
+          configured: Boolean(apiPayId || apiWalletAddress),
+          payId: apiPayId,
+          walletAddress: apiWalletAddress,
+          network: apiNetwork,
+          note: apiBinanceNote,
+        },
+        shamcash: {
+          configured: Boolean(apiShamAccount),
+          accountNumber: apiShamAccount,
+          accountName: apiShamName,
+          note: apiShamNote,
+        },
+      };
+    }
+  } catch {
+    // Continue with Firestore config lookup
+  }
+
+  if (token) {
     try {
       const { fetchAppPaymentsConfig } = await import(
         '../firebase/supportAndGiftsService'
@@ -289,7 +328,9 @@ export async function fetchPaymentGatewayConfig(
     } catch {
       // Ignore if offline or unauthenticated
     }
+  }
 
+  if (resolved.binance.configured || resolved.shamcash.configured) {
     setCached(PAYMENT_CONFIG_CACHE_KEY, resolved, PAYMENT_CONFIG_TTL_MS);
   }
 

@@ -2079,6 +2079,22 @@ export function ProMembershipModal({
                             </p>
                           )}
                         </div>
+                      ) : !firebaseUser ? (
+                        <div className="rounded-xl border border-amber-200 dark:border-amber-800/60 bg-amber-50 dark:bg-amber-950/40 px-3.5 py-2.5 space-y-2">
+                          <p className="text-xs text-amber-800 dark:text-amber-300">
+                            {t.checkoutSignInPrompt}
+                          </p>
+                          {onSignIn && (
+                            <button
+                              type="button"
+                              onClick={() => void handleInlineSignIn('checkout')}
+                              className="pressable min-h-[44px] px-3.5 py-2 rounded-lg bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 text-xs font-semibold inline-flex items-center gap-1.5"
+                            >
+                              <LogIn className="w-3.5 h-3.5 shrink-0" />
+                              <span>{t.giftCodeSignInBtn}</span>
+                            </button>
+                          )}
+                        </div>
                       ) : (
                         <p className="text-xs text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 rounded-xl px-3.5 py-2.5">
                           {t.walletNotConfiguredWarning}
@@ -2126,6 +2142,22 @@ export function ProMembershipModal({
                           <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
                             {gatewayConfig.shamcash.note}
                           </p>
+                        )}
+                      </div>
+                    ) : !firebaseUser ? (
+                      <div className="rounded-xl border border-amber-200 dark:border-amber-800/60 bg-amber-50 dark:bg-amber-950/40 px-3.5 py-2.5 space-y-2">
+                        <p className="text-xs text-amber-800 dark:text-amber-300">
+                          {t.checkoutSignInPrompt}
+                        </p>
+                        {onSignIn && (
+                          <button
+                            type="button"
+                            onClick={() => void handleInlineSignIn('checkout')}
+                            className="pressable min-h-[44px] px-3.5 py-2 rounded-lg bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 text-xs font-semibold inline-flex items-center gap-1.5"
+                          >
+                            <LogIn className="w-3.5 h-3.5 shrink-0" />
+                            <span>{t.giftCodeSignInBtn}</span>
+                          </button>
                         )}
                       </div>
                     ) : (

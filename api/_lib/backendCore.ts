@@ -662,20 +662,37 @@ export function normalizePromoCode(raw: unknown): {
   };
 }
 
-export function getPaymentsConfigPayload() {
-  const binancePayId = (process.env.BINANCE_PAY_ID ?? '').trim().slice(0, 80);
-  const binanceWalletAddress = (process.env.BINANCE_WALLET_ADDRESS ?? '')
-    .trim()
-    .slice(0, 140);
-  const binanceNetwork =
-    (process.env.BINANCE_NETWORK ?? '').trim().slice(0, 40) || 'TRC20 (USDT)';
-  const binanceNote = (process.env.BINANCE_NOTE ?? '').trim().slice(0, 200);
+function readEnvTrimmed(keys: string[], maxLen: number): string {
+  for (const key of keys) {
+    const val = (process.env[key] ?? '').trim();
+    if (val) return val.slice(0, maxLen);
+  }
+  return '';
+}
 
-  const shamCashAccount = (process.env.SHAM_CASH_ACCOUNT ?? '')
-    .trim()
-    .slice(0, 80);
-  const shamCashName = (process.env.SHAM_CASH_NAME ?? '').trim().slice(0, 80);
-  const shamCashNote = (process.env.SHAM_CASH_NOTE ?? '').trim().slice(0, 200);
+export function getPaymentsConfigPayload() {
+  const binancePayId = readEnvTrimmed(['BINANCE_PAY_ID', 'VITE_BINANCE_PAY_ID'], 80);
+  const binanceWalletAddress = readEnvTrimmed(
+    ['BINANCE_WALLET_ADDRESS', 'VITE_BINANCE_WALLET_ADDRESS'],
+    140
+  );
+  const binanceNetwork =
+    readEnvTrimmed(['BINANCE_NETWORK', 'VITE_BINANCE_NETWORK'], 40) ||
+    'TRC20 (USDT)';
+  const binanceNote = readEnvTrimmed(['BINANCE_NOTE', 'VITE_BINANCE_NOTE'], 200);
+
+  const shamCashAccount = readEnvTrimmed(
+    ['SHAM_CASH_ACCOUNT', 'VITE_SHAM_CASH_ACCOUNT'],
+    80
+  );
+  const shamCashName = readEnvTrimmed(
+    ['SHAM_CASH_NAME', 'VITE_SHAM_CASH_NAME'],
+    80
+  );
+  const shamCashNote = readEnvTrimmed(
+    ['SHAM_CASH_NOTE', 'VITE_SHAM_CASH_NOTE'],
+    200
+  );
 
   return {
     availableMethods: ['binance', 'shamcash', 'instant'] as PaymentMethodId[],

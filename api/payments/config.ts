@@ -13,7 +13,7 @@ export function OPTIONS(request: Request) {
 
 export async function GET(request: Request) {
   const guard = await enforceApiSecurity(request, 'payments_config', 60, {
-    requireAuth: true,
+    requireAuth: false,
   });
   if (guard.ok === false) return guard.response;
 

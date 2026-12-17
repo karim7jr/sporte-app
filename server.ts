@@ -586,7 +586,7 @@ async function startServer() {
 
   app.get('/api/payments/config', async (req, res) => {
     const guard = await guardExpressApi(req, res, 'payments_config', 60, {
-      requireAuth: true,
+      requireAuth: false,
     });
     if (guard.ok === false) return;
     try {
