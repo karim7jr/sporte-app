@@ -4,6 +4,9 @@ export interface PhotorealTextureSet {
   skinAlbedo: THREE.CanvasTexture;
   skinNormal: THREE.CanvasTexture;
   skinRoughness: THREE.CanvasTexture;
+  hairAlbedo: THREE.CanvasTexture;
+  hairNormal: THREE.CanvasTexture;
+  irisAlbedo: THREE.CanvasTexture;
   wearAlbedo: THREE.CanvasTexture;
   wearNormal: THREE.CanvasTexture;
   dispose: () => void;
@@ -14,10 +17,16 @@ export interface PhotorealMaterialSet {
   veinSkin: THREE.MeshPhysicalMaterial;
   tendonSkin: THREE.MeshPhysicalMaterial;
   lip: THREE.MeshPhysicalMaterial;
+  nail: THREE.MeshPhysicalMaterial;
+  cavity: THREE.MeshStandardMaterial;
+  lash: THREE.MeshStandardMaterial;
   wear: THREE.MeshPhysicalMaterial;
+  wearPanel: THREE.MeshPhysicalMaterial;
   wearSeam: THREE.MeshStandardMaterial;
-  hair: THREE.MeshStandardMaterial;
+  wearAccent: THREE.MeshStandardMaterial;
+  hair: THREE.MeshPhysicalMaterial;
   eyeWhite: THREE.MeshStandardMaterial;
+  eyeIris: THREE.MeshPhysicalMaterial;
   eyeDark: THREE.MeshStandardMaterial;
   textures: PhotorealTextureSet | null;
   dispose: () => void;
@@ -65,22 +74,22 @@ export function createPhotorealTextureSet(
 
   if (aCtx) {
     const baseGrad = aCtx.createLinearGradient(0, 0, 0, skinSize);
-    baseGrad.addColorStop(0, '#c78a6a');
-    baseGrad.addColorStop(0.5, '#be8061');
-    baseGrad.addColorStop(1, '#b67859');
+    baseGrad.addColorStop(0, '#d89f7e');
+    baseGrad.addColorStop(0.5, '#cd9270');
+    baseGrad.addColorStop(1, '#c28563');
     aCtx.fillStyle = baseGrad;
     aCtx.fillRect(0, 0, skinSize, skinSize);
 
-    // Subtle organic dermal melanin & capillary warmth variation
-    for (let i = 0; i < 620; i++) {
+    // Gentle organic dermal melanin & warm capillary flush (no harsh blue lines on face)
+    for (let i = 0; i < 680; i++) {
       const cx = hash2(i, 1.3) * skinSize;
       const cy = hash2(i, 7.9) * skinSize;
-      const r = 10 + hash2(i, 13.7) * 28;
-      const warm = hash2(i, 19.1) > 0.45;
+      const r = 14 + hash2(i, 13.7) * 32;
+      const warm = hash2(i, 19.1) > 0.42;
       const grad = aCtx.createRadialGradient(cx, cy, 0, cx, cy, r);
       grad.addColorStop(
         0,
-        warm ? 'rgba(196, 108, 86, 0.08)' : 'rgba(154, 103, 77, 0.07)'
+        warm ? 'rgba(212, 128, 102, 0.065)' : 'rgba(164, 114, 88, 0.045)'
       );
       grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
       aCtx.fillStyle = grad;
@@ -88,28 +97,6 @@ export function createPhotorealTextureSet(
       aCtx.arc(cx, cy, r, 0, Math.PI * 2);
       aCtx.fill();
     }
-
-    // Subtle subcutaneous vein undertones
-    aCtx.save();
-    aCtx.lineCap = 'round';
-    aCtx.lineJoin = 'round';
-    for (let v = 0; v < 20; v++) {
-      const startX = hash2(v, 31.2) * skinSize;
-      const startY = hash2(v, 41.8) * skinSize;
-      aCtx.strokeStyle = 'rgba(66, 98, 114, 0.13)';
-      aCtx.lineWidth = 2.4 + hash2(v, 53.1) * 2.1;
-      aCtx.beginPath();
-      aCtx.moveTo(startX, startY);
-      let px = startX;
-      let py = startY;
-      for (let s = 1; s <= 5; s++) {
-        px += (hash2(v * 9 + s, 61.4) - 0.5) * 42;
-        py += 24 + hash2(v * 9 + s, 73.2) * 32;
-        aCtx.lineTo(px, py);
-      }
-      aCtx.stroke();
-    }
-    aCtx.restore();
 
     for (let y = 0; y < skinSize; y++) {
       const rowOffset = y * skinSize;
@@ -194,9 +181,9 @@ export function createPhotorealTextureSet(
             Math.sin(x * 0.025 + Math.cos(y * 0.02) * 1.6) *
             Math.cos(y * 0.03);
         const roughVal = THREE.MathUtils.clamp(
-          0.44 - sweatPatch * 0.14 - (h - 0.5) * 0.16,
-          0.24,
-          0.62
+          0.58 - sweatPatch * 0.1 - (h - 0.5) * 0.1,
+          0.4,
+          0.74
         );
         const c = Math.round(roughVal * 255);
         const idx = i * 4;
@@ -277,6 +264,137 @@ export function createPhotorealTextureSet(
     wnCtx.putImageData(wnData, 0, 0);
   }
 
+  // 5. Directional Combed Hair Strand Albedo & Normal Map (256x256)
+  const hairSize = 256;
+  const hairCanvas = document.createElement('canvas');
+  hairCanvas.width = hairSize;
+  hairCanvas.height = hairSize;
+  const hCtx = hairCanvas.getContext('2d');
+  const hairHeight = new Float32Array(hairSize * hairSize);
+  if (hCtx) {
+    hCtx.fillStyle = '#1f1814';
+    hCtx.fillRect(0, 0, hairSize, hairSize);
+    for (let x = 0; x < hairSize; x++) {
+      const strandWave =
+        Math.sin(x * 0.72) * 0.24 +
+        Math.sin(x * 1.9 + 0.8) * 0.18 +
+        (hash2(x, 4.7) - 0.5) * 0.34;
+      for (let y = 0; y < hairSize; y++) {
+        const flow =
+          strandWave +
+          Math.sin(y * 0.08 + x * 0.25) * 0.12 +
+          (hash2(x * 0.9, y * 0.12) - 0.5) * 0.14;
+        hairHeight[y * hairSize + x] = 0.5 + flow;
+      }
+    }
+    const hImg = hCtx.createImageData(hairSize, hairSize);
+    const hp = hImg.data;
+    for (let i = 0; i < hairSize * hairSize; i++) {
+      const v = THREE.MathUtils.clamp(hairHeight[i], 0, 1);
+      const idx = i * 4;
+      hp[idx] = Math.round(22 + v * 32);
+      hp[idx + 1] = Math.round(16 + v * 23);
+      hp[idx + 2] = Math.round(13 + v * 17);
+      hp[idx + 3] = 255;
+    }
+    hCtx.putImageData(hImg, 0, 0);
+  }
+
+  const hairNormCanvas = document.createElement('canvas');
+  hairNormCanvas.width = hairSize;
+  hairNormCanvas.height = hairSize;
+  const hnCtx = hairNormCanvas.getContext('2d');
+  if (hnCtx) {
+    const hnData = hnCtx.createImageData(hairSize, hairSize);
+    const hnp = hnData.data;
+    for (let y = 0; y < hairSize; y++) {
+      const yUp = (y - 1 + hairSize) % hairSize;
+      const yDn = (y + 1) % hairSize;
+      for (let x = 0; x < hairSize; x++) {
+        const xLt = (x - 1 + hairSize) % hairSize;
+        const xRt = (x + 1) % hairSize;
+        const dx =
+          (hairHeight[y * hairSize + xLt] - hairHeight[y * hairSize + xRt]) *
+          3.4;
+        const dy =
+          (hairHeight[yUp * hairSize + x] - hairHeight[yDn * hairSize + x]) *
+          0.9;
+        const dz = 1.0;
+        const inv = 1 / Math.sqrt(dx * dx + dy * dy + dz * dz);
+        const idx = (y * hairSize + x) * 4;
+        hnp[idx] = Math.round((dx * inv * 0.5 + 0.5) * 255);
+        hnp[idx + 1] = Math.round((dy * inv * 0.5 + 0.5) * 255);
+        hnp[idx + 2] = Math.round((dz * inv * 0.5 + 0.5) * 255);
+        hnp[idx + 3] = 255;
+      }
+    }
+    hnCtx.putImageData(hnData, 0, 0);
+  }
+
+  // 6. Detailed Realistic Eye Iris Texture (256x256 radial limbal ring + hazel fibers + pupil)
+  const irisSize = 256;
+  const irisCanvas = document.createElement('canvas');
+  irisCanvas.width = irisSize;
+  irisCanvas.height = irisSize;
+  const iCtx = irisCanvas.getContext('2d');
+  if (iCtx) {
+    const cx = irisSize / 2;
+    const cy = irisSize / 2;
+    const maxR = irisSize * 0.5;
+    iCtx.fillStyle = '#18120e';
+    iCtx.fillRect(0, 0, irisSize, irisSize);
+
+    const irisGrad = iCtx.createRadialGradient(cx, cy, maxR * 0.25, cx, cy, maxR);
+    irisGrad.addColorStop(0.0, '#0a0807');
+    irisGrad.addColorStop(0.28, '#2b1d12');
+    irisGrad.addColorStop(0.48, '#69492c');
+    irisGrad.addColorStop(0.76, '#4f3823');
+    irisGrad.addColorStop(0.89, '#1f1610');
+    irisGrad.addColorStop(1.0, '#120d0a');
+    iCtx.fillStyle = irisGrad;
+    iCtx.beginPath();
+    iCtx.arc(cx, cy, maxR, 0, Math.PI * 2);
+    iCtx.fill();
+
+    // Fine radial iris stromal fibers
+    for (let f = 0; f < 140; f++) {
+      const ang = (f / 140) * Math.PI * 2 + hash2(f, 3.1) * 0.04;
+      const bright = hash2(f, 9.7);
+      iCtx.strokeStyle =
+        bright > 0.55
+          ? `rgba(168, 128, 78, ${0.14 + bright * 0.22})`
+          : `rgba(38, 24, 14, ${0.18 + bright * 0.2})`;
+      iCtx.lineWidth = 1.2 + hash2(f, 15.3) * 1.4;
+      iCtx.beginPath();
+      iCtx.moveTo(cx + Math.cos(ang) * maxR * 0.32, cy + Math.sin(ang) * maxR * 0.32);
+      iCtx.lineTo(cx + Math.cos(ang) * maxR * 0.87, cy + Math.sin(ang) * maxR * 0.87);
+      iCtx.stroke();
+    }
+
+    // Crisp dark pupil
+    iCtx.fillStyle = '#070606';
+    iCtx.beginPath();
+    iCtx.arc(cx, cy, maxR * 0.34, 0, Math.PI * 2);
+    iCtx.fill();
+
+    // Subtle crisp corneal catchlight
+    const specGrad = iCtx.createRadialGradient(
+      cx - maxR * 0.22,
+      cy - maxR * 0.24,
+      0,
+      cx - maxR * 0.22,
+      cy - maxR * 0.24,
+      maxR * 0.22
+    );
+    specGrad.addColorStop(0, 'rgba(255, 252, 245, 0.85)');
+    specGrad.addColorStop(0.45, 'rgba(255, 252, 245, 0.18)');
+    specGrad.addColorStop(1, 'rgba(255, 252, 245, 0)');
+    iCtx.fillStyle = specGrad;
+    iCtx.beginPath();
+    iCtx.arc(cx - maxR * 0.22, cy - maxR * 0.24, maxR * 0.22, 0, Math.PI * 2);
+    iCtx.fill();
+  }
+
   const skinAlbedo = configure(new THREE.CanvasTexture(albedoCanvas), true, 2, 2);
   const skinNormal = configure(new THREE.CanvasTexture(normalCanvas), false, 2, 2);
   const skinRoughness = configure(
@@ -285,6 +403,11 @@ export function createPhotorealTextureSet(
     2,
     2
   );
+  const hairAlbedo = configure(new THREE.CanvasTexture(hairCanvas), true, 3, 2);
+  const hairNormal = configure(new THREE.CanvasTexture(hairNormCanvas), false, 3, 2);
+  const irisAlbedo = configure(new THREE.CanvasTexture(irisCanvas), true, 1, 1);
+  irisAlbedo.wrapS = THREE.ClampToEdgeWrapping;
+  irisAlbedo.wrapT = THREE.ClampToEdgeWrapping;
   const wearAlbedo = configure(new THREE.CanvasTexture(wearCanvas), true, 2, 2);
   const wearNormal = configure(
     new THREE.CanvasTexture(wearNormCanvas),
@@ -297,12 +420,18 @@ export function createPhotorealTextureSet(
     skinAlbedo,
     skinNormal,
     skinRoughness,
+    hairAlbedo,
+    hairNormal,
+    irisAlbedo,
     wearAlbedo,
     wearNormal,
     dispose: () => {
       skinAlbedo.dispose();
       skinNormal.dispose();
       skinRoughness.dispose();
+      hairAlbedo.dispose();
+      hairNormal.dispose();
+      irisAlbedo.dispose();
       wearAlbedo.dispose();
       wearNormal.dispose();
     },
@@ -349,34 +478,32 @@ export function createPhotorealMaterials(
     color: 0xffffff,
     map: textures?.skinAlbedo ?? null,
     normalMap: textures?.skinNormal ?? null,
-    normalScale: new THREE.Vector2(0.44, 0.44),
+    normalScale: new THREE.Vector2(0.22, 0.22),
     roughnessMap: textures?.skinRoughness ?? null,
-    roughness: 0.72,
+    roughness: 0.78,
     metalness: 0.0,
-    clearcoat: 0.42,
-    clearcoatRoughness: 0.22,
-    clearcoatNormalMap: textures?.skinNormal ?? null,
-    clearcoatNormalScale: new THREE.Vector2(0.3, 0.3),
-    ior: 1.43,
-    specularIntensity: 0.68,
-    sheen: 0.24,
-    sheenRoughness: 0.55,
-    sheenColor: new THREE.Color(0xffcbb6),
+    clearcoat: 0.14,
+    clearcoatRoughness: 0.48,
+    ior: 1.4,
+    specularIntensity: 0.48,
+    sheen: 0.3,
+    sheenRoughness: 0.62,
+    sheenColor: new THREE.Color(0xffd2be),
   });
   attachSubsurfaceScatteringShader(skin);
 
   const veinSkin = new THREE.MeshPhysicalMaterial({
-    color: 0xe6d4cf,
+    color: 0xf2e2da,
     map: textures?.skinAlbedo ?? null,
     normalMap: textures?.skinNormal ?? null,
-    normalScale: new THREE.Vector2(0.35, 0.35),
+    normalScale: new THREE.Vector2(0.24, 0.24),
     roughnessMap: textures?.skinRoughness ?? null,
-    roughness: 0.56,
+    roughness: 0.68,
     metalness: 0.0,
-    clearcoat: 0.54,
-    clearcoatRoughness: 0.16,
-    ior: 1.44,
-    specularIntensity: 0.74,
+    clearcoat: 0.22,
+    clearcoatRoughness: 0.38,
+    ior: 1.41,
+    specularIntensity: 0.54,
   });
   attachSubsurfaceScatteringShader(veinSkin);
 
@@ -384,20 +511,45 @@ export function createPhotorealMaterials(
     color: 0xf6ebe4,
     map: textures?.skinAlbedo ?? null,
     normalMap: textures?.skinNormal ?? null,
-    normalScale: new THREE.Vector2(0.36, 0.36),
-    roughness: 0.48,
+    normalScale: new THREE.Vector2(0.24, 0.24),
+    roughness: 0.62,
     metalness: 0.0,
-    clearcoat: 0.36,
-    clearcoatRoughness: 0.24,
-    ior: 1.42,
+    clearcoat: 0.18,
+    clearcoatRoughness: 0.42,
+    ior: 1.4,
   });
   attachSubsurfaceScatteringShader(tendonSkin);
 
   const lip = new THREE.MeshPhysicalMaterial({
-    color: 0xa46257,
-    roughness: 0.46,
-    clearcoat: 0.3,
-    clearcoatRoughness: 0.28,
+    color: 0xb0665e,
+    roughness: 0.44,
+    metalness: 0.0,
+    clearcoat: 0.28,
+    clearcoatRoughness: 0.3,
+    sheen: 0.24,
+    sheenRoughness: 0.55,
+    sheenColor: new THREE.Color(0xebb2a9),
+  });
+  attachSubsurfaceScatteringShader(lip);
+
+  const nail = new THREE.MeshPhysicalMaterial({
+    color: 0xe6c7b9,
+    roughness: 0.28,
+    metalness: 0.0,
+    clearcoat: 0.55,
+    clearcoatRoughness: 0.16,
+  });
+
+  const cavity = new THREE.MeshStandardMaterial({
+    color: 0x3b1f1c,
+    roughness: 0.92,
+    metalness: 0.0,
+  });
+
+  const lash = new THREE.MeshStandardMaterial({
+    color: 0x16110e,
+    roughness: 0.78,
+    metalness: 0.02,
   });
 
   // Sleek matte charcoal-black athletic compression wear
@@ -413,27 +565,67 @@ export function createPhotorealMaterials(
     sheenColor: new THREE.Color(0x4b5563),
   });
 
+  // Secondary lighter slate-charcoal compression knit panel for sharp athletic contrast
+  const wearPanel = new THREE.MeshPhysicalMaterial({
+    color: 0x2b3440,
+    normalMap: textures?.wearNormal ?? null,
+    normalScale: new THREE.Vector2(0.45, 0.45),
+    roughness: 0.78,
+    metalness: 0.06,
+    sheen: 0.65,
+    sheenRoughness: 0.62,
+    sheenColor: new THREE.Color(0x64748b),
+  });
+
   const wearSeam = new THREE.MeshStandardMaterial({
-    color: 0x11151a,
-    roughness: 0.76,
-    metalness: 0.08,
+    color: 0x0f1419,
+    roughness: 0.72,
+    metalness: 0.1,
   });
 
-  const hair = new THREE.MeshStandardMaterial({
-    color: 0x171412,
-    roughness: 0.86,
+  // Subtle emerald-teal athletic piping/trim harmonizing with the app theme
+  const wearAccent = new THREE.MeshStandardMaterial({
+    color: 0x14b8a6,
+    roughness: 0.36,
+    metalness: 0.25,
+    emissive: new THREE.Color(0x0f766e),
+    emissiveIntensity: 0.18,
+  });
+
+  const hair = new THREE.MeshPhysicalMaterial({
+    color: 0xffffff,
+    map: textures?.hairAlbedo ?? null,
+    normalMap: textures?.hairNormal ?? null,
+    normalScale: new THREE.Vector2(0.85, 0.85),
+    roughness: 0.54,
+    metalness: 0.06,
+    clearcoat: 0.2,
+    clearcoatRoughness: 0.38,
+    sheen: 0.48,
+    sheenRoughness: 0.48,
+    sheenColor: new THREE.Color(0x524034),
+  });
+
+  const eyeWhite = new THREE.MeshPhysicalMaterial({
+    color: 0xeee8e2,
+    roughness: 0.16,
+    clearcoat: 0.85,
+    clearcoatRoughness: 0.06,
+  });
+
+  const eyeIris = new THREE.MeshPhysicalMaterial({
+    color: 0xffffff,
+    map: textures?.irisAlbedo ?? null,
+    roughness: 0.08,
     metalness: 0.04,
-  });
-
-  const eyeWhite = new THREE.MeshStandardMaterial({
-    color: 0xe7dfd9,
-    roughness: 0.3,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.03,
   });
 
   const eyeDark = new THREE.MeshStandardMaterial({
-    color: 0x1e1916,
-    roughness: 0.22,
-    metalness: 0.05,
+    color: 0x0b0908,
+    roughness: 0.06,
+    metalness: 0.04,
   });
 
   return {
@@ -441,10 +633,16 @@ export function createPhotorealMaterials(
     veinSkin,
     tendonSkin,
     lip,
+    nail,
+    cavity,
+    lash,
     wear,
+    wearPanel,
     wearSeam,
+    wearAccent,
     hair,
     eyeWhite,
+    eyeIris,
     eyeDark,
     textures,
     dispose: () => {
@@ -452,10 +650,16 @@ export function createPhotorealMaterials(
       veinSkin.dispose();
       tendonSkin.dispose();
       lip.dispose();
+      nail.dispose();
+      cavity.dispose();
+      lash.dispose();
       wear.dispose();
+      wearPanel.dispose();
       wearSeam.dispose();
+      wearAccent.dispose();
       hair.dispose();
       eyeWhite.dispose();
+      eyeIris.dispose();
       eyeDark.dispose();
       textures?.dispose();
     },

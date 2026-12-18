@@ -15,12 +15,17 @@ import {
   Watch,
   X,
 } from 'lucide-react';
-import { WORKOUT_TEMPLATES, WorkoutTemplate } from '../domain/exerciseCatalog';
+import {
+  EXERCISE_CATALOG,
+  WORKOUT_TEMPLATES,
+  WorkoutTemplate,
+} from '../domain/exerciseCatalog';
 import { getStrings } from '../domain/i18n';
 import { formatEpochDay, getLocalEpochDay } from '../domain/nutrition';
 import { ProgressionEngine } from '../domain/progressionEngine';
 import {
   Exercise,
+  Gender,
   Language,
   SavedRunSession,
   SavedWorkoutSession,
@@ -49,6 +54,11 @@ const RunTrackerSection = lazyWithRetry(() =>
 const WeightLossProgramsSection = lazyWithRetry(() =>
   import('./WeightLossProgramsSection').then((m) => ({
     default: m.WeightLossProgramsSection,
+  }))
+);
+const Home3DModelsShowcase = lazyWithRetry(() =>
+  import('./Home3DModelsShowcase').then((m) => ({
+    default: m.Home3DModelsShowcase,
   }))
 );
 
@@ -89,6 +99,7 @@ interface WorkoutTabProps {
   onDiscardSession: () => void;
   onBrowseCatalog: () => void;
   onWatchVideo: (exercise: Exercise) => void;
+  defaultGender?: Gender;
 }
 
 export function WorkoutTab({
@@ -113,6 +124,7 @@ export function WorkoutTab({
   onDiscardSession,
   onBrowseCatalog,
   onWatchVideo,
+  defaultGender = Gender.MALE,
 }: WorkoutTabProps) {
   const t = getStrings(lang).workout;
   const catStrings = getStrings(lang).catalog;
@@ -391,61 +403,103 @@ export function WorkoutTab({
           )}
 
           {!activeSession ? (
-            <section className="rounded-2xl border border-slate-200 bg-white dm-card p-5 sm:p-6 space-y-5">
-              <div>
-                <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">
-                  {workoutMode === 'home'
-                    ? t.homeTemplatesTitle
-                    : t.gymTemplatesTitle}
-                </h3>
-                <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-                  {workoutMode === 'home' ? t.homeTemplatesSubtitle : t.emptyBody}
-                </p>
-              </div>
+            <div className="space-y-6">
+              <section className="rounded-2xl border border-slate-200 bg-white dm-card p-5 sm:p-6 space-y-5">
+                <div>
+                  <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">
+                    {workoutMode === 'home'
+                      ? t.homeTemplatesTitle
+                      : t.gymTemplatesTitle}
+                  </h3>
+                  <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
+                    {workoutMode === 'home' ? t.homeTemplatesSubtitle : t.emptyBody}
+                  </p>
+                </div>
 
-              <div
-                className={
-                  visibleTemplates.length >= 4
-                    ? 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4'
-                    : 'grid grid-cols-1 md:grid-cols-3 gap-4'
-                }
-              >
-                {visibleTemplates.map((tpl) => (
-                  <div
-                    key={tpl.id}
-                    className="card-hover rounded-xl border border-slate-200 p-4 flex flex-col justify-between gap-4 bg-slate-50/70 dm-block"
-                  >
-                    <div>
-                      <h4 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-                        {tpl.title[lang]}
-                      </h4>
-                      <p className="mt-1 text-xs text-slate-500 dark:text-slate-400 tabular-nums">
-                        {tpl.subtitle[lang]} · {tpl.durationMinutes}{' '}
-                        {t.minutesSuffix}
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => onStartTemplate(tpl)}
-                      className="pressable min-h-[44px] w-full px-4 py-2 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-xs font-semibold"
-                    >
-                      {t.startTemplate}
-                    </button>
-                  </div>
-                ))}
-              </div>
-
-              <div className="pt-2">
-                <button
-                  type="button"
-                  onClick={onBrowseCatalog}
-                  className="min-h-[44px] px-4 py-2 rounded-xl border border-slate-200 dm-btn-secondary text-sm font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 inline-flex items-center gap-2 transition-colors"
+                <div
+                  className={
+                    visibleTemplates.length >= 4
+                      ? 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4'
+                      : 'grid grid-cols-1 md:grid-cols-3 gap-4'
+                  }
                 >
-                  <Dumbbell className="w-4 h-4" />
-                  <span>{t.browseCatalog}</span>
-                </button>
-              </div>
-            </section>
+                  {visibleTemplates.map((tpl) => {
+                    const tplExercises =
+                      workoutMode === 'home'
+                        ? tpl.exerciseIds
+                            .map((exId) =>
+                              EXERCISE_CATALOG.find((e) => e.id === exId)
+                            )
+                            .filter((e): e is Exercise => Boolean(e))
+                        : [];
+                    return (
+                      <div
+                        key={tpl.id}
+                        className="card-hover rounded-xl border border-slate-200 p-4 flex flex-col justify-between gap-4 bg-slate-50/70 dm-block"
+                      >
+                        <div className="space-y-2.5">
+                          <div>
+                            <h4 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                              {tpl.title[lang]}
+                            </h4>
+                            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+                              {tpl.subtitle[lang]} · {tpl.durationMinutes}{' '}
+                              {t.minutesSuffix}
+                            </p>
+                          </div>
+
+                          {tplExercises.length > 0 && (
+                            <div className="flex flex-wrap gap-1.5 pt-1">
+                              {tplExercises.map((ex) => (
+                                <button
+                                  key={ex.id}
+                                  type="button"
+                                  onClick={() => onWatchVideo(ex)}
+                                  className="min-h-[34px] px-2.5 py-1 rounded-lg border border-slate-200/90 bg-white dm-btn-secondary hover:border-teal-400 text-[11px] font-medium text-slate-700 dark:text-slate-200 inline-flex items-center gap-1 transition-colors"
+                                >
+                                  <Box className="w-3 h-3 text-teal-600 dark:text-teal-400 shrink-0" />
+                                  <span className="truncate max-w-[140px]">
+                                    {ex.name[lang]}
+                                  </span>
+                                </button>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => onStartTemplate(tpl)}
+                          className="pressable min-h-[44px] w-full px-4 py-2 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-xs font-semibold"
+                        >
+                          {t.startTemplate}
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                <div className="pt-2">
+                  <button
+                    type="button"
+                    onClick={onBrowseCatalog}
+                    className="min-h-[44px] px-4 py-2 rounded-xl border border-slate-200 dm-btn-secondary text-sm font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 inline-flex items-center gap-2 transition-colors"
+                  >
+                    <Dumbbell className="w-4 h-4" />
+                    <span>{t.browseCatalog}</span>
+                  </button>
+                </div>
+              </section>
+
+              {workoutMode === 'home' && (
+                <Suspense fallback={<WorkoutSectionFallback />}>
+                  <Home3DModelsShowcase
+                    lang={lang}
+                    defaultGender={defaultGender}
+                    onExpandVideo={onWatchVideo}
+                  />
+                </Suspense>
+              )}
+            </div>
           ) : (
             <div className="space-y-5">
               {/* Session progress bar */}

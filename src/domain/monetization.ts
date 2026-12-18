@@ -187,23 +187,68 @@ export function clearPaymentGatewayConfigCache(): void {
   invalidateCache(PAYMENT_CONFIG_CACHE_KEY);
 }
 
+function readViteEnvTrimmed(
+  env: Record<string, string | undefined>,
+  keys: string[],
+  maxLen: number
+): string {
+  for (const key of keys) {
+    const val = (env[key] ?? '').trim();
+    if (val) return val.slice(0, maxLen);
+  }
+  return '';
+}
+
 function defaultPaymentGatewayConfig(): PaymentGatewayConfig {
   const env =
     typeof import.meta !== 'undefined' && import.meta.env
       ? (import.meta.env as Record<string, string | undefined>)
       : ({} as Record<string, string | undefined>);
 
-  const payId = (env.VITE_BINANCE_PAY_ID ?? '').trim().slice(0, 80);
-  const walletAddress = (env.VITE_BINANCE_WALLET_ADDRESS ?? '')
-    .trim()
-    .slice(0, 140);
+  const payId = readViteEnvTrimmed(
+    env,
+    ['VITE_BINANCE_PAY_ID', 'VITE_BINANCE_ID', 'VITE_BINANCE_PAY'],
+    80
+  );
+  const walletAddress = readViteEnvTrimmed(
+    env,
+    [
+      'VITE_BINANCE_WALLET_ADDRESS',
+      'VITE_BINANCE_USDT_ADDRESS',
+      'VITE_BINANCE_ADDRESS',
+      'VITE_BINANCE_WALLET',
+    ],
+    140
+  );
   const network =
-    (env.VITE_BINANCE_NETWORK ?? '').trim().slice(0, 40) || 'TRC20 (USDT)';
-  const binanceNote = (env.VITE_BINANCE_NOTE ?? '').trim().slice(0, 200);
+    readViteEnvTrimmed(env, ['VITE_BINANCE_NETWORK'], 40) || 'TRC20 (USDT)';
+  const binanceNote = readViteEnvTrimmed(env, ['VITE_BINANCE_NOTE'], 200);
 
-  const accountNumber = (env.VITE_SHAM_CASH_ACCOUNT ?? '').trim().slice(0, 80);
-  const accountName = (env.VITE_SHAM_CASH_NAME ?? '').trim().slice(0, 80);
-  const shamCashNote = (env.VITE_SHAM_CASH_NOTE ?? '').trim().slice(0, 200);
+  const accountNumber = readViteEnvTrimmed(
+    env,
+    [
+      'VITE_SHAM_CASH_ACCOUNT',
+      'VITE_SHAMCASH_ACCOUNT',
+      'VITE_SHAM_CASH_NUMBER',
+      'VITE_SHAMCASH_NUMBER',
+      'VITE_SHAM_CASH_PHONE',
+      'VITE_SHAM_CASH_ID',
+      'VITE_SHAM_CASH_WALLET',
+      'VITE_SHAM_CASH',
+      'VITE_SHAMCASH',
+    ],
+    80
+  );
+  const accountName = readViteEnvTrimmed(
+    env,
+    ['VITE_SHAM_CASH_NAME', 'VITE_SHAMCASH_NAME'],
+    80
+  );
+  const shamCashNote = readViteEnvTrimmed(
+    env,
+    ['VITE_SHAM_CASH_NOTE', 'VITE_SHAMCASH_NOTE'],
+    200
+  );
 
   return {
     availableMethods: ['binance', 'shamcash', 'instant'],
@@ -228,7 +273,7 @@ export async function fetchPaymentGatewayConfig(
 ): Promise<PaymentGatewayConfig> {
   if (!forceRefresh) {
     const cached = getCached<PaymentGatewayConfig>(PAYMENT_CONFIG_CACHE_KEY);
-    if (cached && (cached.binance.configured || cached.shamcash.configured)) {
+    if (cached && cached.binance.configured && cached.shamcash.configured) {
       return cached;
     }
   }

@@ -2094,6 +2094,7 @@ export default function App() {
             onDiscardSession={handleDiscardSession}
             onBrowseCatalog={() => navigateToTab('catalog')}
             onWatchVideo={setVideoExercise}
+            defaultGender={data.profile?.gender ?? Gender.MALE}
           />
         )}
 

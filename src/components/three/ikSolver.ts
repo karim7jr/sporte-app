@@ -2,7 +2,6 @@ import * as THREE from 'three';
 
 const _rootPos = new THREE.Vector3();
 const _targetLocal = new THREE.Vector3();
-const _poleLocal = new THREE.Vector3();
 const _parentQuat = new THREE.Quaternion();
 const _parentInv = new THREE.Matrix4();
 const _dir = new THREE.Vector3();
@@ -119,13 +118,9 @@ export function solveTwoBoneLimbIK(params: {
 
   if (mode === 'arm') {
     // For arm: elbow bends toward +Z local, so pole (-Z) is opposite +Z.
-    // +Z points from elbow toward target line (i.e. -_projPole roughly).
-    // +X = normalize(cross(+Y, -_projPole)) = normalize(cross(_projPole, +Y)) -> wait:
-    // Let's verify: cross(_dir_to_target, upper_bone_down)
-    // Earlier proved: +X = normalize(cross(target - S, E - S))
-    _poleLocal.subVectors(_targetLocal, upperJoint.position);
-    _elbowOffset.subVectors(_elbowPos, upperJoint.position);
-    _xAxis.crossVectors(_poleLocal, _elbowOffset);
+    // Using cross(_dir, _projPole) is mathematically identical to cross(target-S, E-S)
+    // when sinAlpha > 0, and stays smooth without snapping when the limb straightens.
+    _xAxis.crossVectors(_dir, _projPole);
     if (_xAxis.lengthSq() < 1e-6) {
       _xAxis.set(1, 0, 0);
     } else {
@@ -138,11 +133,9 @@ export function solveTwoBoneLimbIK(params: {
     upperJoint.quaternion.setFromRotationMatrix(_rotMat);
     lowerJoint.rotation.set(-bendAngle, 0, 0);
   } else {
-    // For leg: knee bends backward (-Z local), so knee cap (+Z) points toward _projPole!
-    // cross(E - S, target - S) gives +X!
-    _poleLocal.subVectors(_targetLocal, upperJoint.position);
-    _elbowOffset.subVectors(_elbowPos, upperJoint.position);
-    _xAxis.crossVectors(_elbowOffset, _poleLocal);
+    // For leg: knee bends backward (-Z local), so knee cap (+Z) points toward _projPole.
+    // Using cross(_projPole, _dir) avoids collinearity flips at full leg extension.
+    _xAxis.crossVectors(_projPole, _dir);
     if (_xAxis.lengthSq() < 1e-6) {
       _xAxis.set(1, 0, 0);
     } else {

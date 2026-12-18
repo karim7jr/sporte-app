@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 export const APP_VERSION = '2.2.0';
-export const APP_BUILD_CODE = 220;
+export const APP_BUILD_CODE = 221;
 export const APP_RELEASE_DATE = '2026-12-14';
 export const DEFAULT_ANDROID_APK_URL =
   'https://github.com/karim7jr/sporte-app/releases/download/v2.2.0/Strength-and-fitness.apk';
@@ -671,9 +671,28 @@ function readEnvTrimmed(keys: string[], maxLen: number): string {
 }
 
 export function getPaymentsConfigPayload() {
-  const binancePayId = readEnvTrimmed(['BINANCE_PAY_ID', 'VITE_BINANCE_PAY_ID'], 80);
+  const binancePayId = readEnvTrimmed(
+    [
+      'BINANCE_PAY_ID',
+      'VITE_BINANCE_PAY_ID',
+      'BINANCE_ID',
+      'VITE_BINANCE_ID',
+      'BINANCE_PAY',
+      'VITE_BINANCE_PAY',
+    ],
+    80
+  );
   const binanceWalletAddress = readEnvTrimmed(
-    ['BINANCE_WALLET_ADDRESS', 'VITE_BINANCE_WALLET_ADDRESS'],
+    [
+      'BINANCE_WALLET_ADDRESS',
+      'VITE_BINANCE_WALLET_ADDRESS',
+      'BINANCE_USDT_ADDRESS',
+      'VITE_BINANCE_USDT_ADDRESS',
+      'BINANCE_ADDRESS',
+      'VITE_BINANCE_ADDRESS',
+      'BINANCE_WALLET',
+      'VITE_BINANCE_WALLET',
+    ],
     140
   );
   const binanceNetwork =
@@ -682,15 +701,34 @@ export function getPaymentsConfigPayload() {
   const binanceNote = readEnvTrimmed(['BINANCE_NOTE', 'VITE_BINANCE_NOTE'], 200);
 
   const shamCashAccount = readEnvTrimmed(
-    ['SHAM_CASH_ACCOUNT', 'VITE_SHAM_CASH_ACCOUNT'],
+    [
+      'SHAM_CASH_ACCOUNT',
+      'VITE_SHAM_CASH_ACCOUNT',
+      'SHAMCASH_ACCOUNT',
+      'VITE_SHAMCASH_ACCOUNT',
+      'SHAM_CASH_NUMBER',
+      'VITE_SHAM_CASH_NUMBER',
+      'SHAMCASH_NUMBER',
+      'VITE_SHAMCASH_NUMBER',
+      'SHAM_CASH_PHONE',
+      'VITE_SHAM_CASH_PHONE',
+      'SHAM_CASH_ID',
+      'VITE_SHAM_CASH_ID',
+      'SHAM_CASH_WALLET',
+      'VITE_SHAM_CASH_WALLET',
+      'SHAM_CASH',
+      'VITE_SHAM_CASH',
+      'SHAMCASH',
+      'VITE_SHAMCASH',
+    ],
     80
   );
   const shamCashName = readEnvTrimmed(
-    ['SHAM_CASH_NAME', 'VITE_SHAM_CASH_NAME'],
+    ['SHAM_CASH_NAME', 'VITE_SHAM_CASH_NAME', 'SHAMCASH_NAME', 'VITE_SHAMCASH_NAME'],
     80
   );
   const shamCashNote = readEnvTrimmed(
-    ['SHAM_CASH_NOTE', 'VITE_SHAM_CASH_NOTE'],
+    ['SHAM_CASH_NOTE', 'VITE_SHAM_CASH_NOTE', 'SHAMCASH_NOTE', 'VITE_SHAMCASH_NOTE'],
     200
   );
 

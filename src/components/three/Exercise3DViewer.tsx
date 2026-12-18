@@ -237,12 +237,12 @@ export function Exercise3DViewer({
     };
     controls.addEventListener('start', onControlsStart);
 
-    // Cinematic Studio Lighting: Soft Overhead Key + Overhead Softbox + Dramatic Dual Rim Lights
-    const hemiLight = new THREE.HemisphereLight(0xd1d5db, 0x12181b, 0.45);
+    // Portrait-grade Studio Lighting: Warm 3/4 Key + Cool Soft Fill + Overhead Softbox + Dual Rim Lights
+    const hemiLight = new THREE.HemisphereLight(0xdce2e8, 0x12181b, 0.52);
     scene.add(hemiLight);
 
-    const keyLight = new THREE.DirectionalLight(0xfff5e9, 2.02);
-    keyLight.position.set(1.35, 4.4, 2.25);
+    const keyLight = new THREE.DirectionalLight(0xfff4e6, 2.05);
+    keyLight.position.set(2.1, 3.05, 2.85);
     keyLight.castShadow = !isSoftwareGl;
     keyLight.shadow.mapSize.set(1024, 1024);
     keyLight.shadow.camera.near = 0.5;
@@ -255,23 +255,27 @@ export function Exercise3DViewer({
     keyLight.shadow.normalBias = 0.02;
     scene.add(keyLight);
 
+    const fillLight = new THREE.DirectionalLight(0xdbeafe, 0.72);
+    fillLight.position.set(-2.6, 1.85, 2.1);
+    scene.add(fillLight);
+
     if (!isSoftwareGl) {
       if (!rectAreaLightReady) {
         RectAreaLightUniformsLib.init();
         rectAreaLightReady = true;
       }
-      const overheadSoftbox = new THREE.RectAreaLight(0xfff4ea, 3.0, 2.4, 1.8);
+      const overheadSoftbox = new THREE.RectAreaLight(0xfff4ea, 2.4, 2.4, 1.8);
       overheadSoftbox.position.set(0, 3.2, 0.55);
       overheadSoftbox.lookAt(0, 0.7, 0);
       scene.add(overheadSoftbox);
     }
 
-    // Dramatic rim lights sculpting compression fabric folds, muscle definition & spinal curvature
-    const rimLeft = new THREE.DirectionalLight(0xcbe6ff, 2.2);
+    // Dramatic rim lights sculpting compression fabric folds, muscle definition & hair silhouette
+    const rimLeft = new THREE.DirectionalLight(0xcbe6ff, 1.95);
     rimLeft.position.set(-2.5, 2.7, -2.6);
     scene.add(rimLeft);
 
-    const rimRight = new THREE.DirectionalLight(0xe0efff, 1.55);
+    const rimRight = new THREE.DirectionalLight(0xe0efff, 1.45);
     rimRight.position.set(2.4, 2.1, -2.4);
     scene.add(rimRight);
 

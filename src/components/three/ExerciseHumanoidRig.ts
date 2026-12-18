@@ -1,14 +1,23 @@
 import * as THREE from 'three';
 import { Gender, type MuscleGroup } from '../../domain/types';
 import { createPhotorealMaterials } from './photorealMaterials';
+import {
+  buildAthleticFoot,
+  buildAthleticForearm,
+  buildAthleticHand,
+  buildAthleticHead,
+  buildAthleticLowerTorso,
+  buildAthleticNeck,
+  buildAthleticPelvis,
+  buildAthleticShin,
+  buildAthleticThigh,
+  buildAthleticUpperArm,
+  buildAthleticUpperTorso,
+  type AthleticBuilderContext,
+  type MuscleZoneKey,
+} from './athleticHumanBuilder';
 
-export type MuscleZoneKey =
-  | 'chest'
-  | 'back'
-  | 'legs'
-  | 'shoulders'
-  | 'arms'
-  | 'core';
+export type { MuscleZoneKey };
 
 export type EquipmentPropMode =
   | 'none'
@@ -117,6 +126,7 @@ export interface ExerciseHumanoidRig {
       benchZ?: number;
       wallZ?: number;
       lowBarY?: number;
+      showLegPad?: boolean;
     }
   ) => void;
   resetPose: () => void;
@@ -140,16 +150,6 @@ const _vMid = new THREE.Vector3();
 const _vDir = new THREE.Vector3();
 const _vUp = new THREE.Vector3(0, 1, 0);
 const _quat = new THREE.Quaternion();
-
-function createOrganicLimbGeometry(
-  profile: Array<[radius: number, y: number]>,
-  radialSegments = 20
-): THREE.LatheGeometry {
-  const pts = profile.map(([r, y]) => new THREE.Vector2(r, y));
-  const geo = new THREE.LatheGeometry(pts, radialSegments);
-  geo.computeVertexNormals();
-  return geo;
-}
 
 function createDumbbellMesh(
   metalMat: THREE.Material,
@@ -246,12 +246,6 @@ export function createExerciseHumanoidRig(
     return g;
   };
 
-  // Shared lightweight primitive geometries (maximizes mobile batching)
-  const sphereGeo = trackGeo(new THREE.SphereGeometry(1, 20, 16));
-  const capsuleGeo = trackGeo(new THREE.CapsuleGeometry(1, 1, 8, 16));
-  const cylGeo = trackGeo(new THREE.CylinderGeometry(1, 1, 1, 18));
-  const torusGeo = trackGeo(new THREE.TorusGeometry(1, 0.2, 8, 20));
-
   const muscleMeshes: Record<MuscleZoneKey, THREE.Mesh[]> = {
     chest: [],
     back: [],
@@ -261,12 +255,31 @@ export function createExerciseHumanoidRig(
     core: [],
   };
 
+  const flexMeshes: Record<MuscleZoneKey, THREE.Mesh[]> = {
+    chest: [],
+    back: [],
+    legs: [],
+    shoulders: [],
+    arms: [],
+    core: [],
+  };
+  const uniqueFlexMeshes: THREE.Mesh[] = [];
+
   const registerMuscle = (zone: MuscleZoneKey, mesh: THREE.Mesh) => {
     mesh.castShadow = false;
     mesh.receiveShadow = false;
     mesh.visible = false;
     muscleMeshes[zone].push(mesh);
     return mesh;
+  };
+
+  const registerFlexMesh = (zone: MuscleZoneKey, mesh: THREE.Mesh) => {
+    if (!flexMeshes[zone].includes(mesh)) {
+      flexMeshes[zone].push(mesh);
+    }
+    if (!uniqueFlexMeshes.includes(mesh)) {
+      uniqueFlexMeshes.push(mesh);
+    }
   };
 
   const maleVariantGroups: THREE.Group[] = [];
@@ -283,39 +296,12 @@ export function createExerciseHumanoidRig(
     return { maleG, femaleG };
   };
 
-  const addPart = (
-    parent: THREE.Object3D,
-    geo: THREE.BufferGeometry,
-    mat: THREE.Material,
-    pos: [number, number, number],
-    scale: [number, number, number],
-    rot: [number, number, number] = [0, 0, 0],
-    castShadow = true
-  ): THREE.Mesh => {
-    const m = new THREE.Mesh(geo, mat);
-    m.position.set(pos[0], pos[1], pos[2]);
-    m.scale.set(scale[0], scale[1], scale[2]);
-    m.rotation.set(rot[0], rot[1], rot[2]);
-    m.castShadow = castShadow;
-    m.receiveShadow = true;
-    parent.add(m);
-    return m;
-  };
-
-  const addVeinCurve = (
-    parent: THREE.Object3D,
-    points: [number, number, number][],
-    radius = 0.0022
-  ) => {
-    const curve = new THREE.CatmullRomCurve3(
-      points.map((p) => new THREE.Vector3(p[0], p[1], p[2]))
-    );
-    const geo = trackGeo(new THREE.TubeGeometry(curve, 12, radius, 6, false));
-    const mesh = new THREE.Mesh(geo, pm.veinSkin);
-    mesh.castShadow = false;
-    mesh.receiveShadow = true;
-    parent.add(mesh);
-    return mesh;
+  const builderCtx: AthleticBuilderContext = {
+    pm,
+    muscleBaseMat: materials.muscleBase,
+    trackGeo,
+    registerMuscle,
+    registerFlexMesh,
   };
 
   // --- UNIFIED SKELETAL HIERARCHY (compatible with ALL 56 exercises in exerciseAnimations.ts) ---
@@ -343,237 +329,36 @@ export function createExerciseHumanoidRig(
   neck.add(head);
 
   // =========================================================================
-  // 1. PELVIS & LOWER TORSO (Male: charcoal compression shorts + fitted top | Female: sleek full-body charcoal compression)
+  // 1. SCULPTED ATHLETIC TORSO, PELVIS, NECK & HEAD (Male & Female variants)
   // =========================================================================
   {
     const { maleG, femaleG } = createVariantPair(pelvis);
-
-    // --- MALE PELVIS (Charcoal Compression Shorts) ---
-    const malePelvisLathe = trackGeo(
-      createOrganicLimbGeometry(
-        [
-          [0.086, -0.082],
-          [0.144, -0.032],
-          [0.152, 0.024],
-          [0.135, 0.084],
-        ],
-        22
-      )
-    );
-    addPart(maleG, malePelvisLathe, pm.wear, [0, 0, 0], [1.04, 1.0, 0.76]);
-    addPart(maleG, cylGeo, pm.wearSeam, [0, 0.068, 0], [0.146, 0.034, 0.106]); // Waistband seam
-    addPart(maleG, torusGeo, pm.wear, [0, 0.052, 0], [0.144, 0.104, 0.025], [Math.PI / 2, 0, 0]);
-    for (const s of [-1, 1]) {
-      addPart(maleG, sphereGeo, pm.wear, [s * 0.07, -0.018, -0.058], [0.082, 0.088, 0.074], [0.16, 0, 0]);
-      // Subtle hip-flexion fold rings on shorts
-      addPart(maleG, torusGeo, pm.wear, [s * 0.078, 0.014, 0.05], [0.064, 0.04, 0.022], [1.24, s * -0.22, s * 0.18]);
-      const gHl = addPart(maleG, sphereGeo, materials.muscleBase, [s * 0.07, -0.018, -0.056], [0.086, 0.092, 0.078], [0, 0, 0], false);
-      registerMuscle('legs', gHl);
-    }
-
-    // --- FEMALE PELVIS (High-waisted sleek full-body charcoal compression) ---
-    const femPelvisLathe = trackGeo(
-      createOrganicLimbGeometry(
-        [
-          [0.086, -0.082],
-          [0.15, -0.028],
-          [0.158, 0.024],
-          [0.124, 0.086],
-        ],
-        22
-      )
-    );
-    addPart(femaleG, femPelvisLathe, pm.wear, [0, 0, 0], [1.02, 1.0, 0.79]);
-    addPart(femaleG, cylGeo, pm.wearSeam, [0, 0.074, 0], [0.13, 0.038, 0.098]);
-    for (const s of [-1, 1]) {
-      // Contoured athletic female glutes under sleek compression fabric
-      addPart(femaleG, sphereGeo, pm.wear, [s * 0.072, -0.02, -0.064], [0.084, 0.092, 0.082], [0.16, 0, 0]);
-      addPart(femaleG, torusGeo, pm.wear, [s * 0.076, 0.012, 0.052], [0.062, 0.04, 0.022], [1.25, s * -0.2, s * 0.16]);
-      const gHl = addPart(femaleG, sphereGeo, materials.muscleBase, [s * 0.072, -0.02, -0.062], [0.088, 0.096, 0.086], [0, 0, 0], false);
-      registerMuscle('legs', gHl);
-    }
+    buildAthleticPelvis(maleG, true, builderCtx);
+    buildAthleticPelvis(femaleG, false, builderCtx);
   }
-
-  // Lower Spine (Abdomen + Compression Shirt/Bodysuit Waist)
   {
     const { maleG, femaleG } = createVariantPair(spineLower);
-
-    // --- MALE LOWER TORSO (Fitted Matte Charcoal Compression Top) ---
-    const maleAbLathe = trackGeo(
-      createOrganicLimbGeometry(
-        [
-          [0.13, -0.01],
-          [0.124, 0.06],
-          [0.132, 0.13],
-          [0.144, 0.195],
-        ],
-        22
-      )
-    );
-    addPart(maleG, maleAbLathe, pm.wear, [0, 0, 0], [1.03, 1.0, 0.74]);
-    // Hem seam where compression top overlaps shorts waistband
-    addPart(maleG, torusGeo, pm.wearSeam, [0, 0.008, 0], [0.134, 0.096, 0.024], [Math.PI / 2, 0, 0]);
-    // Subtle athletic ab & oblique definition contoured through tight compression fabric
-    for (let row = 0; row < 3; row++) {
-      for (const s of [-1, 1]) {
-        addPart(maleG, sphereGeo, pm.wear, [s * 0.036, 0.044 + row * 0.052, 0.084], [0.034, 0.024, 0.02], [0, s * 0.12, 0]);
-      }
-    }
-    // Lumbar spinal flexion contour (visible when bending forward)
-    for (const s of [-1, 1]) {
-      addPart(maleG, capsuleGeo, pm.wear, [s * 0.048, 0.092, -0.072], [0.036, 0.068, 0.032]);
-    }
-    const maleAbHl = addPart(maleG, capsuleGeo, materials.muscleBase, [0, 0.095, 0.066], [0.095, 0.065, 0.044], [0, 0, 0], false);
-    registerMuscle('core', maleAbHl);
-
-    // --- FEMALE LOWER TORSO (Tapered Slim Athletic Waist in Charcoal Compression) ---
-    const femAbLathe = trackGeo(
-      createOrganicLimbGeometry(
-        [
-          [0.12, -0.01],
-          [0.104, 0.065],
-          [0.112, 0.13],
-          [0.128, 0.195],
-        ],
-        22
-      )
-    );
-    addPart(femaleG, femAbLathe, pm.wear, [0, 0, 0], [1.0, 1.0, 0.72]);
-    addPart(femaleG, torusGeo, pm.wearSeam, [0, 0.012, 0], [0.12, 0.088, 0.022], [Math.PI / 2, 0, 0]);
-    for (const s of [-1, 1]) {
-      addPart(femaleG, capsuleGeo, pm.wear, [s * 0.04, 0.09, -0.064], [0.032, 0.065, 0.03]);
-    }
-    const femAbHl = addPart(femaleG, capsuleGeo, materials.muscleBase, [0, 0.095, 0.058], [0.082, 0.062, 0.04], [0, 0, 0], false);
-    registerMuscle('core', femAbHl);
+    buildAthleticLowerTorso(maleG, true, builderCtx);
+    buildAthleticLowerTorso(femaleG, false, builderCtx);
   }
-
-  // =========================================================================
-  // 2. UPPER TORSO (Compression Top + Pecs/Bust + V-Taper Lats + Spinal Curvature)
-  // =========================================================================
   {
     const { maleG, femaleG } = createVariantPair(spineUpper);
-
-    // --- MALE UPPER TORSO ---
-    const maleChestLathe = trackGeo(
-      createOrganicLimbGeometry(
-        [
-          [0.138, -0.01],
-          [0.154, 0.07],
-          [0.174, 0.16],
-          [0.166, 0.22],
-          [0.096, 0.255],
-          [0.062, 0.265],
-        ],
-        24
-      )
-    );
-    addPart(maleG, maleChestLathe, pm.wear, [0, 0, 0], [1.12, 1.0, 0.72]);
-    // Crew-neck collar seam showing bare skin neck above
-    addPart(maleG, torusGeo, pm.wearSeam, [0, 0.255, 0.006], [0.068, 0.066, 0.026], [Math.PI / 2 + 0.18, 0, 0]);
-    for (const s of [-1, 1]) {
-      // Sculpted pec contour beneath matte charcoal compression fabric
-      addPart(maleG, sphereGeo, pm.wear, [s * 0.078, 0.16, 0.074], [0.092, 0.068, 0.052], [-0.08, s * 0.16, s * -0.08]);
-      // Trapezius & V-taper lats
-      addPart(maleG, capsuleGeo, pm.wear, [s * 0.074, 0.232, -0.028], [0.042, 0.065, 0.038], [-0.2, 0, s * 1.12]);
-      addPart(maleG, capsuleGeo, pm.wear, [s * 0.112, 0.115, -0.052], [0.056, 0.082, 0.044], [0.1, s * -0.22, s * -0.26]);
-
-      registerMuscle('chest', addPart(maleG, sphereGeo, materials.muscleBase, [s * 0.078, 0.16, 0.082], [0.096, 0.072, 0.054], [0, 0, 0], false));
-      registerMuscle('back', addPart(maleG, capsuleGeo, materials.muscleBase, [s * 0.09, 0.145, -0.074], [0.068, 0.08, 0.045], [0, 0, s * -0.22], false));
-    }
-
-    // --- FEMALE UPPER TORSO (Fitted Compression Athletic Top) ---
-    const femChestLathe = trackGeo(
-      createOrganicLimbGeometry(
-        [
-          [0.122, -0.01],
-          [0.136, 0.07],
-          [0.15, 0.16],
-          [0.144, 0.22],
-          [0.084, 0.255],
-          [0.055, 0.265],
-        ],
-        24
-      )
-    );
-    addPart(femaleG, femChestLathe, pm.wear, [0, 0, 0], [1.06, 1.0, 0.72]);
-    addPart(femaleG, torusGeo, pm.wearSeam, [0, 0.255, 0.008], [0.064, 0.062, 0.022], [Math.PI / 2 + 0.22, 0, 0]);
-    for (const s of [-1, 1]) {
-      // Natural athletic female chest & shoulder-blade silhouette
-      addPart(femaleG, sphereGeo, pm.wear, [s * 0.068, 0.154, 0.068], [0.074, 0.064, 0.058], [0.06, s * 0.15, 0]);
-      addPart(femaleG, capsuleGeo, pm.wear, [s * 0.066, 0.228, -0.024], [0.034, 0.058, 0.032], [-0.18, 0, s * 1.15]);
-      addPart(femaleG, capsuleGeo, pm.wear, [s * 0.096, 0.12, -0.046], [0.048, 0.074, 0.038], [0.08, s * -0.2, s * -0.24]);
-
-      registerMuscle('chest', addPart(femaleG, sphereGeo, materials.muscleBase, [s * 0.068, 0.154, 0.076], [0.078, 0.068, 0.06], [0, 0, 0], false));
-      registerMuscle('back', addPart(femaleG, capsuleGeo, materials.muscleBase, [s * 0.078, 0.145, -0.068], [0.058, 0.072, 0.04], [0, 0, s * -0.2], false));
-    }
+    buildAthleticUpperTorso(maleG, true, builderCtx);
+    buildAthleticUpperTorso(femaleG, false, builderCtx);
   }
-
-  // =========================================================================
-  // 3. NECK & METAHUMAN HEADS (Male short hair vs Female neat low bun)
-  // =========================================================================
   {
     const { maleG, femaleG } = createVariantPair(neck);
-
-    // Male muscular neck
-    addPart(maleG, capsuleGeo, pm.skin, [0, 0.048, 0], [0.054, 0.048, 0.056]);
-    for (const s of [-1, 1]) {
-      addPart(maleG, capsuleGeo, pm.skin, [s * 0.03, 0.046, 0.026], [0.015, 0.048, 0.015], [0.22, 0, s * 0.32]);
-    }
-    addPart(maleG, sphereGeo, pm.skin, [0, 0.046, 0.048], [0.014, 0.015, 0.014]); // Adam's apple
-
-    // Female graceful slender neck
-    addPart(femaleG, capsuleGeo, pm.skin, [0, 0.048, 0], [0.045, 0.048, 0.047]);
-    for (const s of [-1, 1]) {
-      addPart(femaleG, capsuleGeo, pm.skin, [s * 0.024, 0.046, 0.022], [0.011, 0.046, 0.011], [0.2, 0, s * 0.28]);
-    }
+    buildAthleticNeck(maleG, true, builderCtx);
+    buildAthleticNeck(femaleG, false, builderCtx);
   }
-
   {
     const { maleG, femaleG } = createVariantPair(head);
-
-    // --- MALE HEAD (Defined Jawline + Brow + Short Dark Athletic Hair) ---
-    addPart(maleG, sphereGeo, pm.skin, [0, 0.02, -0.008], [0.084, 0.104, 0.098]);
-    addPart(maleG, sphereGeo, pm.skin, [0, -0.04, 0.016], [0.062, 0.046, 0.068]); // Jaw
-    addPart(maleG, sphereGeo, pm.skin, [0, -0.068, 0.058], [0.028, 0.022, 0.024]); // Chin
-    addPart(maleG, sphereGeo, pm.skin, [0, 0.038, 0.072], [0.056, 0.024, 0.024]); // Brow ridge
-    addPart(maleG, capsuleGeo, pm.skin, [0, 0.0, 0.09], [0.011, 0.018, 0.015], [-0.22, 0, 0]);
-    addPart(maleG, sphereGeo, pm.skin, [0, -0.018, 0.098], [0.013, 0.011, 0.013]);
-    addPart(maleG, capsuleGeo, pm.lip, [0, -0.044, 0.088], [0.0075, 0.022, 0.009], [0, 0, Math.PI / 2]);
-    for (const s of [-1, 1]) {
-      addPart(maleG, sphereGeo, pm.skin, [s * 0.05, -0.008, 0.064], [0.024, 0.02, 0.024]);
-      addPart(maleG, sphereGeo, pm.skin, [s * 0.084, -0.002, -0.006], [0.013, 0.03, 0.02], [0.08, s * 0.16, 0]); // Ears (SSS)
-      addPart(maleG, capsuleGeo, pm.hair, [s * 0.029, 0.026, 0.086], [0.005, 0.019, 0.005], [0, s * 0.12, Math.PI / 2 - s * 0.08]);
-      addPart(maleG, sphereGeo, pm.eyeWhite, [s * 0.029, 0.009, 0.084], [0.011, 0.007, 0.009]);
-      addPart(maleG, sphereGeo, pm.eyeDark, [s * 0.029, 0.009, 0.09], [0.006, 0.006, 0.0045]);
-    }
-    // Short dark athletic hair crop
-    addPart(maleG, sphereGeo, pm.hair, [0, 0.056, -0.016], [0.085, 0.08, 0.098], [-0.08, 0, 0]);
-    addPart(maleG, sphereGeo, pm.hair, [0, 0.096, 0.012], [0.072, 0.04, 0.076], [0.12, 0, 0]);
-    addPart(maleG, sphereGeo, pm.hair, [0, 0.02, -0.048], [0.078, 0.062, 0.066]);
-
-    // --- FEMALE HEAD (Refined Sculpted Features + Neat Low Hair Bun) ---
-    addPart(femaleG, sphereGeo, pm.skin, [0, 0.02, -0.008], [0.078, 0.098, 0.092]);
-    addPart(femaleG, sphereGeo, pm.skin, [0, -0.038, 0.015], [0.052, 0.042, 0.06]); // Tapered soft jaw
-    addPart(femaleG, sphereGeo, pm.skin, [0, -0.065, 0.052], [0.022, 0.018, 0.02]); // Delicate chin
-    addPart(femaleG, capsuleGeo, pm.skin, [0, 0.0, 0.084], [0.009, 0.016, 0.012], [-0.2, 0, 0]);
-    addPart(femaleG, sphereGeo, pm.skin, [0, -0.016, 0.091], [0.011, 0.009, 0.011]);
-    addPart(femaleG, capsuleGeo, pm.lip, [0, -0.042, 0.082], [0.008, 0.02, 0.009], [0, 0, Math.PI / 2]);
-    for (const s of [-1, 1]) {
-      addPart(femaleG, sphereGeo, pm.skin, [s * 0.045, -0.006, 0.06], [0.022, 0.018, 0.022]);
-      addPart(femaleG, sphereGeo, pm.skin, [s * 0.078, -0.002, -0.006], [0.012, 0.026, 0.018], [0.08, s * 0.16, 0]);
-      addPart(femaleG, capsuleGeo, pm.hair, [s * 0.027, 0.025, 0.08], [0.004, 0.018, 0.004], [0, s * 0.12, Math.PI / 2 - s * 0.1]);
-      addPart(femaleG, sphereGeo, pm.eyeWhite, [s * 0.027, 0.008, 0.078], [0.011, 0.0075, 0.009]);
-      addPart(femaleG, sphereGeo, pm.eyeDark, [s * 0.027, 0.008, 0.084], [0.006, 0.006, 0.0045]);
-    }
-    // Sleek pulled-back hair cap + neat low bun at nape + charcoal hair tie
-    addPart(femaleG, sphereGeo, pm.hair, [0, 0.052, -0.016], [0.081, 0.078, 0.096], [-0.08, 0, 0]);
-    addPart(femaleG, sphereGeo, pm.hair, [0, 0.018, -0.046], [0.076, 0.064, 0.068]);
-    addPart(femaleG, sphereGeo, pm.wearSeam, [0, -0.015, -0.095], [0.028, 0.028, 0.018]); // Hair band
-    addPart(femaleG, sphereGeo, pm.hair, [0, -0.018, -0.12], [0.042, 0.044, 0.04]); // Neat low bun
+    buildAthleticHead(maleG, true, 0.0, builderCtx);
+    buildAthleticHead(femaleG, false, 0.0, builderCtx);
   }
 
   // =========================================================================
-  // 4. ARMS (Male: short-sleeve compression shoulder + bare muscular arms/veins | Female: full-sleeve compression + bare hands)
+  // 2. ARMS & SCULPTED HANDS
   // =========================================================================
   const buildArm = (side: 1 | -1) => {
     const shoulder = new THREE.Group();
@@ -592,76 +377,20 @@ export function createExerciseHumanoidRig(
     hand.position.set(0, -0.245, 0);
     elbow.add(hand);
 
-    // Shoulder + Upper Arm meshes
     {
       const { maleG, femaleG } = createVariantPair(shoulder);
-
-      // MALE: Compression short-sleeve over deltoid cap -> exposed muscular biceps/triceps + veins
-      addPart(maleG, sphereGeo, pm.wear, [side * 0.01, -0.012, 0.002], [0.062, 0.066, 0.06]);
-      addPart(maleG, cylGeo, pm.wear, [0, -0.068, 0], [0.056, 0.082, 0.056]);
-      addPart(maleG, torusGeo, pm.wearSeam, [0, -0.108, 0], [0.052, 0.052, 0.016], [Math.PI / 2, 0, 0]);
-      addPart(maleG, capsuleGeo, pm.skin, [0, -0.185, 0], [0.045, 0.065, 0.048]);
-      addPart(maleG, sphereGeo, pm.skin, [0, -0.145, 0.024], [0.038, 0.072, 0.035]); // Bicep peak
-      addPart(maleG, sphereGeo, pm.skin, [side * -0.006, -0.145, -0.024], [0.039, 0.068, 0.034]); // Tricep
-      addVeinCurve(
-        maleG,
-        [
-          [side * 0.012, -0.112, 0.044],
-          [side * 0.008, -0.175, 0.046],
-          [side * -0.002, -0.238, 0.036],
-        ],
-        0.0021
-      );
-      registerMuscle('shoulders', addPart(maleG, sphereGeo, materials.muscleBase, [side * 0.01, -0.012, 0.002], [0.066, 0.07, 0.064], [0, 0, 0], false));
-      registerMuscle('arms', addPart(maleG, capsuleGeo, materials.muscleBase, [0, -0.145, 0.002], [0.053, 0.07, 0.056], [0, 0, 0], false));
-
-      // FEMALE: Sleek full-body charcoal compression shoulder & toned upper arm sleeve
-      addPart(femaleG, sphereGeo, pm.wear, [side * 0.006, -0.012, 0.002], [0.05, 0.054, 0.048]);
-      addPart(femaleG, capsuleGeo, pm.wear, [0, -0.135, 0], [0.039, 0.095, 0.041]);
-      registerMuscle('shoulders', addPart(femaleG, sphereGeo, materials.muscleBase, [side * 0.006, -0.012, 0.002], [0.054, 0.058, 0.052], [0, 0, 0], false));
-      registerMuscle('arms', addPart(femaleG, capsuleGeo, materials.muscleBase, [0, -0.135, 0], [0.044, 0.095, 0.046], [0, 0, 0], false));
+      buildAthleticUpperArm(maleG, side, true, 0.27, builderCtx);
+      buildAthleticUpperArm(femaleG, side, false, 0.27, builderCtx);
     }
-
-    // Forearm meshes
     {
       const { maleG, femaleG } = createVariantPair(elbow);
-
-      // MALE: Bare muscular forearm + cephalic/basilic forearm veins
-      addPart(maleG, sphereGeo, pm.skin, [0, -0.004, -0.01], [0.034, 0.032, 0.032]);
-      addPart(maleG, sphereGeo, pm.skin, [side * 0.005, -0.07, 0.004], [0.044, 0.084, 0.044]);
-      addPart(maleG, cylGeo, pm.skin, [0, -0.135, 0], [0.033, 0.19, 0.031]);
-      addVeinCurve(
-        maleG,
-        [
-          [side * 0.012, -0.025, 0.032],
-          [side * 0.02, -0.09, 0.035],
-          [side * 0.01, -0.195, 0.024],
-        ],
-        0.0019
-      );
-      registerMuscle('arms', addPart(maleG, capsuleGeo, materials.muscleBase, [0, -0.11, 0], [0.044, 0.08, 0.044], [0, 0, 0], false));
-
-      // FEMALE: Sleek charcoal compression sleeve tapering to wrist cuff
-      addPart(femaleG, sphereGeo, pm.wear, [0, -0.004, -0.008], [0.029, 0.028, 0.028]);
-      addPart(femaleG, cylGeo, pm.wear, [0, -0.118, 0], [0.031, 0.215, 0.03]);
-      addPart(femaleG, torusGeo, pm.wearSeam, [0, -0.222, 0], [0.026, 0.025, 0.012], [Math.PI / 2, 0, 0]);
-      registerMuscle('arms', addPart(femaleG, capsuleGeo, materials.muscleBase, [0, -0.11, 0], [0.036, 0.08, 0.036], [0, 0, 0], false));
+      buildAthleticForearm(maleG, side, true, 0.245, builderCtx);
+      buildAthleticForearm(femaleG, side, false, 0.245, builderCtx);
     }
-
-    // Bare Hands (shared skin realism on both Male & Female, scaled subtly per variant)
     {
       const { maleG, femaleG } = createVariantPair(hand);
-      const buildHandContent = (targetG: THREE.Group, wScale: number) => {
-        addPart(targetG, sphereGeo, pm.skin, [0, -0.034, 0.002], [0.02 * wScale, 0.041, 0.031 * wScale]);
-        addPart(targetG, capsuleGeo, pm.tendonSkin, [-side * 0.01, -0.036, 0.026], [0.008 * wScale, 0.014, 0.008 * wScale], [-0.46, 0, 0]);
-        for (let f = 0; f < 4; f++) {
-          const zOff = -0.014 + f * 0.01;
-          const fLen = f === 1 || f === 2 ? 0.019 : 0.015;
-          addPart(targetG, capsuleGeo, pm.skin, [side * 0.002, -0.072, zOff + 0.008], [0.0055 * wScale, fLen, 0.0055 * wScale], [0.08, 0, -side * 0.14]);
-        }
-      };
-      buildHandContent(maleG, 1.0);
-      buildHandContent(femaleG, 0.86);
+      buildAthleticHand(maleG, side, true, builderCtx);
+      buildAthleticHand(femaleG, side, false, builderCtx);
     }
 
     const grip = new THREE.Object3D();
@@ -675,7 +404,7 @@ export function createExerciseHumanoidRig(
   const armR = buildArm(-1);
 
   // =========================================================================
-  // 5. LEGS & BAREFOOT FEET (Male: charcoal shorts + bare defined legs/veins | Female: full-length compression leggings + bare ankles & barefoot feet)
+  // 3. LEGS & SCULPTED BAREFOOT FEET
   // =========================================================================
   const buildLeg = (side: 1 | -1) => {
     const hip = new THREE.Group();
@@ -694,89 +423,20 @@ export function createExerciseHumanoidRig(
     ankle.position.set(0, -0.405, 0);
     knee.add(ankle);
 
-    // Thigh meshes
     {
       const { maleG, femaleG } = createVariantPair(hip);
-
-      // MALE: Compression shorts mid-thigh sleeve + exposed quads/VMO/hamstrings + quad vein
-      addPart(maleG, sphereGeo, pm.wear, [0, 0, 0], [0.074, 0.076, 0.072]);
-      addPart(maleG, cylGeo, pm.wear, [0, -0.118, 0], [0.078, 0.225, 0.079]);
-      addPart(maleG, torusGeo, pm.wearSeam, [0, -0.226, 0], [0.068, 0.068, 0.018], [Math.PI / 2, 0, 0]);
-      addPart(maleG, capsuleGeo, pm.skin, [0, -0.315, 0], [0.058, 0.072, 0.06]);
-      addPart(maleG, sphereGeo, pm.skin, [side * 0.014, -0.285, 0.024], [0.044, 0.088, 0.042]);
-      addPart(maleG, sphereGeo, pm.skin, [-side * 0.02, -0.345, 0.032], [0.034, 0.052, 0.034]); // VMO teardrop
-      addVeinCurve(
-        maleG,
-        [
-          [-side * 0.012, -0.24, 0.056],
-          [-side * 0.018, -0.305, 0.058],
-          [-side * 0.012, -0.36, 0.052],
-        ],
-        0.0019
-      );
-      registerMuscle('legs', addPart(maleG, capsuleGeo, materials.muscleBase, [0, -0.24, 0.005], [0.074, 0.11, 0.078], [0, 0, 0], false));
-
-      // FEMALE: Sleek charcoal compression leggings hugging thigh cleanly to knee
-      addPart(femaleG, sphereGeo, pm.wear, [0, 0, 0], [0.076, 0.078, 0.076]);
-      addPart(femaleG, cylGeo, pm.wear, [0, -0.205, 0], [0.068, 0.38, 0.07]);
-      addPart(femaleG, sphereGeo, pm.wear, [side * 0.012, -0.18, 0.022], [0.044, 0.11, 0.044]);
-      addPart(femaleG, torusGeo, pm.wear, [0, -0.378, 0], [0.05, 0.05, 0.014], [Math.PI / 2 + 0.08, 0, 0]); // Knee compression fold
-      registerMuscle('legs', addPart(femaleG, capsuleGeo, materials.muscleBase, [0, -0.22, 0.004], [0.068, 0.115, 0.072], [0, 0, 0], false));
+      buildAthleticThigh(maleG, side, true, 0.41, builderCtx);
+      buildAthleticThigh(femaleG, side, false, 0.41, builderCtx);
     }
-
-    // Shin / Calf meshes
     {
       const { maleG, femaleG } = createVariantPair(knee);
-
-      // MALE: Bare athletic calves, patella, patellar tendon, Achilles tendon, saphenous vein
-      addPart(maleG, sphereGeo, pm.tendonSkin, [0, 0.002, 0.01], [0.044, 0.046, 0.044]);
-      addPart(maleG, capsuleGeo, pm.tendonSkin, [0, -0.042, 0.034], [0.016, 0.026, 0.012]); // Patellar tendon
-      addPart(maleG, cylGeo, pm.skin, [0, -0.205, 0], [0.042, 0.37, 0.044]);
-      for (const cSide of [-1, 1]) {
-        addPart(maleG, sphereGeo, pm.skin, [cSide * 0.016, -0.132, -0.026], [0.034, 0.074, 0.038]);
-      }
-      addPart(maleG, capsuleGeo, pm.tendonSkin, [0, -0.29, -0.032], [0.015, 0.082, 0.016]); // Achilles tendon
-      addVeinCurve(
-        maleG,
-        [
-          [-side * 0.024, -0.09, 0.032],
-          [-side * 0.03, -0.175, 0.022],
-          [-side * 0.02, -0.275, 0.018],
-        ],
-        0.0018
-      );
-      registerMuscle('legs', addPart(maleG, sphereGeo, materials.muscleBase, [0, -0.14, -0.016], [0.052, 0.09, 0.054], [0, 0, 0], false));
-
-      // FEMALE: Matte charcoal full-length compression leggings tapering cleanly to ankle cuff seam
-      addPart(femaleG, sphereGeo, pm.wear, [0, 0.002, 0.008], [0.04, 0.042, 0.04]);
-      addPart(femaleG, cylGeo, pm.wear, [0, -0.195, 0], [0.038, 0.36, 0.04]);
-      addPart(femaleG, sphereGeo, pm.wear, [0, -0.132, -0.022], [0.04, 0.072, 0.038]);
-      addPart(femaleG, torusGeo, pm.wearSeam, [0, -0.372, 0], [0.033, 0.033, 0.012], [Math.PI / 2, 0, 0]);
-      registerMuscle('legs', addPart(femaleG, sphereGeo, materials.muscleBase, [0, -0.14, -0.014], [0.046, 0.088, 0.048], [0, 0, 0], false));
+      buildAthleticShin(maleG, side, true, 0.405, builderCtx);
+      buildAthleticShin(femaleG, side, false, 0.405, builderCtx);
     }
-
-    // Barefoot Feet (shared photoreal skin + tendons + 5 toes on BOTH Male & Female, grounded cleanly at sole y = -0.068)
     {
       const { maleG, femaleG } = createVariantPair(ankle);
-      const buildBareFoot = (targetG: THREE.Group, widthFactor: number) => {
-        // Exposed bare ankle skin & malleolus ankle bones
-        addPart(targetG, cylGeo, pm.skin, [0, 0.004, 0], [0.032 * widthFactor, 0.042, 0.033 * widthFactor]);
-        addPart(targetG, sphereGeo, pm.tendonSkin, [side * 0.02 * widthFactor, -0.006, 0], [0.014, 0.016, 0.016]);
-        addPart(targetG, sphereGeo, pm.tendonSkin, [-side * 0.022 * widthFactor, -0.004, 0], [0.014, 0.016, 0.016]);
-        // Heel pad + bare arch & dorsal skin
-        addPart(targetG, sphereGeo, pm.skin, [0, -0.036, -0.01], [0.032 * widthFactor, 0.03, 0.038]);
-        addPart(targetG, capsuleGeo, pm.skin, [0, -0.046, 0.054], [0.033 * widthFactor, 0.044, 0.02], [Math.PI / 2 - 0.12, 0, 0]);
-        addPart(targetG, capsuleGeo, pm.tendonSkin, [0, -0.034, 0.052], [0.022 * widthFactor, 0.04, 0.01], [Math.PI / 2 - 0.16, 0, 0]);
-        // 5 natural toes grounded smoothly down to y = -0.068
-        for (let t = 0; t < 5; t++) {
-          const xOff = -side * (0.022 - t * 0.011) * widthFactor;
-          const tLen = t === 0 ? 0.018 : 0.014 - t * 0.0012;
-          const tRad = (t === 0 ? 0.0095 : 0.0065) * widthFactor;
-          addPart(targetG, capsuleGeo, pm.skin, [xOff, -0.057, 0.118 - t * 0.003], [tRad, tLen, tRad * 0.85], [Math.PI / 2, 0, 0]);
-        }
-      };
-      buildBareFoot(maleG, 1.0);
-      buildBareFoot(femaleG, 0.88);
+      buildAthleticFoot(maleG, side, true, builderCtx);
+      buildAthleticFoot(femaleG, side, false, builderCtx);
     }
 
     const sole = new THREE.Object3D();
@@ -993,10 +653,10 @@ export function createExerciseHumanoidRig(
   const mPost = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.035, 0.035, 0.46, 10)), materials.equipmentMetal);
   mPost.position.set(0, 0.23, -0.02);
   const machineLegPadPivot = new THREE.Group();
-  machineLegPadPivot.position.set(0, 0.48, 0.18);
+  machineLegPadPivot.position.set(0, 0.51, 0.43);
   const legPadBar = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.042, 0.042, 0.42, 12)), plateAccentMat);
   legPadBar.rotation.z = Math.PI / 2;
-  legPadBar.position.set(0, -0.34, 0.08);
+  legPadBar.position.set(0, -0.36, 0.06);
   machineLegPadPivot.add(legPadBar);
   machineSeatGroup.add(mSeat, mBack, mPost, machineLegPadPivot);
   equipmentContainer.add(machineSeatGroup);
@@ -1123,6 +783,21 @@ export function createExerciseHumanoidRig(
         }
       }
     });
+
+    // Zero all unique flex meshes first so shared meshes (e.g. chest + arms) are never clobbered
+    for (const mesh of uniqueFlexMeshes) {
+      if (mesh.morphTargetInfluences && mesh.morphTargetInfluences.length > 0) {
+        mesh.morphTargetInfluences[0] = 0;
+      }
+    }
+    const activeFlex = flexMeshes[targetZone];
+    if (activeFlex) {
+      for (const mesh of activeFlex) {
+        if (mesh.morphTargetInfluences && mesh.morphTargetInfluences.length > 0) {
+          mesh.morphTargetInfluences[0] = clamped;
+        }
+      }
+    }
   };
 
   const setEquipmentMode: ExerciseHumanoidRig['setEquipmentMode'] = (
@@ -1184,6 +859,7 @@ export function createExerciseHumanoidRig(
 
     abWheelGroup.visible = has('ab_wheel');
     machineSeatGroup.visible = has('machine_seat');
+    machineLegPadPivot.visible = Boolean(eqOptions.showLegPad);
     machineProneBench.visible = has('machine_prone');
     legPressGroup.visible = has('leg_press_machine');
   };
@@ -1212,6 +888,12 @@ export function createExerciseHumanoidRig(
     legR.knee.rotation.set(0, 0, 0);
     legR.ankle.rotation.set(0, 0, 0);
     machineLegPadPivot.rotation.set(0, 0, 0);
+
+    for (const mesh of uniqueFlexMeshes) {
+      if (mesh.morphTargetInfluences && mesh.morphTargetInfluences.length > 0) {
+        mesh.morphTargetInfluences[0] = 0;
+      }
+    }
   };
 
   const snapBarToHands: ExerciseHumanoidRig['snapBarToHands'] = (target) => {
