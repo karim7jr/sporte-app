@@ -631,8 +631,22 @@ export async function submitPaymentTransferRequest(
     throw new Error('Please enter your sender account / phone / Binance ID.');
   }
   const amountUsd = Number(input.amountUsd.toFixed(2));
-  if (!Number.isFinite(amountUsd) || amountUsd <= 0 || amountUsd > 500) {
-    throw new Error('Invalid payment transfer amount.');
+  const promoCode = clampStr(input.promoCode || '', 24, '');
+  const minAllowedAmount = (() => {
+    const spec = PLAN_CATALOG[input.planTier];
+    const base = spec.priceUsd;
+    if (!promoCode) return base;
+    // Maximum server promo discount is 20%, rounded down to nearest cent
+    return Math.floor(spec.priceCents * 0.8) / 100;
+  })();
+  if (
+    !Number.isFinite(amountUsd) ||
+    amountUsd < minAllowedAmount ||
+    amountUsd > 500
+  ) {
+    throw new Error(
+      `Invalid payment transfer amount. Minimum for this plan is $${minAllowedAmount.toFixed(2)}.`
+    );
   }
   const requestId = `PAY_${Date.now()}_${Math.random().toString(36).slice(2, 7).toUpperCase()}`;
   const userDisplayName = clampStr(user.displayName || 'Athlete', 80, 'Athlete');
@@ -641,7 +655,6 @@ export async function submitPaymentTransferRequest(
     254,
     'unknown@example.com'
   );
-  const promoCode = clampStr(input.promoCode || '', 24, '');
   const note = clampStr(input.note || '', 240, '');
   const path = `payment_requests/${requestId}`;
 
@@ -775,6 +788,18 @@ export async function reviewAdminPaymentRequest(
     }
 
     const spec = PLAN_CATALOG[request.planTier];
+    const minRequiredUsd = request.promoCode
+      ? Math.floor(spec.priceCents * 0.8) / 100
+      : spec.priceUsd;
+    if (
+      !Number.isFinite(request.amountUsd) ||
+      request.amountUsd < minRequiredUsd ||
+      request.amountUsd > 500
+    ) {
+      throw new Error(
+        `Payment amount ($${Number(request.amountUsd || 0).toFixed(2)}) is below the minimum ($${minRequiredUsd.toFixed(2)}) for ${request.planTier}.`
+      );
+    }
     batch.set(subRef, {
       tier: request.planTier,
       status: 'active',

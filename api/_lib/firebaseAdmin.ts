@@ -291,7 +291,34 @@ function isScopeAllowedForTier(scope: string, tier: AdminPaidPlanTier): boolean 
   return false;
 }
 
-function toClientSubscriptionRecord(
+export function hashNormalizedEmail(email: string): string {
+  return crypto
+    .createHash('sha256')
+    .update(email.trim().toLowerCase())
+    .digest('hex');
+}
+
+export function isSubscriptionRecordActive(
+  sub: Pick<AdminSubscriptionRecord, 'tier' | 'status' | 'nextBillingAt'> | null | undefined,
+  nowMs = Date.now()
+): boolean {
+  if (!sub) return false;
+  if (sub.status !== 'active') return false;
+  if (
+    sub.tier !== 'pro_monthly' &&
+    sub.tier !== 'pro_annual' &&
+    sub.tier !== 'coach_monthly'
+  ) {
+    return false;
+  }
+  return (
+    typeof sub.nextBillingAt === 'number' &&
+    Number.isFinite(sub.nextBillingAt) &&
+    sub.nextBillingAt > nowMs
+  );
+}
+
+export function toClientSubscriptionRecord(
   data: Record<string, unknown> | undefined
 ): AdminSubscriptionRecord | null {
   if (!data) return null;
@@ -304,7 +331,8 @@ function toClientSubscriptionRecord(
   ) {
     return null;
   }
-  const status = data.status === 'cancelled' ? 'cancelled' : 'active';
+  // Fail-closed: only explicit 'active' status grants active status
+  const status = data.status === 'active' ? 'active' : 'cancelled';
   const billingCycle =
     data.billingCycle === 'annual' ||
     data.billingCycle === 'monthly' ||
@@ -377,15 +405,10 @@ export async function getUserSubscriptionRecord(uid: string): Promise<{
     const sub = toClientSubscriptionRecord(data);
     const trialUsedAt =
       typeof data.trialUsedAt === 'number' ? data.trialUsedAt : null;
-    const isActivePro = Boolean(
-      sub &&
-        sub.status === 'active' &&
-        sub.tier !== 'free' &&
-        (sub.nextBillingAt === null || sub.nextBillingAt > Date.now())
-    );
+    const isActivePro = isSubscriptionRecordActive(sub, Date.now());
     return {
       ok: true,
-      subscription: sub,
+      subscription: isActivePro ? sub : null,
       trialUsedAt,
       isActivePro,
     };
@@ -403,6 +426,7 @@ export async function activateOneTimeTrialInFirestore(input: {
   uid: string;
   tier: 'pro_monthly' | 'coach_monthly';
   billingEmail?: string;
+  verifiedEmail?: string;
   receiptId: string;
 }): Promise<
   | { ok: true; subscription: AdminSubscriptionRecord }
@@ -423,12 +447,25 @@ export async function activateOneTimeTrialInFirestore(input: {
     .doc(input.uid)
     .collection('subscription')
     .doc('current');
+  const claimRef = db.collection('trial_claims').doc(input.uid);
+  const normalizedVerifiedEmail = (input.verifiedEmail ?? '').trim().toLowerCase();
+  const emailClaimRef =
+    normalizedVerifiedEmail && normalizedVerifiedEmail.includes('@')
+      ? db.collection('trial_claim_emails').doc(hashNormalizedEmail(normalizedVerifiedEmail))
+      : null;
 
   try {
     const result = await db.runTransaction(async (tx) => {
-      const snap = await tx.get(subRef);
+      const reads = emailClaimRef
+        ? [tx.get(subRef), tx.get(claimRef), tx.get(emailClaimRef)]
+        : [tx.get(subRef), tx.get(claimRef)];
+      const [snap, claimSnap, emailClaimSnap] = await Promise.all(reads);
       const data = snap.exists ? (snap.data() as Record<string, unknown>) : {};
-      if (typeof data.trialUsedAt === 'number' && data.trialUsedAt > 0) {
+      const trialAlreadyUsed =
+        (typeof data.trialUsedAt === 'number' && data.trialUsedAt > 0) ||
+        claimSnap.exists ||
+        Boolean(emailClaimSnap?.exists);
+      if (trialAlreadyUsed) {
         return {
           ok: false as const,
           status: 409,
@@ -438,12 +475,16 @@ export async function activateOneTimeTrialInFirestore(input: {
         };
       }
       const existingNext =
-        typeof data.nextBillingAt === 'number' ? data.nextBillingAt : null;
+        typeof data.nextBillingAt === 'number' && Number.isFinite(data.nextBillingAt)
+          ? data.nextBillingAt
+          : null;
       if (
         data.status === 'active' &&
-        data.tier &&
-        data.tier !== 'free' &&
-        (existingNext === null || existingNext > Date.now())
+        (data.tier === 'pro_monthly' ||
+          data.tier === 'pro_annual' ||
+          data.tier === 'coach_monthly') &&
+        existingNext !== null &&
+        existingNext > Date.now()
       ) {
         return {
           ok: false as const,
@@ -470,6 +511,18 @@ export async function activateOneTimeTrialInFirestore(input: {
         updatedAt: now,
       };
       tx.set(subRef, record);
+      tx.set(claimRef, {
+        uid: input.uid,
+        tier: input.tier,
+        claimedAt: now,
+      });
+      if (emailClaimRef) {
+        tx.set(emailClaimRef, {
+          emailHash: emailClaimRef.id,
+          tier: input.tier,
+          claimedAt: now,
+        });
+      }
       return { ok: true as const, subscription: record };
     });
     return result;
@@ -499,9 +552,7 @@ export async function validateFreeAccessCodeInFirestore(input: {
     return { valid: false, reason: 'INVALID' };
   }
   if (!hasAdminFirestoreAccess()) {
-    return input.envFreeCodeMatched
-      ? { valid: true }
-      : { valid: false, reason: 'NOT_FOUND' };
+    return { valid: false, reason: 'UNCONFIGURED' };
   }
 
   const db = getAdminFirestore();
@@ -855,12 +906,8 @@ export async function consumeFirestoreAssistantQuota(input: {
   remaining: number;
 }> {
   if (!hasAdminFirestoreAccess()) {
-    return {
-      allowed: true,
-      used: 0,
-      limit: input.limit,
-      remaining: input.limit,
-    };
+    // Throw so consumeAssistantDailyQuota falls through to its enforced memory quota store
+    throw new Error('FIREBASE_ADMIN_UNCONFIGURED');
   }
   const db = getAdminFirestore();
   const usageRef = db
@@ -908,14 +955,19 @@ export async function deleteUserServerAccountDocs(uid: string): Promise<void> {
   try {
     const db = getAdminFirestore();
     const userRef = db.collection('users').doc(uid);
-    const [subSnap, usageSnap, payReqSnap] = await Promise.all([
+    // Preserve trial_claims, trial_claim_emails, gift_redemptions, free_code_redemptions,
+    // usage quotas, and approved/rejected payment records so account cleanup cannot be abused
+    // to reset free trials, replay codes, wipe daily AI quotas, or erase billing audit logs.
+    const [subSnap, payReqSnap] = await Promise.all([
       userRef.collection('subscription').get(),
-      userRef.collection('usage').get(),
-      db.collection('payment_requests').where('uid', '==', uid).get(),
+      db
+        .collection('payment_requests')
+        .where('uid', '==', uid)
+        .where('status', '==', 'pending')
+        .get(),
     ]);
     const refsToDelete = [
       ...subSnap.docs.map((d) => d.ref),
-      ...usageSnap.docs.map((d) => d.ref),
       ...payReqSnap.docs.map((d) => d.ref),
     ];
     if (refsToDelete.length === 0) return;

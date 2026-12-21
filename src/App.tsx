@@ -1089,6 +1089,22 @@ export default function App() {
   };
 
   const handleActivateSubscription = useCallback((record: SubscriptionRecord) => {
+    const isValidPaidTier =
+      record.tier === 'pro_monthly' ||
+      record.tier === 'pro_annual' ||
+      record.tier === 'coach_monthly';
+    const hasFutureExpiry =
+      typeof record.nextBillingAt === 'number' &&
+      Number.isFinite(record.nextBillingAt) &&
+      record.nextBillingAt > Date.now();
+    if (record.status !== 'active' || !isValidPaidTier || !hasFutureExpiry) {
+      setData((prev) => ({
+        ...prev,
+        planTier: 'free',
+        subscription: null,
+      }));
+      return;
+    }
     setData((prev) => ({
       ...prev,
       planTier: record.tier,

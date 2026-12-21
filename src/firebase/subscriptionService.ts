@@ -32,14 +32,17 @@ export function normalizeServerSubscriptionDoc(
       : null;
 
   const tier = parsePaidOrFreeTier(data.tier);
-  const status = data.status === 'cancelled' ? 'cancelled' : 'active';
+  // Fail-closed: any status other than explicit 'active' is treated as inactive/cancelled
+  const status = data.status === 'active' ? 'active' : 'cancelled';
   const nextBillingAt =
     typeof data.nextBillingAt === 'number' && Number.isFinite(data.nextBillingAt)
       ? data.nextBillingAt
       : null;
 
-  const isExpired = nextBillingAt !== null && nextBillingAt <= Date.now();
-  if (tier === 'free' || status !== 'active' || isExpired) {
+  // Fail-closed: active paid plans must carry a finite future expiration timestamp
+  const isExpiredOrUnbounded =
+    nextBillingAt === null || nextBillingAt <= Date.now();
+  if (tier === 'free' || status !== 'active' || isExpiredOrUnbounded) {
     return {
       planTier: 'free',
       subscription: null,

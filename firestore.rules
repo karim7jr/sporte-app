@@ -267,26 +267,46 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function hasActiveCoachSubscription(uid) {
+      let subPath = /databases/$(database)/documents/users/$(uid)/subscription/current;
+      return exists(subPath)
+        && get(subPath).data.tier == 'coach_monthly'
+        && get(subPath).data.status == 'active'
+        && get(subPath).data.nextBillingAt is int
+        && get(subPath).data.nextBillingAt > request.time.toMillis();
+    }
+
     function isTraineeOrLinkedCoach(traineeId) {
       let prog = get(/databases/$(database)/documents/trainee_progress/$(traineeId)).data;
-      return request.auth.uid == traineeId || prog.coachId == request.auth.uid;
+      return request.auth.uid == traineeId
+        || (prog.coachId == request.auth.uid && hasActiveCoachSubscription(request.auth.uid));
     }
 
     function isValidCoachTarget(coachId) {
       return coachId == ''
-        || get(/databases/$(database)/documents/users/$(coachId)).data.accountType == 'coach';
+        || (
+          get(/databases/$(database)/documents/users/$(coachId)).data.accountType == 'coach'
+          && hasActiveCoachSubscription(coachId)
+        );
     }
 
     match /users/{userId} {
       allow get: if isSignedIn() && isEmailVerified() && isValidId(userId)
-        && (request.auth.uid == userId || existing().coachId == request.auth.uid);
+        && (
+          request.auth.uid == userId
+          || (existing().coachId == request.auth.uid && hasActiveCoachSubscription(request.auth.uid))
+        );
 
       allow list: if isSignedIn() && isEmailVerified()
-        && (existing().uid == request.auth.uid || existing().coachId == request.auth.uid);
+        && (
+          existing().uid == request.auth.uid
+          || (existing().coachId == request.auth.uid && hasActiveCoachSubscription(request.auth.uid))
+        );
 
       allow create: if isSignedIn() && isEmailVerified() && isValidId(userId)
         && request.auth.uid == userId
         && isValidUserAccount(incoming(), userId)
+        && (incoming().accountType == 'trainee' || hasActiveCoachSubscription(request.auth.uid))
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
         && isValidCoachTarget(incoming().coachId);
@@ -360,6 +380,7 @@ service cloud.firestore {
         && isValidCoachCode(incoming(), code)
         && incoming().coachId == request.auth.uid
         && incoming().createdAt == request.time
+        && hasActiveCoachSubscription(request.auth.uid)
         && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.accountType == 'coach'
         && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.coachCode == code;
       allow delete: if isSignedIn() && isEmailVerified()
@@ -369,10 +390,16 @@ service cloud.firestore {
 
     match /trainee_progress/{traineeId} {
       allow get: if isSignedIn() && isEmailVerified() && isValidId(traineeId)
-        && (request.auth.uid == traineeId || existing().coachId == request.auth.uid);
+        && (
+          request.auth.uid == traineeId
+          || (existing().coachId == request.auth.uid && hasActiveCoachSubscription(request.auth.uid))
+        );
 
       allow list: if isSignedIn() && isEmailVerified()
-        && (existing().traineeId == request.auth.uid || existing().coachId == request.auth.uid);
+        && (
+          existing().traineeId == request.auth.uid
+          || (existing().coachId == request.auth.uid && hasActiveCoachSubscription(request.auth.uid))
+        );
 
       allow create: if isSignedIn() && isEmailVerified() && isValidId(traineeId)
         && request.auth.uid == traineeId
@@ -399,6 +426,7 @@ service cloud.firestore {
           )
           || (
             existing().coachId == request.auth.uid
+            && hasActiveCoachSubscription(request.auth.uid)
             && incoming().coachId == existing().coachId
             && incoming().diff(existing()).affectedKeys().hasOnly(['weeklyWorkoutGoal', 'updatedAt'])
           )
@@ -412,7 +440,10 @@ service cloud.firestore {
           && isTraineeOrLinkedCoach(traineeId);
 
         allow list: if isSignedIn() && isEmailVerified()
-          && (existing().traineeId == request.auth.uid || existing().coachId == request.auth.uid);
+          && (
+            existing().traineeId == request.auth.uid
+            || (existing().coachId == request.auth.uid && hasActiveCoachSubscription(request.auth.uid))
+          );
 
         allow create: if isSignedIn() && isEmailVerified() && isValidId(traineeId) && isValidId(sessionId)
           && request.auth.uid == traineeId
@@ -438,11 +469,15 @@ service cloud.firestore {
           && isTraineeOrLinkedCoach(traineeId);
 
         allow list: if isSignedIn() && isEmailVerified()
-          && (existing().traineeId == request.auth.uid || existing().coachId == request.auth.uid);
+          && (
+            existing().traineeId == request.auth.uid
+            || (existing().coachId == request.auth.uid && hasActiveCoachSubscription(request.auth.uid))
+          );
 
         allow create: if isSignedIn() && isEmailVerified() && isValidId(traineeId) && isValidId(noteId)
           && isValidCoachNote(incoming(), traineeId, noteId)
           && incoming().coachId == request.auth.uid
+          && hasActiveCoachSubscription(request.auth.uid)
           && incoming().createdAt == request.time
           && get(/databases/$(database)/documents/trainee_progress/$(traineeId)).data.coachId == request.auth.uid;
 
@@ -487,6 +522,23 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
+    // Server-only anti-abuse collections (never readable or writable by clients)
+    match /trial_claims/{claimId} {
+      allow read, write: if false;
+    }
+
+    match /trial_claim_emails/{emailHash} {
+      allow read, write: if false;
+    }
+
+    match /free_code_stats/{code} {
+      allow read, write: if false;
+    }
+
+    match /free_code_redemptions/{redemptionId} {
+      allow read, write: if false;
+    }
+
     function isValidUserSubscription(data) {
       return data.keys().hasAll([
           'tier', 'status', 'billingCycle', 'activatedAt', 'nextBillingAt',
@@ -501,9 +553,14 @@ service cloud.firestore {
         && data.tier in ['free', 'pro_monthly', 'pro_annual', 'coach_monthly']
         && data.status in ['active', 'cancelled']
         && data.billingCycle in ['monthly', 'annual', 'free']
+        && (data.tier == 'free' ? data.billingCycle == 'free' : data.billingCycle in ['monthly', 'annual'])
         && data.activatedAt is int
         && data.activatedAt >= 0
-        && (data.nextBillingAt == null || (data.nextBillingAt is int && data.nextBillingAt >= 0))
+        && (
+          (data.tier == 'free' || data.status != 'active')
+            ? (data.nextBillingAt == null || (data.nextBillingAt is int && data.nextBillingAt >= 0))
+            : (data.nextBillingAt is int && data.nextBillingAt > data.activatedAt)
+        )
         && data.amountPaidUsd is number
         && data.amountPaidUsd >= 0
         && data.amountPaidUsd <= 500
@@ -593,11 +650,15 @@ service cloud.firestore {
         && data.userEmail.size() <= 254
         && data.planTier in ['pro_monthly', 'pro_annual', 'coach_monthly']
         && data.method in ['binance', 'shamcash']
-        && data.amountUsd is number
-        && data.amountUsd > 0
-        && data.amountUsd <= 500
         && data.promoCode is string
         && data.promoCode.size() <= 24
+        && data.amountUsd is number
+        && data.amountUsd <= 500
+        && (
+          (data.planTier == 'pro_monthly' && data.amountUsd >= (data.promoCode == '' ? 2.99 : 2.39))
+          || (data.planTier == 'pro_annual' && data.amountUsd >= (data.promoCode == '' ? 24.99 : 19.99))
+          || (data.planTier == 'coach_monthly' && data.amountUsd >= (data.promoCode == '' ? 4.49 : 3.59))
+        )
         && data.txReference is string
         && data.txReference.size() >= 4
         && data.txReference.size() <= 80

@@ -904,6 +904,7 @@ export function ProMembershipModal({
   };
 
   const handleExportCsv = () => {
+    if (!isPro) return;
     const csv = buildFitnessCsvExport(workoutHistory, meals, weightUnit);
     const todayIso = new Date().toISOString().slice(0, 10);
     downloadCsvFile(`strength-and-fitness-export-${todayIso}.csv`, csv);
@@ -2597,7 +2598,7 @@ export function ProMembershipModal({
                 )}
 
                 <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
-                  {!submittedTransfer && (
+                  {!submittedTransfer && isPro && (
                     <button
                       type="button"
                       onClick={handleExportCsv}

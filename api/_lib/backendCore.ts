@@ -124,6 +124,7 @@ export interface PaymentBackendDeps {
     uid: string;
     tier: 'pro_monthly' | 'coach_monthly';
     billingEmail?: string;
+    verifiedEmail?: string;
     receiptId: string;
   }) => Promise<
     | { ok: true; subscription: SubscriptionRecord }
@@ -1042,6 +1043,7 @@ export async function createCheckoutSessionPayload(
       uid: auth.uid,
       tier: effectiveTier,
       billingEmail,
+      verifiedEmail: auth.email || undefined,
       receiptId: buildReceiptId(
         effectiveTier === 'coach_monthly' ? 'COACHTRIAL' : 'TRIAL'
       ),
