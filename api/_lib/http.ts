@@ -316,11 +316,7 @@ export async function readJsonBody(
   | { ok: false; response: Response }
 > {
   const contentType = (request.headers.get('content-type') ?? '').toLowerCase();
-  if (
-    contentType &&
-    !contentType.includes('application/json') &&
-    !contentType.includes('text/plain')
-  ) {
+  if (contentType && !contentType.includes('application/json')) {
     return {
       ok: false,
       response: jsonResponse(

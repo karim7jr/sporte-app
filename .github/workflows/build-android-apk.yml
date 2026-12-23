@@ -41,6 +41,36 @@ jobs:
       - name: Install Bubblewrap CLI
         run: npm install -g @bubblewrap/cli
 
+      - name: Verify Play Store Compliance Pre-Flight (versions, icons, assetlinks)
+        run: |
+          node -e '
+            const fs = require("fs");
+            const appVersionSrc = fs.readFileSync("src/domain/appVersion.ts", "utf8");
+            const verMatch = appVersionSrc.match(/APP_VERSION\s*=\s*[\x27"]([^"\x27]+)[\x27"]/);
+            const codeMatch = appVersionSrc.match(/APP_BUILD_CODE\s*=\s*(\d+)/);
+            if (!verMatch || !codeMatch) throw new Error("Missing APP_VERSION or APP_BUILD_CODE");
+            const twa = JSON.parse(fs.readFileSync("android-apk/twa-manifest.json", "utf8"));
+            if (twa.appVersionName !== verMatch[1]) {
+              throw new Error(`Version mismatch: twa=${twa.appVersionName}, app=${verMatch[1]}`);
+            }
+            if (Number(twa.appVersionCode) !== Number(codeMatch[1])) {
+              throw new Error(`BuildCode mismatch: twa=${twa.appVersionCode}, app=${codeMatch[1]}`);
+            }
+            const requiredFiles = [
+              "public/pwa-192x192.png",
+              "public/pwa-512x512.png",
+              "public/pwa-maskable-512x512.png",
+              "public/play-store-feature.png",
+              "public/.well-known/assetlinks.json"
+            ];
+            for (const f of requiredFiles) {
+              if (!fs.existsSync(f) || fs.statSync(f).size === 0) {
+                throw new Error(`Missing or empty Play Store required file: ${f}`);
+              }
+            }
+            console.log(`Pre-flight OK: ${twa.packageId} v${twa.appVersionName} (${twa.appVersionCode})`);
+          '
+
       - name: Prepare Android Release Keystore
         working-directory: android-apk
         env:
@@ -56,6 +86,7 @@ jobs:
             fi
             echo "${ANDROID_KEYSTORE_BASE64}" | base64 --decode > strength-fitness-release.keystore
           else
+            echo "::warning::ANDROID_KEYSTORE_BASE64 secret not set — generating an ephemeral keystore suitable only for testing, NOT Google Play updates."
             EPHEMERAL_PASS=$(openssl rand -hex 16)
             echo "::add-mask::${EPHEMERAL_PASS}"
             echo "KEYSTORE_PASSWORD=${EPHEMERAL_PASS}" >> "$GITHUB_ENV"
@@ -85,11 +116,21 @@ jobs:
             "androidSdkPath": "${ANDROID_HOME:-${ANDROID_SDK_ROOT}}"
           }
           EOF
+          SHA256=$(keytool -list -v -keystore strength-fitness-release.keystore -alias "${KEYSTORE_ALIAS}" -storepass "${BUBBLEWRAP_KEYSTORE_PASSWORD}" | grep -m1 "SHA256:" | sed 's/.*SHA256:[[:space:]]*//')
+          export BUILD_KEY_SHA256="${SHA256}"
           node -e '
             const fs = require("fs");
             const p = "twa-manifest.json";
             const m = JSON.parse(fs.readFileSync(p, "utf8"));
             if (process.env.KEYSTORE_ALIAS) m.signingKey.alias = process.env.KEYSTORE_ALIAS;
+            const sha = (process.env.BUILD_KEY_SHA256 || "").trim();
+            if (sha) {
+              const existing = Array.isArray(m.fingerprints) ? m.fingerprints : [];
+              if (!existing.some((f) => f && f.value === sha)) {
+                existing.push({ name: "ci-build-key", value: sha });
+              }
+              m.fingerprints = existing;
+            }
             fs.writeFileSync(p, JSON.stringify(m, null, 2) + "\n");
           '
           npx --yes @bubblewrap/cli build --skipPwaValidation < /dev/null
@@ -98,14 +139,20 @@ jobs:
         working-directory: android-apk
         run: |
           mkdir -p ../public/downloads
-          if [ -f app-release-bundle.aab ]; then
+          if [ -s app-release-bundle.aab ]; then
             cp app-release-bundle.aab Strength-and-fitness-PlayStore.aab
           else
-            echo "Error: app-release-bundle.aab was not produced by Bubblewrap."
+            echo "Error: app-release-bundle.aab was not produced or is empty."
             exit 1
           fi
-          cp app-release-signed.apk Strength-and-fitness.apk
-          cp app-release-signed.apk ../public/downloads/Strength-and-fitness.apk
+          if [ -s app-release-signed.apk ]; then
+            cp app-release-signed.apk Strength-and-fitness.apk
+            cp app-release-signed.apk ../public/downloads/Strength-and-fitness.apk
+          else
+            echo "Error: app-release-signed.apk was not produced or is empty."
+            exit 1
+          fi
+          ls -lh Strength-and-fitness-PlayStore.aab Strength-and-fitness.apk
 
       - name: Print SHA-256 fingerprint for Google Play & Asset Links
         working-directory: android-apk

@@ -29,6 +29,24 @@ import {
   resolveAdminSupportTicket,
   SupportTicketDoc,
 } from '../firebase/supportAndGiftsService';
+import { clearFormDraft, loadFormDraft, saveFormDraft } from '../utils/digits';
+
+const SUPPORT_DRAFT_KEY = 'sf_support_draft_v1';
+
+interface SupportDraft {
+  category: SupportTicketCategory;
+  senderName: string;
+  contactEmail: string;
+  subject: string;
+  message: string;
+}
+
+interface SupportFieldErrors {
+  name?: string;
+  email?: string;
+  subject?: string;
+  message?: string;
+}
 
 interface SupportModalProps {
   isOpen: boolean;
@@ -79,8 +97,12 @@ export function SupportModal({
   const [contactEmail, setContactEmail] = useState(firebaseUser?.email ?? '');
   const [subject, setSubject] = useState(defaultSubject);
   const [message, setMessage] = useState('');
+  const [fieldErrors, setFieldErrors] = useState<SupportFieldErrors>({});
   const [formError, setFormError] = useState<string | null>(null);
+  const [draftRestored, setDraftRestored] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const submittingRef = useRef(false);
+  const busyAdminTicketIdsRef = useRef<Set<string>>(new Set());
   const [submittedTicket, setSubmittedTicket] = useState<{
     ticketId: string;
     subject: string;
@@ -92,45 +114,50 @@ export function SupportModal({
 
   const [myTickets, setMyTickets] = useState<SupportTicketDoc[]>([]);
   const [loadingMyTickets, setLoadingMyTickets] = useState(false);
+  const [myTicketsError, setMyTicketsError] = useState<string | null>(null);
 
   const [adminTickets, setAdminTickets] = useState<SupportTicketDoc[]>([]);
   const [adminCursor, setAdminCursor] =
     useState<QueryDocumentSnapshot<DocumentData> | null>(null);
   const [adminHasMore, setAdminHasMore] = useState(false);
   const [loadingAdminTickets, setLoadingAdminTickets] = useState(false);
+  const [adminTicketsError, setAdminTicketsError] = useState<string | null>(null);
   const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
   const [savingReplyId, setSavingReplyId] = useState<string | null>(null);
 
   const loadMyTickets = useCallback(async () => {
     if (!firebaseUser) {
       setMyTickets([]);
+      setMyTicketsError(null);
       return;
     }
     setLoadingMyTickets(true);
+    setMyTicketsError(null);
     try {
       const items = await listUserSupportTickets(firebaseUser.uid);
       setMyTickets(items);
     } catch {
-      // Keep non-fatal if offline
+      setMyTicketsError(s.loadMyTicketsError);
     } finally {
       setLoadingMyTickets(false);
     }
-  }, [firebaseUser]);
+  }, [firebaseUser, s.loadMyTicketsError]);
 
   const loadAdminTickets = useCallback(async () => {
     if (!isAdmin) return;
     setLoadingAdminTickets(true);
+    setAdminTicketsError(null);
     try {
       const page = await listAdminSupportTickets(null);
       setAdminTickets(page.items);
       setAdminCursor(page.lastDoc);
       setAdminHasMore(page.hasMore);
     } catch {
-      // Keep non-fatal
+      setAdminTicketsError(s.loadAdminTicketsError);
     } finally {
       setLoadingAdminTickets(false);
     }
-  }, [isAdmin]);
+  }, [isAdmin, s.loadAdminTicketsError]);
 
   const wasOpenRef = useRef(false);
 
@@ -141,12 +168,44 @@ export function SupportModal({
     }
     if (!wasOpenRef.current) {
       wasOpenRef.current = true;
-      setCategory(defaultCategory);
-      setSubject(defaultSubject);
+      const saved = loadFormDraft<Partial<SupportDraft>>(SUPPORT_DRAFT_KEY);
+      const hasSavedContent = Boolean(
+        saved &&
+          ((typeof saved.subject === 'string' && saved.subject.trim()) ||
+            (typeof saved.message === 'string' && saved.message.trim()))
+      );
+      setCategory(saved?.category ?? defaultCategory);
+      setSubject(defaultSubject || saved?.subject || '');
+      setMessage(saved?.message ?? '');
+      if (saved?.senderName) {
+        setSenderName((prev) => prev || saved.senderName || '');
+      }
+      if (saved?.contactEmail) {
+        setContactEmail((prev) => prev || saved.contactEmail || '');
+      }
+      setDraftRestored(hasSavedContent);
+      setFieldErrors({});
       setFormError(null);
       setSubmittedTicket(null);
     }
   }, [isOpen, defaultCategory, defaultSubject]);
+
+  // Auto-save ticket draft so users never lose typed details on accidental close or reload
+  useEffect(() => {
+    if (!isOpen || submittedTicket) return;
+    const hasAnyInput = Boolean(
+      subject.trim() || message.trim() || senderName.trim() || contactEmail.trim()
+    );
+    if (!hasAnyInput) return;
+    const draft: SupportDraft = {
+      category,
+      senderName,
+      contactEmail,
+      subject,
+      message,
+    };
+    saveFormDraft(SUPPORT_DRAFT_KEY, draft);
+  }, [isOpen, submittedTicket, category, senderName, contactEmail, subject, message]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -188,6 +247,7 @@ export function SupportModal({
 
   const handleSubmitTicket = async (e: FormEvent) => {
     e.preventDefault();
+    if (submittingRef.current || isSubmitting) return;
     setFormError(null);
 
     const cleanName = senderName.trim();
@@ -195,16 +255,25 @@ export function SupportModal({
     const cleanSubject = subject.trim();
     const cleanMessage = message.trim();
 
-    if (
-      !cleanName ||
-      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail) ||
-      cleanSubject.length < 2 ||
-      cleanMessage.length < 5
-    ) {
-      setFormError(s.validationError);
+    const nextFieldErrors: SupportFieldErrors = {};
+    if (!cleanName) {
+      nextFieldErrors.name = s.fieldErrors.name;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      nextFieldErrors.email = s.fieldErrors.email;
+    }
+    if (cleanSubject.length < 2) {
+      nextFieldErrors.subject = s.fieldErrors.subject;
+    }
+    if (cleanMessage.length < 5) {
+      nextFieldErrors.message = s.fieldErrors.message;
+    }
+    setFieldErrors(nextFieldErrors);
+    if (Object.keys(nextFieldErrors).length > 0) {
       return;
     }
 
+    submittingRef.current = true;
     setIsSubmitting(true);
     try {
       let ticketId = '';
@@ -234,6 +303,9 @@ export function SupportModal({
         ticketId = res.ticketId;
       }
 
+      clearFormDraft(SUPPORT_DRAFT_KEY);
+      setDraftRestored(false);
+      setFieldErrors({});
       setSubmittedTicket({
         ticketId,
         subject: cleanSubject,
@@ -249,6 +321,7 @@ export function SupportModal({
         err instanceof Error && err.message ? err.message : s.validationError
       );
     } finally {
+      submittingRef.current = false;
       setIsSubmitting(false);
     }
   };
@@ -256,13 +329,14 @@ export function SupportModal({
   const handleLoadMoreAdmin = async () => {
     if (!adminCursor || loadingAdminTickets) return;
     setLoadingAdminTickets(true);
+    setAdminTicketsError(null);
     try {
       const next = await listAdminSupportTickets(adminCursor);
       setAdminTickets((prev) => [...prev, ...next.items]);
       setAdminCursor(next.lastDoc);
       setAdminHasMore(next.hasMore);
     } catch {
-      // Ignore transient errors
+      setAdminTicketsError(s.loadAdminTicketsError);
     } finally {
       setLoadingAdminTickets(false);
     }
@@ -272,6 +346,8 @@ export function SupportModal({
     ticket: SupportTicketDoc,
     nextStatus: 'open' | 'resolved'
   ) => {
+    if (busyAdminTicketIdsRef.current.has(ticket.ticketId)) return;
+    busyAdminTicketIdsRef.current.add(ticket.ticketId);
     const replyText = (replyDrafts[ticket.ticketId] ?? ticket.adminReply).trim();
     setSavingReplyId(ticket.ticketId);
     // Optimistic update
@@ -285,9 +361,10 @@ export function SupportModal({
     try {
       await resolveAdminSupportTicket(ticket.ticketId, nextStatus, replyText);
     } catch {
-      // Reload if failed
+      setAdminTicketsError(s.loadAdminTicketsError);
       void loadAdminTickets();
     } finally {
+      busyAdminTicketIdsRef.current.delete(ticket.ticketId);
       setSavingReplyId(null);
     }
   };
@@ -314,7 +391,7 @@ export function SupportModal({
       onClick={onClose}
     >
       <div
-        className="animate-modal-pop w-full sm:max-w-3xl bg-white border border-slate-200 dm-modal rounded-t-3xl sm:rounded-2xl shadow-2xl overflow-hidden max-h-[92vh] flex flex-col"
+        className="animate-modal-pop w-full sm:max-w-3xl bg-white border border-slate-200 dm-modal rounded-t-3xl sm:rounded-2xl shadow-2xl overflow-hidden max-h-[92dvh] flex flex-col"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="sm:hidden w-10 h-1.5 bg-slate-300 dark:bg-slate-600 rounded-full mx-auto mt-3 shrink-0" />
@@ -347,7 +424,7 @@ export function SupportModal({
         </div>
 
         {/* Scrollable Content */}
-        <div className="p-5 sm:p-6 overflow-y-auto space-y-6">
+        <div className="p-5 sm:p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] scroll-pb-28 overflow-y-auto space-y-6">
           {/* Direct Channels */}
           <section className="rounded-2xl border border-teal-200 dark:border-teal-800/70 bg-teal-50/60 dark:bg-[#10252b] p-4 sm:p-5 space-y-3">
             <h4 className="text-xs font-bold uppercase tracking-wide text-teal-800 dark:text-teal-300">
@@ -449,11 +526,19 @@ export function SupportModal({
           ) : (
             <form
               onSubmit={handleSubmitTicket}
+              noValidate
               className="rounded-2xl border border-slate-200 bg-white dm-card p-4 sm:p-5 space-y-4"
             >
-              <h4 className="text-sm font-bold text-slate-900 dark:text-slate-100">
-                {s.formTitle}
-              </h4>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h4 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+                  {s.formTitle}
+                </h4>
+                {draftRestored && (
+                  <span className="text-[11px] font-medium text-teal-700 dark:text-teal-300">
+                    {s.draftRestoredHint}
+                  </span>
+                )}
+              </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div className="space-y-1">
@@ -467,11 +552,31 @@ export function SupportModal({
                     id="sup-name"
                     type="text"
                     value={senderName}
-                    onChange={(e) => setSenderName(e.target.value)}
+                    aria-invalid={Boolean(fieldErrors.name)}
+                    aria-describedby={fieldErrors.name ? 'sup-name-err' : undefined}
+                    onChange={(e) => {
+                      setSenderName(e.target.value);
+                      if (fieldErrors.name) {
+                        setFieldErrors((prev) => ({ ...prev, name: undefined }));
+                      }
+                    }}
                     placeholder={s.namePlaceholder}
                     maxLength={80}
-                    className="w-full min-h-[44px] px-3 rounded-xl border border-slate-200 bg-slate-50 dm-input text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500"
+                    className={`w-full min-h-[44px] px-3 rounded-xl border bg-slate-50 dm-input text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500 ${
+                      fieldErrors.name
+                        ? 'border-rose-400 dark:border-rose-500'
+                        : 'border-slate-200'
+                    }`}
                   />
+                  {fieldErrors.name && (
+                    <p
+                      id="sup-name-err"
+                      role="alert"
+                      className="text-[11px] font-medium text-rose-600 dark:text-rose-400"
+                    >
+                      {fieldErrors.name}
+                    </p>
+                  )}
                 </div>
                 <div className="space-y-1">
                   <label
@@ -484,12 +589,32 @@ export function SupportModal({
                     id="sup-email"
                     type="email"
                     value={contactEmail}
-                    onChange={(e) => setContactEmail(e.target.value)}
+                    aria-invalid={Boolean(fieldErrors.email)}
+                    aria-describedby={fieldErrors.email ? 'sup-email-err' : undefined}
+                    onChange={(e) => {
+                      setContactEmail(e.target.value);
+                      if (fieldErrors.email) {
+                        setFieldErrors((prev) => ({ ...prev, email: undefined }));
+                      }
+                    }}
                     placeholder={s.emailPlaceholder}
                     dir="ltr"
                     maxLength={254}
-                    className="w-full min-h-[44px] px-3 rounded-xl border border-slate-200 bg-slate-50 dm-input text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500"
+                    className={`w-full min-h-[44px] px-3 rounded-xl border bg-slate-50 dm-input text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500 ${
+                      fieldErrors.email
+                        ? 'border-rose-400 dark:border-rose-500'
+                        : 'border-slate-200'
+                    }`}
                   />
+                  {fieldErrors.email && (
+                    <p
+                      id="sup-email-err"
+                      role="alert"
+                      className="text-[11px] font-medium text-rose-600 dark:text-rose-400"
+                    >
+                      {fieldErrors.email}
+                    </p>
+                  )}
                 </div>
               </div>
 
@@ -526,11 +651,31 @@ export function SupportModal({
                     id="sup-subject"
                     type="text"
                     value={subject}
-                    onChange={(e) => setSubject(e.target.value)}
+                    aria-invalid={Boolean(fieldErrors.subject)}
+                    aria-describedby={fieldErrors.subject ? 'sup-subject-err' : undefined}
+                    onChange={(e) => {
+                      setSubject(e.target.value);
+                      if (fieldErrors.subject) {
+                        setFieldErrors((prev) => ({ ...prev, subject: undefined }));
+                      }
+                    }}
                     placeholder={s.subjectPlaceholder}
                     maxLength={120}
-                    className="w-full min-h-[44px] px-3 rounded-xl border border-slate-200 bg-slate-50 dm-input text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500"
+                    className={`w-full min-h-[44px] px-3 rounded-xl border bg-slate-50 dm-input text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500 ${
+                      fieldErrors.subject
+                        ? 'border-rose-400 dark:border-rose-500'
+                        : 'border-slate-200'
+                    }`}
                   />
+                  {fieldErrors.subject && (
+                    <p
+                      id="sup-subject-err"
+                      role="alert"
+                      className="text-[11px] font-medium text-rose-600 dark:text-rose-400"
+                    >
+                      {fieldErrors.subject}
+                    </p>
+                  )}
                 </div>
               </div>
 
@@ -545,11 +690,31 @@ export function SupportModal({
                   id="sup-message"
                   rows={4}
                   value={message}
-                  onChange={(e) => setMessage(e.target.value)}
+                  aria-invalid={Boolean(fieldErrors.message)}
+                  aria-describedby={fieldErrors.message ? 'sup-message-err' : undefined}
+                  onChange={(e) => {
+                    setMessage(e.target.value);
+                    if (fieldErrors.message) {
+                      setFieldErrors((prev) => ({ ...prev, message: undefined }));
+                    }
+                  }}
                   placeholder={s.messagePlaceholder}
                   maxLength={1500}
-                  className="w-full p-3 rounded-xl border border-slate-200 bg-slate-50 dm-input text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500 resize-y"
+                  className={`w-full p-3 rounded-xl border bg-slate-50 dm-input text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500 resize-y ${
+                    fieldErrors.message
+                      ? 'border-rose-400 dark:border-rose-500'
+                      : 'border-slate-200'
+                  }`}
                 />
+                {fieldErrors.message && (
+                  <p
+                    id="sup-message-err"
+                    role="alert"
+                    className="text-[11px] font-medium text-rose-600 dark:text-rose-400"
+                  >
+                    {fieldErrors.message}
+                  </p>
+                )}
               </div>
 
               {formError && (
@@ -582,6 +747,19 @@ export function SupportModal({
                 <div className="space-y-2.5">
                   <div className="h-16 rounded-xl bg-slate-100 dark:bg-[#1a2435] animate-pulse" />
                   <div className="h-16 rounded-xl bg-slate-100 dark:bg-[#1a2435] animate-pulse" />
+                </div>
+              ) : myTicketsError ? (
+                <div className="rounded-xl border border-rose-200 dark:border-rose-900/70 bg-rose-50 dark:bg-rose-950/40 px-3.5 py-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <p className="font-medium text-rose-700 dark:text-rose-300">
+                    {myTicketsError}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => void loadMyTickets()}
+                    className="min-h-[40px] px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-semibold shrink-0"
+                  >
+                    {s.retryBtn}
+                  </button>
                 </div>
               ) : myTickets.length === 0 ? (
                 <p className="text-xs text-slate-500 dark:text-slate-400">
@@ -645,16 +823,31 @@ export function SupportModal({
                 </div>
               </div>
 
+              {adminTicketsError && (
+                <div className="rounded-xl border border-rose-200 dark:border-rose-900/70 bg-rose-50 dark:bg-rose-950/40 px-3.5 py-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <p className="font-medium text-rose-700 dark:text-rose-300">
+                    {adminTicketsError}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => void loadAdminTickets()}
+                    className="min-h-[40px] px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-semibold shrink-0"
+                  >
+                    {s.retryBtn}
+                  </button>
+                </div>
+              )}
+
               {loadingAdminTickets && adminTickets.length === 0 ? (
                 <div className="space-y-2.5">
                   <div className="h-24 rounded-xl bg-white/70 dark:bg-[#162132] animate-pulse" />
                   <div className="h-24 rounded-xl bg-white/70 dark:bg-[#162132] animate-pulse" />
                 </div>
-              ) : adminTickets.length === 0 ? (
+              ) : adminTickets.length === 0 && !adminTicketsError ? (
                 <p className="text-xs text-slate-500 dark:text-slate-400">
                   {s.adminEmpty}
                 </p>
-              ) : (
+              ) : adminTickets.length > 0 ? (
                 <div className="space-y-3">
                   {adminTickets.map((ticket) => {
                     const draft = replyDrafts[ticket.ticketId] ?? ticket.adminReply;
@@ -751,7 +944,7 @@ export function SupportModal({
                     </button>
                   )}
                 </div>
-              )}
+              ) : null}
             </section>
           )}
         </div>

@@ -24,6 +24,11 @@ import { getStrings } from '../domain/i18n';
 import { formatEpochDay, getLocalEpochDay } from '../domain/nutrition';
 import { ProgressionEngine } from '../domain/progressionEngine';
 import {
+  filterLocalizedNumericInput,
+  parseLocalizedFloat,
+  parseLocalizedInt,
+} from '../utils/digits';
+import {
   Exercise,
   Gender,
   Language,
@@ -654,15 +659,17 @@ export function WorkoutTab({
                       />
 
                       <input
-                        type="number"
-                        min={0}
+                        type="text"
                         inputMode="numeric"
+                        dir="ltr"
                         value={set.reps}
-                        onChange={(e) =>
+                        onChange={(e) => {
+                          const filtered = filterLocalizedNumericInput(e.target.value, false);
+                          const parsed = parseLocalizedInt(filtered);
                           onUpdateSet(sessionEx.exercise.id, set.index, {
-                            reps: Math.max(0, parseInt(e.target.value, 10) || 0),
-                          })
-                        }
+                            reps: Number.isFinite(parsed) && parsed >= 0 ? parsed : 0,
+                          });
+                        }}
                         className="col-span-3 min-h-[44px] px-2 rounded-lg border border-slate-200 bg-white dm-well text-sm font-mono tabular-nums text-center text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500"
                       />
 
@@ -977,24 +984,23 @@ function SetWeightInput({
 
   return (
     <input
-      type="number"
-      step="0.5"
-      min={0}
+      type="text"
       inputMode="decimal"
+      dir="ltr"
       value={draft}
       onFocus={() => setFocused(true)}
       onBlur={() => {
         setFocused(false);
-        const parsed = parseFloat(draft);
+        const parsed = parseLocalizedFloat(draft);
         const safeVal = Number.isFinite(parsed) && parsed >= 0 ? parsed : 0;
         const kg = fromDisplayWeight(safeVal, unit);
         onCommitKg(kg);
         setDraft(formatWeightNumber(kg, unit, 1));
       }}
       onChange={(e) => {
-        const next = e.target.value;
+        const next = filterLocalizedNumericInput(e.target.value, true);
         setDraft(next);
-        const parsed = parseFloat(next);
+        const parsed = parseLocalizedFloat(next);
         if (Number.isFinite(parsed) && parsed >= 0) {
           onCommitKg(fromDisplayWeight(parsed, unit));
         } else if (next === '') {
@@ -1024,16 +1030,14 @@ function SetRpeInput({
 
   return (
     <input
-      type="number"
-      step="0.5"
-      min={5}
-      max={10}
+      type="text"
       inputMode="decimal"
+      dir="ltr"
       value={draft}
       onFocus={() => setFocused(true)}
       onBlur={() => {
         setFocused(false);
-        const parsed = parseFloat(draft);
+        const parsed = parseLocalizedFloat(draft);
         const clamped = Number.isFinite(parsed)
           ? Math.min(10, Math.max(5, parsed))
           : 8;
@@ -1041,9 +1045,9 @@ function SetRpeInput({
         setDraft(String(clamped));
       }}
       onChange={(e) => {
-        const next = e.target.value;
+        const next = filterLocalizedNumericInput(e.target.value, true);
         setDraft(next);
-        const parsed = parseFloat(next);
+        const parsed = parseLocalizedFloat(next);
         if (Number.isFinite(parsed) && parsed >= 5 && parsed <= 10) {
           onCommitRpe(parsed);
         }

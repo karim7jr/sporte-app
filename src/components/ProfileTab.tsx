@@ -28,6 +28,26 @@ import {
 } from '../domain/units';
 import { UnitToggle } from './UnitToggle';
 import { lazyWithRetry } from '../utils/lazyWithRetry';
+import {
+  clearFormDraft,
+  filterLocalizedNumericInput,
+  loadFormDraft,
+  parseLocalizedFloat,
+  parseLocalizedInt,
+  saveFormDraft,
+} from '../utils/digits';
+
+const PROFILE_DRAFT_KEY = 'sf_profile_draft_v1';
+
+interface ProfileDraft {
+  gender: Gender;
+  age: string;
+  weightInput: string;
+  heightCm: string;
+  activity: ActivityLevel;
+  goal: Goal;
+  weightUnit: WeightUnit;
+}
 
 const NutritionGuideSection = lazyWithRetry(() =>
   import('./NutritionGuideSection').then((m) => ({
@@ -88,16 +108,40 @@ export function ProfileTab({
     onChangeSection?.(next);
   };
 
-  const [gender, setGender] = useState<Gender>(profile?.gender ?? Gender.MALE);
-  const [age, setAge] = useState<string>(String(profile?.age ?? 28));
-  const [weightInput, setWeightInput] = useState<string>(() =>
-    formatWeightNumber(profile?.weightKg ?? 75, weightUnit, 1)
+  const initialDraft = useMemo(
+    () => loadFormDraft<Partial<ProfileDraft>>(PROFILE_DRAFT_KEY),
+    []
   );
-  const [heightCm, setHeightCm] = useState<string>(String(profile?.heightCm ?? 178));
+
+  const [gender, setGender] = useState<Gender>(
+    initialDraft?.gender ?? profile?.gender ?? Gender.MALE
+  );
+  const [age, setAge] = useState<string>(
+    typeof initialDraft?.age === 'string' && initialDraft.age
+      ? initialDraft.age
+      : String(profile?.age ?? 28)
+  );
+  const [weightInput, setWeightInput] = useState<string>(() => {
+    if (
+      typeof initialDraft?.weightInput === 'string' &&
+      initialDraft.weightInput &&
+      initialDraft.weightUnit === weightUnit
+    ) {
+      return initialDraft.weightInput;
+    }
+    return formatWeightNumber(profile?.weightKg ?? 75, weightUnit, 1);
+  });
+  const [heightCm, setHeightCm] = useState<string>(
+    typeof initialDraft?.heightCm === 'string' && initialDraft.heightCm
+      ? initialDraft.heightCm
+      : String(profile?.heightCm ?? 178)
+  );
   const [activity, setActivity] = useState<ActivityLevel>(
-    profile?.activity ?? ActivityLevel.MODERATE
+    initialDraft?.activity ?? profile?.activity ?? ActivityLevel.MODERATE
   );
-  const [goal, setGoal] = useState<Goal>(profile?.goal ?? Goal.MAINTAIN);
+  const [goal, setGoal] = useState<Goal>(
+    initialDraft?.goal ?? profile?.goal ?? Goal.MAINTAIN
+  );
   const [errors, setErrors] = useState<ProfileValidationErrors>({});
   const [savedNotice, setSavedNotice] = useState(false);
 
@@ -110,8 +154,31 @@ export function ProfileTab({
   const [autoError, setAutoError] = useState<string | null>(null);
   const [autoAppliedNotice, setAutoAppliedNotice] = useState(false);
 
+  const [draftRestored, setDraftRestored] = useState<boolean>(() =>
+    Boolean(
+      initialDraft?.age ||
+        initialDraft?.weightInput ||
+        initialDraft?.heightCm
+    )
+  );
   const savedTimerRef = useRef<number | null>(null);
   const autoTimerRef = useRef<number | null>(null);
+  const isDirtyRef = useRef(false);
+  const submittingProfileRef = useRef(false);
+  const applyingAutoRef = useRef(false);
+
+  useEffect(() => {
+    if (!isDirtyRef.current) return;
+    saveFormDraft<ProfileDraft>(PROFILE_DRAFT_KEY, {
+      gender,
+      age,
+      weightInput,
+      heightCm,
+      activity,
+      goal,
+      weightUnit,
+    });
+  }, [gender, age, weightInput, heightCm, activity, goal, weightUnit]);
 
   useEffect(() => {
     return () => {
@@ -130,7 +197,7 @@ export function ProfileTab({
     if (prevUnit === weightUnit) return;
     prevUnitRef.current = weightUnit;
     setWeightInput((curr) => {
-      const parsed = parseFloat(curr);
+      const parsed = parseLocalizedFloat(curr);
       if (!Number.isFinite(parsed) || parsed <= 0) {
         return formatWeightNumber(profile?.weightKg ?? 75, weightUnit, 1);
       }
@@ -139,13 +206,16 @@ export function ProfileTab({
     });
   }, [weightUnit, profile?.weightKg]);
 
-  const parsedAutoCalories = parseInt(autoCalories, 10);
+  const parsedAutoCalories = parseLocalizedInt(autoCalories);
   const isValidAutoCalories =
     Number.isFinite(parsedAutoCalories) &&
     parsedAutoCalories >= 800 &&
     parsedAutoCalories <= 10000;
 
-  const parsedFormWeightKg = fromDisplayWeight(parseFloat(weightInput), weightUnit);
+  const parsedFormWeightKg = fromDisplayWeight(
+    parseLocalizedFloat(weightInput),
+    weightUnit
+  );
   const effectiveAutoWeightKg =
     Number.isFinite(parsedFormWeightKg) &&
     parsedFormWeightKg >= 30 &&
@@ -165,10 +235,10 @@ export function ProfileTab({
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
-    const parsedAge = parseInt(age, 10);
-    const rawWeight = parseFloat(weightInput);
+    const parsedAge = parseLocalizedInt(age);
+    const rawWeight = parseLocalizedFloat(weightInput);
     const parsedWeightKg = fromDisplayWeight(rawWeight, weightUnit);
-    const parsedHeight = parseFloat(heightCm);
+    const parsedHeight = parseLocalizedFloat(heightCm);
 
     const validationErrors = ProfileValidator.validate(
       parsedAge,
@@ -191,36 +261,49 @@ export function ProfileTab({
     const target = NutritionCalculator.dailyTarget(tdee, goal);
     const macros = MacroCalculator.split(target, parsedWeightKg, goal);
 
-    onSaveProfile({
-      gender,
-      age: parsedAge,
-      weightKg: Number(parsedWeightKg.toFixed(2)),
-      heightCm: parsedHeight,
-      activity,
-      goal,
-      bmr: Math.round(bmr),
-      tdee: Math.round(tdee),
-      targetKcal: Math.round(target),
-      proteinG: macros.proteinG,
-      fatG: macros.fatG,
-      carbsG: macros.carbsG,
-      updatedAt: Date.now(),
-    });
-    setAutoCalories(String(Math.round(target)));
-    setAutoActivity(activity);
-    setSavedNotice(true);
-    if (savedTimerRef.current !== null) {
-      window.clearTimeout(savedTimerRef.current);
+    if (submittingProfileRef.current) return;
+    submittingProfileRef.current = true;
+    try {
+      onSaveProfile({
+        gender,
+        age: parsedAge,
+        weightKg: Number(parsedWeightKg.toFixed(2)),
+        heightCm: parsedHeight,
+        activity,
+        goal,
+        bmr: Math.round(bmr),
+        tdee: Math.round(tdee),
+        targetKcal: Math.round(target),
+        proteinG: macros.proteinG,
+        fatG: macros.fatG,
+        carbsG: macros.carbsG,
+        updatedAt: Date.now(),
+      });
+      clearFormDraft(PROFILE_DRAFT_KEY);
+      isDirtyRef.current = false;
+      setDraftRestored(false);
+      setAutoCalories(String(Math.round(target)));
+      setAutoActivity(activity);
+      setSavedNotice(true);
+      if (savedTimerRef.current !== null) {
+        window.clearTimeout(savedTimerRef.current);
+      }
+      savedTimerRef.current = window.setTimeout(() => setSavedNotice(false), 3500);
+    } finally {
+      window.setTimeout(() => {
+        submittingProfileRef.current = false;
+      }, 250);
     }
-    savedTimerRef.current = window.setTimeout(() => setSavedNotice(false), 3500);
   };
 
   const handleApplyAutoMacros = () => {
+    if (applyingAutoRef.current) return;
     if (!isValidAutoCalories) {
       setAutoError(t.macroAuto.caloriesError);
       setAutoAppliedNotice(false);
       return;
     }
+    applyingAutoRef.current = true;
     setAutoError(null);
 
     if (profile) {
@@ -234,13 +317,15 @@ export function ProfileTab({
         updatedAt: Date.now(),
       });
     } else {
-      const parsedAge = Math.min(90, Math.max(14, parseInt(age, 10) || 28));
-      const rawWeight = parseFloat(weightInput);
+      const parsedAgeRaw = parseLocalizedInt(age);
+      const parsedAge = Math.min(90, Math.max(14, Number.isFinite(parsedAgeRaw) ? parsedAgeRaw : 28));
+      const rawWeight = parseLocalizedFloat(weightInput);
       const safeWeightKg = Math.min(
         300,
         Math.max(30, fromDisplayWeight(Number.isFinite(rawWeight) ? rawWeight : 75, weightUnit))
       );
-      const parsedHeight = Math.min(230, Math.max(120, parseFloat(heightCm) || 178));
+      const parsedHeightRaw = parseLocalizedFloat(heightCm);
+      const parsedHeight = Math.min(230, Math.max(120, Number.isFinite(parsedHeightRaw) ? parsedHeightRaw : 178));
       const bmr = NutritionCalculator.bmr(gender, safeWeightKg, parsedHeight, parsedAge);
       const tdee = NutritionCalculator.tdee(bmr, autoActivity);
 
@@ -270,6 +355,9 @@ export function ProfileTab({
       () => setAutoAppliedNotice(false),
       3500
     );
+    window.setTimeout(() => {
+      applyingAutoRef.current = false;
+    }, 250);
   };
 
   return (
@@ -337,8 +425,14 @@ export function ProfileTab({
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
             <form
               onSubmit={handleSubmit}
-              className="lg:col-span-7 rounded-2xl border border-slate-200 bg-white dm-card p-5 sm:p-6 space-y-5"
+              noValidate
+              className="lg:col-span-7 rounded-2xl border border-slate-200 bg-white dm-card p-5 sm:p-6 space-y-5 scroll-pb-28"
             >
+              {draftRestored && (
+                <p className="text-[11px] font-medium text-teal-700 dark:text-teal-300">
+                  {t.draftRestoredHint}
+                </p>
+              )}
           <div>
             <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">
               {t.gender}
@@ -348,7 +442,10 @@ export function ProfileTab({
                 <button
                   key={g}
                   type="button"
-                  onClick={() => setGender(g)}
+                  onClick={() => {
+                    isDirtyRef.current = true;
+                    setGender(g);
+                  }}
                   className={`min-h-[44px] rounded-lg text-sm font-semibold transition-colors ${
                     gender === g
                       ? 'bg-white text-slate-900 shadow-sm dm-thumb dark:text-slate-50'
@@ -363,56 +460,111 @@ export function ProfileTab({
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div>
-              <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1.5">
+              <label
+                htmlFor="profile-age"
+                className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1.5"
+              >
                 {t.age}
               </label>
               <input
-                type="number"
+                id="profile-age"
+                type="text"
                 inputMode="numeric"
+                dir="ltr"
                 value={age}
-                onChange={(e) => setAge(e.target.value)}
-                className="w-full min-h-[44px] px-3.5 rounded-xl border border-slate-200 bg-slate-50 dm-input text-sm font-mono tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500"
+                aria-invalid={Boolean(errors.age)}
+                aria-describedby={errors.age ? 'profile-age-err' : undefined}
+                onChange={(e) => {
+                  isDirtyRef.current = true;
+                  setAge(filterLocalizedNumericInput(e.target.value, false));
+                  if (errors.age) setErrors((prev) => ({ ...prev, age: undefined }));
+                }}
+                className={`w-full min-h-[44px] px-3.5 rounded-xl border bg-slate-50 dm-input text-sm font-mono tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500 ${
+                  errors.age
+                    ? 'border-rose-400 dark:border-rose-500'
+                    : 'border-slate-200'
+                }`}
               />
               {errors.age && (
-                <p className="mt-1 text-xs text-rose-600 dark:text-rose-400">
+                <p
+                  id="profile-age-err"
+                  role="alert"
+                  className="mt-1 text-xs text-rose-600 dark:text-rose-400"
+                >
                   {t.errors.age_out_of_range}
                 </p>
               )}
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1.5">
+              <label
+                htmlFor="profile-weight"
+                className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1.5"
+              >
                 {t.weight(unitLabel)}
               </label>
               <input
-                type="number"
-                step="0.1"
+                id="profile-weight"
+                type="text"
                 inputMode="decimal"
+                dir="ltr"
                 value={weightInput}
-                onChange={(e) => setWeightInput(e.target.value)}
-                className="w-full min-h-[44px] px-3.5 rounded-xl border border-slate-200 bg-slate-50 dm-input text-sm font-mono tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500"
+                aria-invalid={Boolean(errors.weight)}
+                aria-describedby={errors.weight ? 'profile-weight-err' : undefined}
+                onChange={(e) => {
+                  isDirtyRef.current = true;
+                  setWeightInput(filterLocalizedNumericInput(e.target.value, true));
+                  if (errors.weight) setErrors((prev) => ({ ...prev, weight: undefined }));
+                }}
+                className={`w-full min-h-[44px] px-3.5 rounded-xl border bg-slate-50 dm-input text-sm font-mono tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500 ${
+                  errors.weight
+                    ? 'border-rose-400 dark:border-rose-500'
+                    : 'border-slate-200'
+                }`}
               />
               {errors.weight && (
-                <p className="mt-1 text-xs text-rose-600 dark:text-rose-400">
+                <p
+                  id="profile-weight-err"
+                  role="alert"
+                  className="mt-1 text-xs text-rose-600 dark:text-rose-400"
+                >
                   {t.errors.weight_out_of_range(weightUnit)}
                 </p>
               )}
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1.5">
+              <label
+                htmlFor="profile-height"
+                className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1.5"
+              >
                 {t.height}
               </label>
               <input
-                type="number"
-                step="0.5"
+                id="profile-height"
+                type="text"
                 inputMode="decimal"
+                dir="ltr"
                 value={heightCm}
-                onChange={(e) => setHeightCm(e.target.value)}
-                className="w-full min-h-[44px] px-3.5 rounded-xl border border-slate-200 bg-slate-50 dm-input text-sm font-mono tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500"
+                aria-invalid={Boolean(errors.height)}
+                aria-describedby={errors.height ? 'profile-height-err' : undefined}
+                onChange={(e) => {
+                  isDirtyRef.current = true;
+                  setHeightCm(filterLocalizedNumericInput(e.target.value, true));
+                  if (errors.height) setErrors((prev) => ({ ...prev, height: undefined }));
+                }}
+                className={`w-full min-h-[44px] px-3.5 rounded-xl border bg-slate-50 dm-input text-sm font-mono tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500 ${
+                  errors.height
+                    ? 'border-rose-400 dark:border-rose-500'
+                    : 'border-slate-200'
+                }`}
               />
               {errors.height && (
-                <p className="mt-1 text-xs text-rose-600 dark:text-rose-400">
+                <p
+                  id="profile-height-err"
+                  role="alert"
+                  className="mt-1 text-xs text-rose-600 dark:text-rose-400"
+                >
                   {t.errors.height_out_of_range}
                 </p>
               )}
@@ -574,18 +726,31 @@ export function ProfileTab({
             </label>
             <input
               id="macro-auto-calories"
-              type="number"
-              min={800}
-              max={10000}
-              step={50}
+              type="text"
               inputMode="numeric"
+              dir="ltr"
               value={autoCalories}
+              aria-invalid={Boolean(autoError)}
+              aria-describedby={autoError ? 'macro-auto-calories-err' : undefined}
               onChange={(e) => {
-                setAutoCalories(e.target.value);
+                setAutoCalories(filterLocalizedNumericInput(e.target.value, false));
                 if (autoError) setAutoError(null);
               }}
-              className="w-full min-h-[44px] px-3.5 rounded-xl border border-slate-200 bg-slate-50 dm-input text-sm font-mono tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500"
+              className={`w-full min-h-[44px] px-3.5 rounded-xl border bg-slate-50 dm-input text-sm font-mono tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500 ${
+                autoError
+                  ? 'border-rose-400 dark:border-rose-500'
+                  : 'border-slate-200'
+              }`}
             />
+            {autoError && (
+              <p
+                id="macro-auto-calories-err"
+                role="alert"
+                className="mt-1 text-xs font-medium text-rose-600 dark:text-rose-400"
+              >
+                {autoError}
+              </p>
+            )}
           </div>
 
           <div>
@@ -609,12 +774,6 @@ export function ProfileTab({
             </select>
           </div>
         </div>
-
-        {autoError && (
-          <p className="text-xs font-medium text-rose-600 dark:text-rose-400">
-            {autoError}
-          </p>
-        )}
 
         <div className="pt-4 border-t border-slate-100 dm-divider space-y-4">
           <div className="h-2.5 w-full rounded-full overflow-hidden flex bg-slate-100 dark:bg-[#1a2435]">

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   getRedirectResult,
   GoogleAuthProvider,
@@ -6,7 +6,7 @@ import {
   signInWithRedirect,
   UserCredential,
 } from 'firebase/auth';
-import { AlertTriangle, ArrowLeft, CheckCircle2, LogIn } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, CheckCircle2, LogIn, RefreshCw } from 'lucide-react';
 import { getStrings } from '../domain/i18n';
 import { Language } from '../domain/types';
 import {
@@ -24,6 +24,7 @@ export function ApkAuthScreen({ lang }: ApkAuthScreenProps) {
   const t = strings.coach;
   const [status, setStatus] = useState<'idle' | 'signing' | 'success' | 'error'>('idle');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const signingRef = useRef(false);
 
   const forwardCredential = useCallback(
     async (result: UserCredential) => {
@@ -72,6 +73,8 @@ export function ApkAuthScreen({ lang }: ApkAuthScreenProps) {
   }, [forwardCredential, t.errors]);
 
   const handleContinue = async () => {
+    if (signingRef.current || status === 'signing') return;
+    signingRef.current = true;
     setErrorMsg(null);
     setStatus('signing');
     try {
@@ -94,6 +97,8 @@ export function ApkAuthScreen({ lang }: ApkAuthScreenProps) {
       }
       setStatus('error');
       setErrorMsg(getFriendlyAuthError(err, t.errors, 'signin'));
+    } finally {
+      signingRef.current = false;
     }
   };
 
@@ -106,7 +111,7 @@ export function ApkAuthScreen({ lang }: ApkAuthScreenProps) {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-slate-50 dm-canvas text-slate-900 dark:text-slate-100 p-4">
+    <div className="min-h-dvh flex items-center justify-center bg-slate-50 dm-canvas text-slate-900 dark:text-slate-100 p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
       <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white dm-card p-6 sm:p-8 space-y-6 text-center">
         <div className="flex flex-col items-center gap-3">
           <picture aria-hidden="true">
@@ -153,9 +158,19 @@ export function ApkAuthScreen({ lang }: ApkAuthScreenProps) {
               onClick={() => void handleContinue()}
               className="min-h-[48px] w-full px-6 py-3 rounded-xl bg-teal-700 hover:bg-teal-800 disabled:opacity-60 text-white text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors"
             >
-              <LogIn className="w-4 h-4" />
+              {status === 'signing' ? (
+                <RefreshCw className="w-4 h-4 animate-spin shrink-0" />
+              ) : status === 'error' ? (
+                <RefreshCw className="w-4 h-4 shrink-0" />
+              ) : (
+                <LogIn className="w-4 h-4 shrink-0" />
+              )}
               <span>
-                {status === 'signing' ? t.apkAuthSigningIn : t.apkAuthContinueBtn}
+                {status === 'signing'
+                  ? t.apkAuthSigningIn
+                  : status === 'error'
+                  ? t.errors.retryBtn
+                  : t.apkAuthContinueBtn}
               </span>
             </button>
 

@@ -52,11 +52,24 @@ export function OfflineSyncBanner({
               </p>
             </div>
           </div>
-          {pendingCount > 0 && (
-            <span className="text-xs font-mono font-semibold tabular-nums text-amber-800 dark:text-amber-300 whitespace-nowrap shrink-0">
-              {t.pendingShort(pendingCount)}
-            </span>
-          )}
+          <div className="flex items-center gap-3 shrink-0">
+            {pendingCount > 0 && (
+              <span className="text-xs font-mono font-semibold tabular-nums text-amber-800 dark:text-amber-300 whitespace-nowrap">
+                {t.pendingShort(pendingCount)}
+              </span>
+            )}
+            <button
+              type="button"
+              onClick={onSyncNow}
+              disabled={isSyncing}
+              className="min-h-[44px] px-3.5 py-2 rounded-xl bg-amber-700 hover:bg-amber-800 disabled:opacity-60 text-white text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
+            >
+              <RefreshCw
+                className={`w-3.5 h-3.5 shrink-0 ${isSyncing ? 'animate-spin' : ''}`}
+              />
+              <span>{t.retryConnectionBtn}</span>
+            </button>
+          </div>
         </div>
       </section>
     );

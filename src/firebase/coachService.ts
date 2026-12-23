@@ -549,6 +549,12 @@ export async function sendCoachNote(
 }
 
 export async function deleteCoachNote(traineeId: string, noteId: string): Promise<void> {
+  if (
+    !/^[a-zA-Z0-9_-]{1,128}$/.test(traineeId) ||
+    !/^[a-zA-Z0-9_-]{1,128}$/.test(noteId)
+  ) {
+    throw new Error('Invalid coach note identifier.');
+  }
   const path = `trainee_progress/${traineeId}/coach_notes/${noteId}`;
   try {
     await deleteDoc(doc(db, 'trainee_progress', traineeId, 'coach_notes', noteId));

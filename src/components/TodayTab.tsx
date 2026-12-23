@@ -31,6 +31,31 @@ import { ParsedHealthRecord } from '../domain/healthImport';
 import { getStrings } from '../domain/i18n';
 import { isProPlan } from '../domain/monetization';
 import {
+  clearFormDraft,
+  filterLocalizedNumericInput,
+  loadFormDraft,
+  parseLocalizedFloat,
+  saveFormDraft,
+} from '../utils/digits';
+
+const MEAL_DRAFT_KEY = 'sf_meal_draft_v1';
+
+interface MealDraft {
+  name: string;
+  kcal: string;
+  protein: string;
+  carbs: string;
+  fat: string;
+}
+
+interface MealFieldErrors {
+  name?: string;
+  kcal?: string;
+  protein?: string;
+  carbs?: string;
+  fat?: string;
+}
+import {
   formatEpochDay,
   getLocalEpochDay,
   MAX_DAILY_WATER_ML,
@@ -289,12 +314,24 @@ export function TodayTab({
     }, 60);
   };
 
-  const [mealName, setMealName] = useState('');
-  const [mealKcal, setMealKcal] = useState('');
-  const [mealProtein, setMealProtein] = useState('');
-  const [mealCarbs, setMealCarbs] = useState('');
-  const [mealFat, setMealFat] = useState('');
-  const [mealError, setMealError] = useState<string | null>(null);
+  const initialMealDraftRef = useRef<MealDraft | null>(
+    loadFormDraft<MealDraft>(MEAL_DRAFT_KEY)
+  );
+  const [mealName, setMealName] = useState(initialMealDraftRef.current?.name ?? '');
+  const [mealKcal, setMealKcal] = useState(initialMealDraftRef.current?.kcal ?? '');
+  const [mealProtein, setMealProtein] = useState(initialMealDraftRef.current?.protein ?? '');
+  const [mealCarbs, setMealCarbs] = useState(initialMealDraftRef.current?.carbs ?? '');
+  const [mealFat, setMealFat] = useState(initialMealDraftRef.current?.fat ?? '');
+  const [mealDraftRestored, setMealDraftRestored] = useState(() =>
+    Boolean(
+      initialMealDraftRef.current?.name ||
+        initialMealDraftRef.current?.kcal ||
+        initialMealDraftRef.current?.protein ||
+        initialMealDraftRef.current?.carbs ||
+        initialMealDraftRef.current?.fat
+    )
+  );
+  const [mealFieldErrors, setMealFieldErrors] = useState<MealFieldErrors>({});
 
   const [editingMealId, setEditingMealId] = useState<string | null>(null);
   const [editMealName, setEditMealName] = useState('');
@@ -302,10 +339,28 @@ export function TodayTab({
   const [editMealProtein, setEditMealProtein] = useState('');
   const [editMealCarbs, setEditMealCarbs] = useState('');
   const [editMealFat, setEditMealFat] = useState('');
-  const [editMealError, setEditMealError] = useState<string | null>(null);
+  const [editMealFieldErrors, setEditMealFieldErrors] = useState<MealFieldErrors>({});
 
   const [weightInput, setWeightInput] = useState('');
   const [weightError, setWeightError] = useState<string | null>(null);
+
+  const submittingMealRef = useRef(false);
+  const savingEditMealRef = useRef(false);
+  const submittingWeightRef = useRef(false);
+
+  useEffect(() => {
+    if (mealName || mealKcal || mealProtein || mealCarbs || mealFat) {
+      saveFormDraft<MealDraft>(MEAL_DRAFT_KEY, {
+        name: mealName,
+        kcal: mealKcal,
+        protein: mealProtein,
+        carbs: mealCarbs,
+        fat: mealFat,
+      });
+    } else {
+      clearFormDraft(MEAL_DRAFT_KEY);
+    }
+  }, [mealName, mealKcal, mealProtein, mealCarbs, mealFat]);
 
   const todayMeals = meals
     .filter((m) => m.dateEpochDay === todayEpochDay)
@@ -384,21 +439,19 @@ export function TodayTab({
           fatG?: number;
         };
       }
-    | { ok: false; error: string } => {
+    | { ok: false; fieldErrors: MealFieldErrors } => {
+    const fieldErrors: MealFieldErrors = {};
     const cleanName = rawName.trim();
     if (!cleanName) {
-      return { ok: false, error: t.mealErrorEmpty };
+      fieldErrors.name = t.mealErrorNameEmpty;
     }
+
     const trimmedKcal = rawKcal.trim();
+    const kcal = trimmedKcal ? parseLocalizedFloat(trimmedKcal) : Number.NaN;
     if (!trimmedKcal) {
-      return { ok: false, error: t.mealErrorEmpty };
-    }
-    const kcal = Number(trimmedKcal);
-    if (!Number.isFinite(kcal) || kcal <= 0 || kcal > MAX_MEAL_KCAL) {
-      return {
-        ok: false,
-        error: t.mealErrorKcalRange,
-      };
+      fieldErrors.kcal = t.mealErrorKcalEmpty;
+    } else if (!Number.isFinite(kcal) || kcal <= 0 || kcal > MAX_MEAL_KCAL) {
+      fieldErrors.kcal = t.mealErrorKcalRange;
     }
 
     const parseOptionalMacro = (
@@ -406,7 +459,7 @@ export function TodayTab({
     ): { valid: true; value: number | undefined } | { valid: false } => {
       const trimmed = raw.trim();
       if (!trimmed) return { valid: true, value: undefined };
-      const num = Number(trimmed);
+      const num = parseLocalizedFloat(trimmed);
       if (!Number.isFinite(num) || num < 0 || num > MAX_MEAL_MACRO_G) {
         return { valid: false };
       }
@@ -417,8 +470,18 @@ export function TodayTab({
     const p = parseOptionalMacro(rawProtein);
     const c = parseOptionalMacro(rawCarbs);
     const f = parseOptionalMacro(rawFat);
-    if (!p.valid || !c.valid || !f.valid) {
-      return { ok: false, error: t.mealErrorMacrosRange };
+    if (!p.valid) fieldErrors.protein = t.mealErrorMacroRangeShort;
+    if (!c.valid) fieldErrors.carbs = t.mealErrorMacroRangeShort;
+    if (!f.valid) fieldErrors.fat = t.mealErrorMacroRangeShort;
+
+    if (
+      fieldErrors.name ||
+      fieldErrors.kcal ||
+      fieldErrors.protein ||
+      fieldErrors.carbs ||
+      fieldErrors.fat
+    ) {
+      return { ok: false, fieldErrors };
     }
 
     return {
@@ -426,15 +489,16 @@ export function TodayTab({
       payload: {
         name: cleanName.slice(0, 120),
         kcal: Math.round(kcal),
-        proteinG: p.value,
-        carbsG: c.value,
-        fatG: f.value,
+        proteinG: p.valid ? p.value : undefined,
+        carbsG: c.valid ? c.value : undefined,
+        fatG: f.valid ? f.value : undefined,
       },
     };
   };
 
   const handleMealSubmit = (e: FormEvent) => {
     e.preventDefault();
+    if (submittingMealRef.current) return;
     const result = validateMealInputs(
       mealName,
       mealKcal,
@@ -443,16 +507,25 @@ export function TodayTab({
       mealFat
     );
     if (result.ok === false) {
-      setMealError(result.error);
+      setMealFieldErrors(result.fieldErrors);
       return;
     }
-    setMealError(null);
-    onAddMeal(result.payload);
-    setMealName('');
-    setMealKcal('');
-    setMealProtein('');
-    setMealCarbs('');
-    setMealFat('');
+    submittingMealRef.current = true;
+    try {
+      setMealFieldErrors({});
+      setMealDraftRestored(false);
+      onAddMeal(result.payload);
+      clearFormDraft(MEAL_DRAFT_KEY);
+      setMealName('');
+      setMealKcal('');
+      setMealProtein('');
+      setMealCarbs('');
+      setMealFat('');
+    } finally {
+      window.setTimeout(() => {
+        submittingMealRef.current = false;
+      }, 250);
+    }
   };
 
   const startEditMeal = (meal: MealEntry) => {
@@ -462,11 +535,12 @@ export function TodayTab({
     setEditMealProtein(meal.proteinG ? String(meal.proteinG) : '');
     setEditMealCarbs(meal.carbsG ? String(meal.carbsG) : '');
     setEditMealFat(meal.fatG ? String(meal.fatG) : '');
-    setEditMealError(null);
+    setEditMealFieldErrors({});
   };
 
   const handleSaveEditedMeal = (e: FormEvent, mealId: string) => {
     e.preventDefault();
+    if (savingEditMealRef.current) return;
     const result = validateMealInputs(
       editMealName,
       editMealKcal,
@@ -475,26 +549,41 @@ export function TodayTab({
       editMealFat
     );
     if (result.ok === false) {
-      setEditMealError(result.error);
+      setEditMealFieldErrors(result.fieldErrors);
       return;
     }
-    setEditMealError(null);
-    onUpdateMeal?.(mealId, result.payload);
-    setEditingMealId(null);
+    savingEditMealRef.current = true;
+    try {
+      setEditMealFieldErrors({});
+      onUpdateMeal?.(mealId, result.payload);
+      setEditingMealId(null);
+    } finally {
+      window.setTimeout(() => {
+        savingEditMealRef.current = false;
+      }, 250);
+    }
   };
 
   const handleWeightSubmit = (e: FormEvent) => {
     e.preventDefault();
-    const raw = parseFloat(weightInput);
+    if (submittingWeightRef.current) return;
+    const raw = parseLocalizedFloat(weightInput);
     const weightKg = fromDisplayWeight(raw, weightUnit);
     const errs = ProfileValidator.validate(25, weightKg, 175);
     if (errs.weight) {
       setWeightError(t.weightError(weightUnit));
       return;
     }
-    setWeightError(null);
-    onLogWeight(Number(weightKg.toFixed(2)));
-    setWeightInput('');
+    submittingWeightRef.current = true;
+    try {
+      setWeightError(null);
+      onLogWeight(Number(weightKg.toFixed(2)));
+      setWeightInput('');
+    } finally {
+      window.setTimeout(() => {
+        submittingWeightRef.current = false;
+      }, 250);
+    }
   };
 
   const recentWeights = [...weights]
@@ -1232,86 +1321,146 @@ export function TodayTab({
                 </div>
 
                 <form onSubmit={handleMealSubmit} noValidate className="space-y-3">
+                  {mealDraftRestored && (
+                    <p className="text-[11px] font-medium text-teal-700 dark:text-teal-300">
+                      {t.draftRestoredHint}
+                    </p>
+                  )}
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                    <input
-                      ref={mealFormRef}
-                      type="text"
-                      maxLength={120}
-                      value={mealName}
-                      onChange={(e) => {
-                        setMealName(e.target.value);
-                        if (mealError) setMealError(null);
-                      }}
-                      aria-label={t.mealNamePlaceholder}
-                      placeholder={t.mealNamePlaceholder}
-                      className="sm:col-span-2 min-h-[44px] px-3.5 rounded-xl border border-slate-200 bg-slate-50 dm-input text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-500 dark:placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-500"
-                    />
-                    <input
-                      type="number"
-                      min={1}
-                      max={MAX_MEAL_KCAL}
-                      inputMode="numeric"
-                      value={mealKcal}
-                      onChange={(e) => {
-                        setMealKcal(e.target.value);
-                        if (mealError) setMealError(null);
-                      }}
-                      aria-label={t.mealKcalPlaceholder}
-                      placeholder={t.mealKcalPlaceholder}
-                      className="min-h-[44px] px-3.5 rounded-xl border border-slate-200 bg-slate-50 dm-input text-sm font-mono tabular-nums text-slate-900 dark:text-slate-100 placeholder:text-slate-500 dark:placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-500"
-                    />
+                    <div className="sm:col-span-2">
+                      <input
+                        ref={mealFormRef}
+                        type="text"
+                        maxLength={120}
+                        value={mealName}
+                        aria-invalid={Boolean(mealFieldErrors.name)}
+                        aria-describedby={mealFieldErrors.name ? 'meal-name-err' : undefined}
+                        onChange={(e) => {
+                          setMealName(e.target.value);
+                          if (mealFieldErrors.name) {
+                            setMealFieldErrors((prev) => ({ ...prev, name: undefined }));
+                          }
+                        }}
+                        aria-label={t.mealNamePlaceholder}
+                        placeholder={t.mealNamePlaceholder}
+                        className={`w-full min-h-[44px] px-3.5 rounded-xl border bg-slate-50 dm-input text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-500 dark:placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-500 ${
+                          mealFieldErrors.name ? 'border-rose-400 dark:border-rose-500' : 'border-slate-200'
+                        }`}
+                      />
+                      {mealFieldErrors.name && (
+                        <p id="meal-name-err" role="alert" className="mt-1 text-xs font-medium text-rose-600 dark:text-rose-400">
+                          {mealFieldErrors.name}
+                        </p>
+                      )}
+                    </div>
+                    <div>
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        dir="ltr"
+                        value={mealKcal}
+                        aria-invalid={Boolean(mealFieldErrors.kcal)}
+                        aria-describedby={mealFieldErrors.kcal ? 'meal-kcal-err' : undefined}
+                        onChange={(e) => {
+                          setMealKcal(filterLocalizedNumericInput(e.target.value, false));
+                          if (mealFieldErrors.kcal) {
+                            setMealFieldErrors((prev) => ({ ...prev, kcal: undefined }));
+                          }
+                        }}
+                        aria-label={t.mealKcalPlaceholder}
+                        placeholder={t.mealKcalPlaceholder}
+                        className={`w-full min-h-[44px] px-3.5 rounded-xl border bg-slate-50 dm-input text-sm font-mono tabular-nums text-slate-900 dark:text-slate-100 placeholder:text-slate-500 dark:placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-500 ${
+                          mealFieldErrors.kcal ? 'border-rose-400 dark:border-rose-500' : 'border-slate-200'
+                        }`}
+                      />
+                      {mealFieldErrors.kcal && (
+                        <p id="meal-kcal-err" role="alert" className="mt-1 text-xs font-medium text-rose-600 dark:text-rose-400">
+                          {mealFieldErrors.kcal}
+                        </p>
+                      )}
+                    </div>
                   </div>
 
                   <div className="grid grid-cols-3 gap-3">
-                    <input
-                      type="number"
-                      min={0}
-                      max={MAX_MEAL_MACRO_G}
-                      inputMode="numeric"
-                      value={mealProtein}
-                      onChange={(e) => {
-                        setMealProtein(e.target.value);
-                        if (mealError) setMealError(null);
-                      }}
-                      aria-label={t.mealProteinPlaceholder}
-                      placeholder={t.mealProteinPlaceholder}
-                      className="min-h-[44px] px-3 rounded-xl border border-slate-200 bg-slate-50 dm-input text-xs font-mono tabular-nums text-slate-900 dark:text-slate-100 placeholder:text-slate-500 dark:placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-500"
-                    />
-                    <input
-                      type="number"
-                      min={0}
-                      max={MAX_MEAL_MACRO_G}
-                      inputMode="numeric"
-                      value={mealCarbs}
-                      onChange={(e) => {
-                        setMealCarbs(e.target.value);
-                        if (mealError) setMealError(null);
-                      }}
-                      aria-label={t.mealCarbsPlaceholder}
-                      placeholder={t.mealCarbsPlaceholder}
-                      className="min-h-[44px] px-3 rounded-xl border border-slate-200 bg-slate-50 dm-input text-xs font-mono tabular-nums text-slate-900 dark:text-slate-100 placeholder:text-slate-500 dark:placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-500"
-                    />
-                    <input
-                      type="number"
-                      min={0}
-                      max={MAX_MEAL_MACRO_G}
-                      inputMode="numeric"
-                      value={mealFat}
-                      onChange={(e) => {
-                        setMealFat(e.target.value);
-                        if (mealError) setMealError(null);
-                      }}
-                      aria-label={t.mealFatPlaceholder}
-                      placeholder={t.mealFatPlaceholder}
-                      className="min-h-[44px] px-3 rounded-xl border border-slate-200 bg-slate-50 dm-input text-xs font-mono tabular-nums text-slate-900 dark:text-slate-100 placeholder:text-slate-500 dark:placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-500"
-                    />
+                    <div>
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        dir="ltr"
+                        value={mealProtein}
+                        aria-invalid={Boolean(mealFieldErrors.protein)}
+                        aria-describedby={mealFieldErrors.protein ? 'meal-protein-err' : undefined}
+                        onChange={(e) => {
+                          setMealProtein(filterLocalizedNumericInput(e.target.value, false));
+                          if (mealFieldErrors.protein) {
+                            setMealFieldErrors((prev) => ({ ...prev, protein: undefined }));
+                          }
+                        }}
+                        aria-label={t.mealProteinPlaceholder}
+                        placeholder={t.mealProteinPlaceholder}
+                        className={`w-full min-h-[44px] px-3 rounded-xl border bg-slate-50 dm-input text-xs font-mono tabular-nums text-slate-900 dark:text-slate-100 placeholder:text-slate-500 dark:placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-500 ${
+                          mealFieldErrors.protein ? 'border-rose-400 dark:border-rose-500' : 'border-slate-200'
+                        }`}
+                      />
+                      {mealFieldErrors.protein && (
+                        <p id="meal-protein-err" role="alert" className="mt-1 text-[11px] font-medium text-rose-600 dark:text-rose-400">
+                          {mealFieldErrors.protein}
+                        </p>
+                      )}
+                    </div>
+                    <div>
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        dir="ltr"
+                        value={mealCarbs}
+                        aria-invalid={Boolean(mealFieldErrors.carbs)}
+                        aria-describedby={mealFieldErrors.carbs ? 'meal-carbs-err' : undefined}
+                        onChange={(e) => {
+                          setMealCarbs(filterLocalizedNumericInput(e.target.value, false));
+                          if (mealFieldErrors.carbs) {
+                            setMealFieldErrors((prev) => ({ ...prev, carbs: undefined }));
+                          }
+                        }}
+                        aria-label={t.mealCarbsPlaceholder}
+                        placeholder={t.mealCarbsPlaceholder}
+                        className={`w-full min-h-[44px] px-3 rounded-xl border bg-slate-50 dm-input text-xs font-mono tabular-nums text-slate-900 dark:text-slate-100 placeholder:text-slate-500 dark:placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-500 ${
+                          mealFieldErrors.carbs ? 'border-rose-400 dark:border-rose-500' : 'border-slate-200'
+                        }`}
+                      />
+                      {mealFieldErrors.carbs && (
+                        <p id="meal-carbs-err" role="alert" className="mt-1 text-[11px] font-medium text-rose-600 dark:text-rose-400">
+                          {mealFieldErrors.carbs}
+                        </p>
+                      )}
+                    </div>
+                    <div>
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        dir="ltr"
+                        value={mealFat}
+                        aria-invalid={Boolean(mealFieldErrors.fat)}
+                        aria-describedby={mealFieldErrors.fat ? 'meal-fat-err' : undefined}
+                        onChange={(e) => {
+                          setMealFat(filterLocalizedNumericInput(e.target.value, false));
+                          if (mealFieldErrors.fat) {
+                            setMealFieldErrors((prev) => ({ ...prev, fat: undefined }));
+                          }
+                        }}
+                        aria-label={t.mealFatPlaceholder}
+                        placeholder={t.mealFatPlaceholder}
+                        className={`w-full min-h-[44px] px-3 rounded-xl border bg-slate-50 dm-input text-xs font-mono tabular-nums text-slate-900 dark:text-slate-100 placeholder:text-slate-500 dark:placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-500 ${
+                          mealFieldErrors.fat ? 'border-rose-400 dark:border-rose-500' : 'border-slate-200'
+                        }`}
+                      />
+                      {mealFieldErrors.fat && (
+                        <p id="meal-fat-err" role="alert" className="mt-1 text-[11px] font-medium text-rose-600 dark:text-rose-400">
+                          {mealFieldErrors.fat}
+                        </p>
+                      )}
+                    </div>
                   </div>
-
-                  {mealError && (
-                    <p className="text-xs font-medium text-rose-600 dark:text-rose-400">
-                      {mealError}
-                    </p>
-                  )}
 
                   <button
                     type="submit"
@@ -1341,68 +1490,134 @@ export function TodayTab({
                               className="rounded-xl border border-teal-200 dark:border-teal-800/70 bg-teal-50/40 dark:bg-[#102228] p-3 space-y-2.5"
                             >
                               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                                <input
-                                  type="text"
-                                  maxLength={120}
-                                  value={editMealName}
-                                  onChange={(e) => setEditMealName(e.target.value)}
-                                  placeholder={t.mealNamePlaceholder}
-                                  className="sm:col-span-2 min-h-[44px] px-3 rounded-lg border border-slate-200 bg-white dm-input text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500"
-                                />
-                                <input
-                                  type="number"
-                                  min={1}
-                                  max={MAX_MEAL_KCAL}
-                                  inputMode="numeric"
-                                  value={editMealKcal}
-                                  onChange={(e) => setEditMealKcal(e.target.value)}
-                                  placeholder={t.mealKcalPlaceholder}
-                                  className="min-h-[44px] px-3 rounded-lg border border-slate-200 bg-white dm-input text-sm font-mono tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500"
-                                />
+                                <div className="sm:col-span-2">
+                                  <input
+                                    type="text"
+                                    maxLength={120}
+                                    value={editMealName}
+                                    aria-invalid={Boolean(editMealFieldErrors.name)}
+                                    onChange={(e) => {
+                                      setEditMealName(e.target.value);
+                                      if (editMealFieldErrors.name) {
+                                        setEditMealFieldErrors((prev) => ({ ...prev, name: undefined }));
+                                      }
+                                    }}
+                                    placeholder={t.mealNamePlaceholder}
+                                    className={`w-full min-h-[44px] px-3 rounded-lg border bg-white dm-input text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500 ${
+                                      editMealFieldErrors.name ? 'border-rose-400 dark:border-rose-500' : 'border-slate-200'
+                                    }`}
+                                  />
+                                  {editMealFieldErrors.name && (
+                                    <p role="alert" className="mt-1 text-[11px] font-medium text-rose-600 dark:text-rose-400">
+                                      {editMealFieldErrors.name}
+                                    </p>
+                                  )}
+                                </div>
+                                <div>
+                                  <input
+                                    type="text"
+                                    inputMode="numeric"
+                                    dir="ltr"
+                                    value={editMealKcal}
+                                    aria-invalid={Boolean(editMealFieldErrors.kcal)}
+                                    onChange={(e) => {
+                                      setEditMealKcal(filterLocalizedNumericInput(e.target.value, false));
+                                      if (editMealFieldErrors.kcal) {
+                                        setEditMealFieldErrors((prev) => ({ ...prev, kcal: undefined }));
+                                      }
+                                    }}
+                                    placeholder={t.mealKcalPlaceholder}
+                                    className={`w-full min-h-[44px] px-3 rounded-lg border bg-white dm-input text-sm font-mono tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500 ${
+                                      editMealFieldErrors.kcal ? 'border-rose-400 dark:border-rose-500' : 'border-slate-200'
+                                    }`}
+                                  />
+                                  {editMealFieldErrors.kcal && (
+                                    <p role="alert" className="mt-1 text-[11px] font-medium text-rose-600 dark:text-rose-400">
+                                      {editMealFieldErrors.kcal}
+                                    </p>
+                                  )}
+                                </div>
                               </div>
                               <div className="grid grid-cols-3 gap-2">
-                                <input
-                                  type="number"
-                                  min={0}
-                                  max={MAX_MEAL_MACRO_G}
-                                  inputMode="numeric"
-                                  value={editMealProtein}
-                                  onChange={(e) => setEditMealProtein(e.target.value)}
-                                  placeholder={t.mealProteinPlaceholder}
-                                  className="min-h-[44px] px-2.5 rounded-lg border border-slate-200 bg-white dm-input text-xs font-mono tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500"
-                                />
-                                <input
-                                  type="number"
-                                  min={0}
-                                  max={MAX_MEAL_MACRO_G}
-                                  inputMode="numeric"
-                                  value={editMealCarbs}
-                                  onChange={(e) => setEditMealCarbs(e.target.value)}
-                                  placeholder={t.mealCarbsPlaceholder}
-                                  className="min-h-[44px] px-2.5 rounded-lg border border-slate-200 bg-white dm-input text-xs font-mono tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500"
-                                />
-                                <input
-                                  type="number"
-                                  min={0}
-                                  max={MAX_MEAL_MACRO_G}
-                                  inputMode="numeric"
-                                  value={editMealFat}
-                                  onChange={(e) => setEditMealFat(e.target.value)}
-                                  placeholder={t.mealFatPlaceholder}
-                                  className="min-h-[44px] px-2.5 rounded-lg border border-slate-200 bg-white dm-input text-xs font-mono tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500"
-                                />
+                                <div>
+                                  <input
+                                    type="text"
+                                    inputMode="numeric"
+                                    dir="ltr"
+                                    value={editMealProtein}
+                                    aria-invalid={Boolean(editMealFieldErrors.protein)}
+                                    onChange={(e) => {
+                                      setEditMealProtein(filterLocalizedNumericInput(e.target.value, false));
+                                      if (editMealFieldErrors.protein) {
+                                        setEditMealFieldErrors((prev) => ({ ...prev, protein: undefined }));
+                                      }
+                                    }}
+                                    placeholder={t.mealProteinPlaceholder}
+                                    className={`w-full min-h-[44px] px-2.5 rounded-lg border bg-white dm-input text-xs font-mono tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500 ${
+                                      editMealFieldErrors.protein ? 'border-rose-400 dark:border-rose-500' : 'border-slate-200'
+                                    }`}
+                                  />
+                                  {editMealFieldErrors.protein && (
+                                    <p role="alert" className="mt-1 text-[11px] font-medium text-rose-600 dark:text-rose-400">
+                                      {editMealFieldErrors.protein}
+                                    </p>
+                                  )}
+                                </div>
+                                <div>
+                                  <input
+                                    type="text"
+                                    inputMode="numeric"
+                                    dir="ltr"
+                                    value={editMealCarbs}
+                                    aria-invalid={Boolean(editMealFieldErrors.carbs)}
+                                    onChange={(e) => {
+                                      setEditMealCarbs(filterLocalizedNumericInput(e.target.value, false));
+                                      if (editMealFieldErrors.carbs) {
+                                        setEditMealFieldErrors((prev) => ({ ...prev, carbs: undefined }));
+                                      }
+                                    }}
+                                    placeholder={t.mealCarbsPlaceholder}
+                                    className={`w-full min-h-[44px] px-2.5 rounded-lg border bg-white dm-input text-xs font-mono tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500 ${
+                                      editMealFieldErrors.carbs ? 'border-rose-400 dark:border-rose-500' : 'border-slate-200'
+                                    }`}
+                                  />
+                                  {editMealFieldErrors.carbs && (
+                                    <p role="alert" className="mt-1 text-[11px] font-medium text-rose-600 dark:text-rose-400">
+                                      {editMealFieldErrors.carbs}
+                                    </p>
+                                  )}
+                                </div>
+                                <div>
+                                  <input
+                                    type="text"
+                                    inputMode="numeric"
+                                    dir="ltr"
+                                    value={editMealFat}
+                                    aria-invalid={Boolean(editMealFieldErrors.fat)}
+                                    onChange={(e) => {
+                                      setEditMealFat(filterLocalizedNumericInput(e.target.value, false));
+                                      if (editMealFieldErrors.fat) {
+                                        setEditMealFieldErrors((prev) => ({ ...prev, fat: undefined }));
+                                      }
+                                    }}
+                                    placeholder={t.mealFatPlaceholder}
+                                    className={`w-full min-h-[44px] px-2.5 rounded-lg border bg-white dm-input text-xs font-mono tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500 ${
+                                      editMealFieldErrors.fat ? 'border-rose-400 dark:border-rose-500' : 'border-slate-200'
+                                    }`}
+                                  />
+                                  {editMealFieldErrors.fat && (
+                                    <p role="alert" className="mt-1 text-[11px] font-medium text-rose-600 dark:text-rose-400">
+                                      {editMealFieldErrors.fat}
+                                    </p>
+                                  )}
+                                </div>
                               </div>
-                              {editMealError && (
-                                <p className="text-xs font-medium text-rose-600 dark:text-rose-400">
-                                  {editMealError}
-                                </p>
-                              )}
                               <div className="flex items-center justify-end gap-2">
                                 <button
                                   type="button"
                                   onClick={() => {
                                     setEditingMealId(null);
-                                    setEditMealError(null);
+                                    setEditMealFieldErrors({});
                                   }}
                                   className="min-h-[44px] px-3.5 py-2 rounded-lg border border-slate-200 dm-btn-secondary text-xs font-semibold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1"
                                 >
@@ -1473,17 +1688,25 @@ export function TodayTab({
                   </h2>
                 </div>
 
-                <form onSubmit={handleWeightSubmit} className="space-y-3">
+                <form onSubmit={handleWeightSubmit} noValidate className="space-y-3">
                   <div className="flex gap-2">
                     <input
-                      type="number"
-                      step="0.1"
+                      type="text"
                       inputMode="decimal"
+                      dir="ltr"
                       value={weightInput}
-                      onChange={(e) => setWeightInput(e.target.value)}
+                      aria-invalid={Boolean(weightError)}
+                      onChange={(e) => {
+                        setWeightInput(filterLocalizedNumericInput(e.target.value, true));
+                        if (weightError) setWeightError(null);
+                      }}
                       aria-label={t.weightPlaceholder(unitLabel)}
                       placeholder={t.weightPlaceholder(unitLabel)}
-                      className="min-w-0 flex-1 min-h-[44px] px-3.5 rounded-xl border border-slate-200 bg-slate-50 dm-input text-sm font-mono tabular-nums text-slate-900 dark:text-slate-100 placeholder:text-slate-500 dark:placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-500"
+                      className={`min-w-0 flex-1 min-h-[44px] px-3.5 rounded-xl border bg-slate-50 dm-input text-sm font-mono tabular-nums text-slate-900 dark:text-slate-100 placeholder:text-slate-500 dark:placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-500 ${
+                        weightError
+                          ? 'border-rose-400 dark:border-rose-500'
+                          : 'border-slate-200'
+                      }`}
                     />
                     <button
                       type="submit"
@@ -1493,7 +1716,7 @@ export function TodayTab({
                     </button>
                   </div>
                   {weightError && (
-                    <p className="text-xs font-medium text-rose-600 dark:text-rose-400">
+                    <p role="alert" className="text-xs font-medium text-rose-600 dark:text-rose-400">
                       {weightError}
                     </p>
                   )}

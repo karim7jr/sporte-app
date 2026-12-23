@@ -48,6 +48,7 @@ export function buildContentSecurityPolicy(options?: {
 
 export const SECURITY_RESPONSE_HEADERS: Record<string, string> = {
   'X-Content-Type-Options': 'nosniff',
+  'X-Permitted-Cross-Domain-Policies': 'none',
   'Referrer-Policy': 'strict-origin-when-cross-origin',
   'Permissions-Policy':
     'camera=(), microphone=(), geolocation=(self), bluetooth=(self)',
@@ -217,25 +218,40 @@ export function checkMemoryRateLimit(
   return { allowed: true, remaining: Math.max(0, maxRequests - active.length) };
 }
 
+const MAX_SANITIZE_DEPTH = 12;
+
+function sanitizeJsonValue(value: unknown, depth: number): unknown {
+  if (depth > MAX_SANITIZE_DEPTH) {
+    return null;
+  }
+  if (Array.isArray(value)) {
+    return value.map((item) => sanitizeJsonValue(item, depth + 1));
+  }
+  if (value && typeof value === 'object') {
+    const clean: Record<string, unknown> = {};
+    for (const [key, val] of Object.entries(value as Record<string, unknown>)) {
+      if (
+        key === '__proto__' ||
+        key === 'constructor' ||
+        key === 'prototype' ||
+        key.startsWith('$')
+      ) {
+        continue;
+      }
+      clean[key] = sanitizeJsonValue(val, depth + 1);
+    }
+    return clean;
+  }
+  return value;
+}
+
 export function sanitizePlainJsonObject(
   input: unknown
 ): Record<string, unknown> | null {
   if (!input || typeof input !== 'object' || Array.isArray(input)) {
     return null;
   }
-  const clean: Record<string, unknown> = {};
-  for (const [key, val] of Object.entries(input as Record<string, unknown>)) {
-    if (
-      key === '__proto__' ||
-      key === 'constructor' ||
-      key === 'prototype' ||
-      key.startsWith('$')
-    ) {
-      continue;
-    }
-    clean[key] = val;
-  }
-  return clean;
+  return sanitizeJsonValue(input, 0) as Record<string, unknown>;
 }
 
 export function publicErrorMessage(err: unknown, fallback: string): string {

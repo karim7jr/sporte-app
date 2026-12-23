@@ -905,6 +905,12 @@ export async function consumeFirestoreAssistantQuota(input: {
   limit: number;
   remaining: number;
 }> {
+  if (
+    !/^[a-zA-Z0-9_-]{1,128}$/.test(input.uid) ||
+    !/^\d{4}-\d{2}-\d{2}$/.test(input.dayKey)
+  ) {
+    throw new Error('INVALID_QUOTA_KEY');
+  }
   if (!hasAdminFirestoreAccess()) {
     // Throw so consumeAssistantDailyQuota falls through to its enforced memory quota store
     throw new Error('FIREBASE_ADMIN_UNCONFIGURED');

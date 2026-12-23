@@ -44,6 +44,15 @@ interface SmartAssistantDrawerProps {
 }
 
 const SESSION_STORAGE_KEY = 'strength_fitness_smart_assistant_v1';
+const DRAFT_STORAGE_KEY = 'strength_fitness_smart_assistant_draft_v1';
+
+function loadSessionDraft(): string {
+  try {
+    return sessionStorage.getItem(DRAFT_STORAGE_KEY) ?? '';
+  } catch {
+    return '';
+  }
+}
 
 function loadSessionMessages(): AssistantMessage[] {
   try {
@@ -76,12 +85,13 @@ export function SmartAssistantDrawer({
   const [messages, setMessages] = useState<AssistantMessage[]>(() =>
     loadSessionMessages()
   );
-  const [input, setInput] = useState('');
+  const [input, setInput] = useState<string>(() => loadSessionDraft());
   const [useWebSearch, setUseWebSearch] = useState(false);
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const abortRef = useRef<AbortController | null>(null);
+  const sendingRef = useRef(false);
 
   useEffect(() => {
     try {
@@ -93,6 +103,18 @@ export function SmartAssistantDrawer({
       // Ignore storage quota errors
     }
   }, [messages]);
+
+  useEffect(() => {
+    try {
+      if (input) {
+        sessionStorage.setItem(DRAFT_STORAGE_KEY, input);
+      } else {
+        sessionStorage.removeItem(DRAFT_STORAGE_KEY);
+      }
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [input]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -140,36 +162,39 @@ export function SmartAssistantDrawer({
     overrideMessages?: AssistantMessage[]
   ) => {
     const clean = rawText.trim();
-    if (!clean || loading) return;
+    if (!clean || loading || sendingRef.current) return;
     if (clean.length > 1500) {
       setErrorMsg(t.errors.messageTooLong);
       return;
     }
 
-    const token = await getOptionalFirebaseIdToken();
-    if (!token) {
-      setErrorMsg(t.errors.signInRequired);
-      return;
-    }
+    sendingRef.current = true;
+    try {
+      const token = await getOptionalFirebaseIdToken();
+      if (!token) {
+        setErrorMsg(t.errors.signInRequired);
+        sendingRef.current = false;
+        return;
+      }
 
-    const baseMessages = overrideMessages ?? messages;
-    const nextUserMsg: AssistantMessage = {
-      id: `u_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-      role: 'user',
-      text: clean,
-    };
-    const conversation = [...baseMessages, nextUserMsg];
+      const baseMessages = overrideMessages ?? messages;
+      const nextUserMsg: AssistantMessage = {
+        id: `u_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        role: 'user',
+        text: clean,
+      };
+      const conversation = [...baseMessages, nextUserMsg];
 
-    setMessages(conversation);
-    if (!overrideMessages) {
-      setInput('');
-    }
-    setErrorMsg(null);
-    setLoading(true);
+      setMessages(conversation);
+      if (!overrideMessages) {
+        setInput('');
+      }
+      setErrorMsg(null);
+      setLoading(true);
 
-    abortRef.current?.abort();
-    const controller = new AbortController();
-    abortRef.current = controller;
+      abortRef.current?.abort();
+      const controller = new AbortController();
+      abortRef.current = controller;
 
     try {
       const response = await fetch('/api/assistant/chat', {
@@ -276,7 +301,14 @@ export function SmartAssistantDrawer({
       if (err instanceof Error && err.name === 'AbortError') return;
       setErrorMsg(t.errors.network);
     } finally {
+      sendingRef.current = false;
       setLoading(false);
+    }
+    } catch (outerErr) {
+      sendingRef.current = false;
+      setLoading(false);
+      if (outerErr instanceof Error && outerErr.name === 'AbortError') return;
+      setErrorMsg(t.errors.network);
     }
   };
 
@@ -297,8 +329,10 @@ export function SmartAssistantDrawer({
     setLoading(false);
     setErrorMsg(null);
     setMessages([]);
+    setInput('');
     try {
       sessionStorage.removeItem(SESSION_STORAGE_KEY);
+      sessionStorage.removeItem(DRAFT_STORAGE_KEY);
     } catch {
       // Ignore
     }
@@ -338,7 +372,7 @@ export function SmartAssistantDrawer({
             role="dialog"
             aria-modal="true"
             aria-labelledby="smart-assistant-title"
-            className="animate-modal-pop w-full sm:max-w-2xl h-[88vh] sm:h-[82vh] rounded-t-3xl sm:rounded-2xl border border-slate-200 bg-white dm-modal shadow-2xl flex flex-col overflow-hidden"
+            className="animate-modal-pop w-full sm:max-w-2xl h-[88dvh] sm:h-[82dvh] rounded-t-3xl sm:rounded-2xl border border-slate-200 bg-white dm-modal shadow-2xl flex flex-col overflow-hidden"
           >
             {/* Header */}
             <header className="px-4 sm:px-5 py-3.5 border-b border-slate-200 dm-divider flex items-start justify-between gap-3 shrink-0">
@@ -535,7 +569,7 @@ export function SmartAssistantDrawer({
             {/* Composer */}
             <form
               onSubmit={handleSubmit}
-              className="p-3 sm:p-4 border-t border-slate-200 dm-divider bg-white dark:bg-[#111824] flex items-end gap-2 shrink-0"
+              className="p-3 sm:p-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] border-t border-slate-200 dm-divider bg-white dark:bg-[#111824] flex items-end gap-2 shrink-0"
             >
               <textarea
                 rows={1}

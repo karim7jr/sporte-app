@@ -266,6 +266,9 @@ export async function toggleAdminGiftCodeActive(
   active: boolean
 ): Promise<void> {
   const code = normalizeGiftCodeInput(rawCode);
+  if (!/^[A-Z0-9_-]{10,24}$/.test(code)) {
+    throw new Error('Invalid access code identifier.');
+  }
   const path = `gift_codes/${code}`;
   try {
     await updateDoc(doc(db, 'gift_codes', code), {
@@ -279,6 +282,9 @@ export async function toggleAdminGiftCodeActive(
 
 export async function deleteAdminGiftCode(rawCode: string): Promise<void> {
   const code = normalizeGiftCodeInput(rawCode);
+  if (!/^[A-Z0-9_-]{10,24}$/.test(code)) {
+    throw new Error('Invalid access code identifier.');
+  }
   const path = `gift_codes/${code}`;
   try {
     await deleteDoc(doc(db, 'gift_codes', code));
@@ -401,6 +407,9 @@ export async function resolveAdminSupportTicket(
   status: 'open' | 'resolved',
   adminReply: string
 ): Promise<void> {
+  if (!/^[a-zA-Z0-9_-]{1,128}$/.test(ticketId)) {
+    throw new Error('Invalid support ticket identifier.');
+  }
   const path = `support_tickets/${ticketId}`;
   try {
     await updateDoc(doc(db, 'support_tickets', ticketId), {
@@ -723,6 +732,9 @@ export async function listUserPaymentRequests(
 export async function cancelUserPendingPaymentRequest(
   requestId: string
 ): Promise<void> {
+  if (!/^[a-zA-Z0-9_-]{1,128}$/.test(requestId)) {
+    throw new Error('Invalid payment request identifier.');
+  }
   const path = `payment_requests/${requestId}`;
   try {
     await deleteDoc(doc(db, 'payment_requests', requestId));

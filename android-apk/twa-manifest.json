@@ -22,7 +22,7 @@
     "alias": "strengthfitness"
   },
   "appVersionName": "2.2.0",
-  "appVersionCode": 220,
+  "appVersionCode": 221,
   "shortcuts": [
     {
       "name": "البحث عن التحديثات",
@@ -38,11 +38,16 @@
   "alphaDependencies": {
     "enabled": false
   },
-  "enableSiteSettingsShortcut": "true",
+  "enableSiteSettingsShortcut": true,
   "isChromeOSOnly": false,
   "isMetaQuest": false,
   "orientation": "portrait",
-  "fingerprints": [],
+  "fingerprints": [
+    {
+      "name": "upload-or-signing-cert",
+      "value": "B2:1E:05:A8:2D:D2:81:D1:67:AA:2D:12:EB:4C:27:9E:C8:7A:05:6C:53:AB:1A:27:62:E3:DC:C5:BB:3E:69:F0"
+    }
+  ],
   "additionalTrustedOrigins": [],
   "retainedBundles": [],
   "appVersion": "2.2.0"

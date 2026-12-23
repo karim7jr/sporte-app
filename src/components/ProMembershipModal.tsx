@@ -69,6 +69,30 @@ import {
   toggleAdminGiftCodeActive,
 } from '../firebase/supportAndGiftsService';
 import { getFriendlyAuthError } from '../firebase/authErrors';
+import {
+  clearFormDraft,
+  filterLocalizedNumericInput,
+  loadFormDraft,
+  normalizeDigits,
+  parseLocalizedInt,
+  saveFormDraft,
+} from '../utils/digits';
+
+const CHECKOUT_DRAFT_KEY = 'sf_checkout_draft_v1';
+
+interface CheckoutDraft {
+  billingEmail: string;
+  txReference: string;
+  senderContact: string;
+  transferNote: string;
+  promoInput: string;
+}
+
+interface CheckoutFieldErrors {
+  billingEmail?: string;
+  txReference?: string;
+  senderContact?: string;
+}
 
 export type CheckoutStep = 'plans' | 'checkout' | 'receipt';
 
@@ -176,9 +200,17 @@ export function ProMembershipModal({
   const [copiedWalletField, setCopiedWalletField] = useState<string | null>(null);
 
   const [checkoutError, setCheckoutError] = useState<string | null>(null);
+  const [checkoutFieldErrors, setCheckoutFieldErrors] = useState<CheckoutFieldErrors>({});
+  const [checkoutDraftRestored, setCheckoutDraftRestored] = useState(false);
   const [checkoutNeedsSignIn, setCheckoutNeedsSignIn] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isCancelling, setIsCancelling] = useState(false);
+  const [gatewayLoadError, setGatewayLoadError] = useState<string | null>(null);
+  const [transfersLoadError, setTransfersLoadError] = useState<string | null>(null);
+  const submittingPaymentRef = useRef(false);
+  const checkingPromoRef = useRef(false);
+  const savingWalletsRef = useRef(false);
+  const creatingGiftRef = useRef(false);
   const [latestReceipt, setLatestReceipt] = useState<SubscriptionRecord | null>(
     null
   );
@@ -239,15 +271,17 @@ export function ProMembershipModal({
   const loadUserTransfers = useCallback(async () => {
     if (!firebaseUser?.uid) {
       setMyTransferRequests([]);
+      setTransfersLoadError(null);
       return;
     }
+    setTransfersLoadError(null);
     try {
       const items = await listUserPaymentRequests(firebaseUser.uid);
       setMyTransferRequests(items);
     } catch {
-      // Ignore transient query issues
+      setTransfersLoadError(t.transfersLoadError);
     }
-  }, [firebaseUser?.uid]);
+  }, [firebaseUser?.uid, t.transfersLoadError]);
 
   const loadAdminGifts = useCallback(async () => {
     if (!isAdmin) return;
@@ -313,17 +347,30 @@ export function ProMembershipModal({
       setSelectedCycle(resolvedPlan);
       setStep(initialStep);
       setCheckoutError(null);
+      setCheckoutFieldErrors({});
       setCheckoutNeedsSignIn(false);
       setLatestReceipt(null);
       setSubmittedTransfer(null);
-      setTxReference('');
-      setSenderContact('');
-      setTransferNote('');
+      const savedDraft = loadFormDraft<Partial<CheckoutDraft>>(CHECKOUT_DRAFT_KEY);
+      const hasDraft = Boolean(
+        savedDraft &&
+          ((typeof savedDraft.txReference === 'string' && savedDraft.txReference.trim()) ||
+            (typeof savedDraft.senderContact === 'string' && savedDraft.senderContact.trim()) ||
+            (typeof savedDraft.transferNote === 'string' && savedDraft.transferNote.trim()))
+      );
+      setTxReference(savedDraft?.txReference ?? '');
+      setSenderContact(savedDraft?.senderContact ?? '');
+      setTransferNote(savedDraft?.transferNote ?? '');
+      setCheckoutDraftRestored(hasDraft);
       setPromoFeedback(null);
       setAppliedPromo(null);
-      setPromoInput('');
+      setPromoInput(savedDraft?.promoInput ?? '');
       setBillingEmail(
-        defaultEmail ?? subscription?.billingEmail ?? firebaseUser?.email ?? ''
+        savedDraft?.billingEmail ||
+          defaultEmail ||
+          subscription?.billingEmail ||
+          firebaseUser?.email ||
+          ''
       );
     }
   }, [
@@ -334,6 +381,31 @@ export function ProMembershipModal({
     defaultEmail,
     subscription?.billingEmail,
     firebaseUser?.email,
+  ]);
+
+  // Auto-save checkout transfer details so closing modal to check Binance/Sham Cash never loses input
+  useEffect(() => {
+    if (!isOpen || submittedTransfer || latestReceipt) return;
+    const hasAny = Boolean(
+      txReference.trim() || senderContact.trim() || transferNote.trim() || promoInput.trim()
+    );
+    if (!hasAny) return;
+    saveFormDraft<CheckoutDraft>(CHECKOUT_DRAFT_KEY, {
+      billingEmail,
+      txReference,
+      senderContact,
+      transferNote,
+      promoInput,
+    });
+  }, [
+    isOpen,
+    submittedTransfer,
+    latestReceipt,
+    billingEmail,
+    txReference,
+    senderContact,
+    transferNote,
+    promoInput,
   ]);
 
   useEffect(() => {
@@ -358,6 +430,7 @@ export function ProMembershipModal({
 
   const refreshGatewayConfig = useCallback(async (force = true) => {
     setLoadingGatewayConfig(true);
+    setGatewayLoadError(null);
     try {
       const cfg = await fetchPaymentGatewayConfig(force);
       setGatewayConfig(cfg);
@@ -384,15 +457,18 @@ export function ProMembershipModal({
         }
         return prev;
       });
+    } catch {
+      setGatewayLoadError(t.walletLoadError);
     } finally {
       setLoadingGatewayConfig(false);
     }
-  }, []);
+  }, [t.walletLoadError]);
 
   useEffect(() => {
     if (!isOpen) return;
     let active = true;
     setLoadingGatewayConfig(true);
+    setGatewayLoadError(null);
     void fetchPaymentGatewayConfig(true)
       .then((cfg) => {
         if (!active) return;
@@ -419,6 +495,9 @@ export function ProMembershipModal({
           }
           return prev;
         });
+      })
+      .catch(() => {
+        if (active) setGatewayLoadError(t.walletLoadError);
       })
       .finally(() => {
         if (active) setLoadingGatewayConfig(false);
@@ -510,7 +589,8 @@ export function ProMembershipModal({
   };
 
   const handleApplyPromo = async () => {
-    const cleanCode = normalizeGiftCodeInput(promoInput);
+    if (checkingPromoRef.current || checkingPromo) return;
+    const cleanCode = normalizeGiftCodeInput(normalizeDigits(promoInput));
     if (!cleanCode) {
       setAppliedPromo(null);
       setPromoFeedback(null);
@@ -528,6 +608,7 @@ export function ProMembershipModal({
       return;
     }
 
+    checkingPromoRef.current = true;
     setCheckingPromo(true);
     setPromoFeedback(null);
     try {
@@ -580,13 +661,16 @@ export function ProMembershipModal({
         message: t.promoInvalidMsg,
       });
     } finally {
+      checkingPromoRef.current = false;
       setCheckingPromo(false);
     }
   };
 
   const handleConfirmPayment = async (e: FormEvent) => {
     e.preventDefault();
+    if (submittingPaymentRef.current || isSubmitting) return;
     setCheckoutError(null);
+    setCheckoutFieldErrors({});
     setCheckoutNeedsSignIn(false);
 
     if (!firebaseUser) {
@@ -596,9 +680,12 @@ export function ProMembershipModal({
     }
 
     const trimmedEmail = billingEmail.trim();
+    const normalizedTxRef = normalizeDigits(txReference).trim();
+    const normalizedContact = normalizeDigits(senderContact).trim();
+    const nextFieldErrors: CheckoutFieldErrors = {};
+
     if (trimmedEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
-      setCheckoutError(t.emailInvalidMsg);
-      return;
+      nextFieldErrors.billingEmail = t.emailInvalidMsg;
     }
 
     if (isManualTransferMode) {
@@ -606,16 +693,20 @@ export function ProMembershipModal({
         setCheckoutError(t.walletNotConfiguredWarning);
         return;
       }
-      if (txReference.trim().length < 4) {
-        setCheckoutError(t.txReferenceInvalidMsg);
-        return;
+      if (normalizedTxRef.length < 4) {
+        nextFieldErrors.txReference = t.txReferenceInvalidMsg;
       }
-      if (senderContact.trim().length < 2) {
-        setCheckoutError(t.senderContactInvalidMsg);
-        return;
+      if (normalizedContact.length < 2) {
+        nextFieldErrors.senderContact = t.senderContactInvalidMsg;
       }
     }
 
+    if (Object.keys(nextFieldErrors).length > 0) {
+      setCheckoutFieldErrors(nextFieldErrors);
+      return;
+    }
+
+    submittingPaymentRef.current = true;
     setIsSubmitting(true);
     try {
       if (isFreeCodeApplied || effectiveTrialMode) {
@@ -626,6 +717,8 @@ export function ProMembershipModal({
           ...(appliedPromo?.code ? { promoCode: appliedPromo.code } : {}),
         });
         if (res.subscription) {
+          clearFormDraft(CHECKOUT_DRAFT_KEY);
+          setCheckoutDraftRestored(false);
           onActivateSubscription(res.subscription);
           setLatestReceipt(res.subscription);
           setSubmittedTransfer(null);
@@ -666,12 +759,15 @@ export function ProMembershipModal({
         method: transferMethod,
         amountUsd: verifiedAmountUsd,
         promoCode: verifiedPromoCode,
-        txReference,
-        senderContact,
+        txReference: normalizedTxRef,
+        senderContact: normalizedContact,
         note: transferNote,
         billingEmail: trimmedEmail,
       });
 
+      clearFormDraft(CHECKOUT_DRAFT_KEY);
+      setCheckoutDraftRestored(false);
+      setCheckoutFieldErrors({});
       setSubmittedTransfer(submitted);
       setLatestReceipt(null);
       setMyTransferRequests((prev) => [submitted, ...prev]);
@@ -721,6 +817,7 @@ export function ProMembershipModal({
         err instanceof Error && err.message ? err.message : t.verifyFailedBanner
       );
     } finally {
+      submittingPaymentRef.current = false;
       setIsSubmitting(false);
     }
   };
@@ -738,16 +835,17 @@ export function ProMembershipModal({
 
   const handleSaveAdminWallets = async (e: FormEvent) => {
     e.preventDefault();
-    if (!firebaseUser || !isAdmin) return;
+    if (!firebaseUser || !isAdmin || savingWalletsRef.current) return;
+    savingWalletsRef.current = true;
     setSavingAdminWallets(true);
     setAdminWalletNotice(null);
     try {
       await saveAdminPaymentsConfig(firebaseUser, {
-        binancePayId: adminBinancePayId,
+        binancePayId: normalizeDigits(adminBinancePayId),
         binanceWalletAddress: adminBinanceAddress,
         binanceNetwork: adminBinanceNetwork,
         binanceNote: adminBinanceNote,
-        shamCashAccount: adminShamCashAccount,
+        shamCashAccount: normalizeDigits(adminShamCashAccount),
         shamCashName: adminShamCashName,
         shamCashNote: adminShamCashNote,
       });
@@ -762,6 +860,7 @@ export function ProMembershipModal({
           err instanceof Error ? err.message : 'Unable to save payment settings.',
       });
     } finally {
+      savingWalletsRef.current = false;
       setSavingAdminWallets(false);
     }
   };
@@ -832,14 +931,20 @@ export function ProMembershipModal({
 
   const handleCreateGiftCode = async (e: FormEvent) => {
     e.preventDefault();
-    if (!firebaseUser || !isAdmin) return;
+    if (!firebaseUser || !isAdmin || creatingGiftRef.current) return;
     setAdminGiftError(null);
+    const parsedMaxUses = parseLocalizedInt(newGiftMaxUses);
+    if (!Number.isFinite(parsedMaxUses) || parsedMaxUses < 1 || parsedMaxUses > 10000) {
+      setAdminGiftError(t.giftMaxUsesInvalidMsg);
+      return;
+    }
+    creatingGiftRef.current = true;
     setCreatingGift(true);
     try {
       const created = await createAdminGiftCode(firebaseUser, {
-        code: newGiftCode,
+        code: normalizeDigits(newGiftCode),
         scope: newGiftScope,
-        maxUses: Number(newGiftMaxUses) || 1,
+        maxUses: parsedMaxUses,
         note: newGiftNote,
       });
       setAdminGiftCodes((prev) => [created, ...prev]);
@@ -850,6 +955,7 @@ export function ProMembershipModal({
         err instanceof Error ? err.message : 'Unable to create gift code.'
       );
     } finally {
+      creatingGiftRef.current = false;
       setCreatingGift(false);
     }
   };
@@ -985,7 +1091,7 @@ export function ProMembershipModal({
       onClick={onClose}
     >
       <div
-        className="animate-modal-pop w-full sm:max-w-4xl bg-white border border-slate-200 dm-modal rounded-t-3xl sm:rounded-2xl shadow-2xl overflow-hidden max-h-[92vh] flex flex-col"
+        className="animate-modal-pop w-full sm:max-w-4xl bg-white border border-slate-200 dm-modal rounded-t-3xl sm:rounded-2xl shadow-2xl overflow-hidden max-h-[92dvh] flex flex-col"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="sm:hidden w-10 h-1.5 bg-slate-300 dark:bg-slate-600 rounded-full mx-auto mt-3 shrink-0" />
@@ -1043,7 +1149,7 @@ export function ProMembershipModal({
         </div>
 
         {/* Scrollable Content */}
-        <div className="p-4 sm:p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] overflow-y-auto overscroll-contain">
+        <div className="p-4 sm:p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] scroll-pb-28 overflow-y-auto overscroll-contain">
           <div key={step} className="animate-view-enter space-y-5">
             {step === 'plans' && (
               <>
@@ -1101,6 +1207,22 @@ export function ProMembershipModal({
                       )}
                     </div>
                   </section>
+                )}
+
+                {/* Transfers Load Error with Retry */}
+                {transfersLoadError && (
+                  <div className="rounded-xl border border-rose-200 dark:border-rose-900/70 bg-rose-50 dark:bg-rose-950/40 px-3.5 py-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <p className="font-medium text-rose-700 dark:text-rose-300">
+                      {transfersLoadError}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => void loadUserTransfers()}
+                      className="min-h-[40px] px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-semibold shrink-0"
+                    >
+                      {t.retryBtn}
+                    </button>
+                  </div>
                 )}
 
                 {/* User's Recent Payment Transfer Requests */}
@@ -1701,11 +1823,16 @@ export function ProMembershipModal({
                           </div>
                           <div className="sm:col-span-2">
                             <input
-                              type="number"
-                              min={1}
-                              max={10000}
+                              type="text"
+                              inputMode="numeric"
+                              dir="ltr"
                               value={newGiftMaxUses}
-                              onChange={(e) => setNewGiftMaxUses(e.target.value)}
+                              onChange={(e) => {
+                                setNewGiftMaxUses(
+                                  filterLocalizedNumericInput(e.target.value, false)
+                                );
+                                if (adminGiftError) setAdminGiftError(null);
+                              }}
                               aria-label={t.adminGiftMaxUsesLabel}
                               title={t.adminGiftMaxUsesLabel}
                               className="w-full min-h-[44px] px-2.5 rounded-xl border border-slate-200 bg-white dm-input text-xs font-mono text-slate-900 dark:text-slate-100"
@@ -1863,7 +1990,12 @@ export function ProMembershipModal({
             )}
 
             {step === 'checkout' && (
-              <form onSubmit={handleConfirmPayment} className="space-y-5">
+              <form onSubmit={handleConfirmPayment} noValidate className="space-y-5">
+                {checkoutDraftRestored && (
+                  <p className="text-[11px] font-medium text-teal-700 dark:text-teal-300">
+                    {t.draftRestoredHint}
+                  </p>
+                )}
                 <div className="flex items-center justify-between gap-3">
                   <button
                     type="button"
@@ -2010,11 +2142,36 @@ export function ProMembershipModal({
                       id="pro-email-input"
                       type="email"
                       value={billingEmail}
-                      onChange={(e) => setBillingEmail(e.target.value)}
+                      aria-invalid={Boolean(checkoutFieldErrors.billingEmail)}
+                      aria-describedby={
+                        checkoutFieldErrors.billingEmail ? 'pro-email-err' : undefined
+                      }
+                      onChange={(e) => {
+                        setBillingEmail(e.target.value);
+                        if (checkoutFieldErrors.billingEmail) {
+                          setCheckoutFieldErrors((prev) => ({
+                            ...prev,
+                            billingEmail: undefined,
+                          }));
+                        }
+                      }}
                       placeholder={t.emailPlaceholder}
                       dir="ltr"
-                      className="w-full min-h-[44px] px-3 rounded-xl border border-slate-200 bg-slate-50 dm-input text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500"
+                      className={`w-full min-h-[44px] px-3 rounded-xl border bg-slate-50 dm-input text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500 ${
+                        checkoutFieldErrors.billingEmail
+                          ? 'border-rose-400 dark:border-rose-500'
+                          : 'border-slate-200'
+                      }`}
                     />
+                    {checkoutFieldErrors.billingEmail && (
+                      <p
+                        id="pro-email-err"
+                        role="alert"
+                        className="text-[11px] font-medium text-rose-600 dark:text-rose-400"
+                      >
+                        {checkoutFieldErrors.billingEmail}
+                      </p>
+                    )}
                   </div>
                 </div>
 
@@ -2100,6 +2257,20 @@ export function ProMembershipModal({
                       <div className="rounded-xl border border-slate-200 dark:border-slate-700/70 bg-white/70 dark:bg-[#13212a] px-3.5 py-3 flex items-center gap-2.5 text-xs text-slate-600 dark:text-slate-300">
                         <RefreshCw className="w-4 h-4 animate-spin text-teal-600 dark:text-teal-400 shrink-0" />
                         <span>{t.walletLoadingMsg}</span>
+                      </div>
+                    ) : gatewayLoadError ? (
+                      <div className="rounded-xl border border-rose-200 dark:border-rose-900/70 bg-rose-50 dark:bg-rose-950/40 px-3.5 py-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <p className="font-medium text-rose-700 dark:text-rose-300">
+                          {gatewayLoadError}
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => void refreshGatewayConfig(true)}
+                          className="min-h-[40px] px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-semibold inline-flex items-center gap-1.5 shrink-0"
+                        >
+                          <RefreshCw className="w-3.5 h-3.5 shrink-0" />
+                          <span>{t.retryBtn}</span>
+                        </button>
                       </div>
                     ) : paymentMethod === 'binance' ? (
                       gatewayConfig.binance.configured ? (
@@ -2364,10 +2535,35 @@ export function ProMembershipModal({
                             }
                             maxLength={80}
                             value={txReference}
-                            onChange={(e) => setTxReference(e.target.value)}
+                            aria-invalid={Boolean(checkoutFieldErrors.txReference)}
+                            aria-describedby={
+                              checkoutFieldErrors.txReference ? 'transfer-tx-ref-err' : undefined
+                            }
+                            onChange={(e) => {
+                              setTxReference(e.target.value);
+                              if (checkoutFieldErrors.txReference) {
+                                setCheckoutFieldErrors((prev) => ({
+                                  ...prev,
+                                  txReference: undefined,
+                                }));
+                              }
+                            }}
                             placeholder={t.txReferencePlaceholder}
-                            className="w-full min-h-[44px] px-3 rounded-xl border border-slate-200 bg-white dm-input text-xs font-mono placeholder:font-sans text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500"
+                            className={`w-full min-h-[44px] px-3 rounded-xl border bg-white dm-input text-xs font-mono placeholder:font-sans text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500 ${
+                              checkoutFieldErrors.txReference
+                                ? 'border-rose-400 dark:border-rose-500'
+                                : 'border-slate-200'
+                            }`}
                           />
+                          {checkoutFieldErrors.txReference && (
+                            <p
+                              id="transfer-tx-ref-err"
+                              role="alert"
+                              className="text-[11px] font-medium text-rose-600 dark:text-rose-400"
+                            >
+                              {checkoutFieldErrors.txReference}
+                            </p>
+                          )}
                         </div>
 
                         <div className="space-y-1.5">
@@ -2383,10 +2579,37 @@ export function ProMembershipModal({
                             dir="auto"
                             maxLength={100}
                             value={senderContact}
-                            onChange={(e) => setSenderContact(e.target.value)}
+                            aria-invalid={Boolean(checkoutFieldErrors.senderContact)}
+                            aria-describedby={
+                              checkoutFieldErrors.senderContact
+                                ? 'transfer-sender-contact-err'
+                                : undefined
+                            }
+                            onChange={(e) => {
+                              setSenderContact(e.target.value);
+                              if (checkoutFieldErrors.senderContact) {
+                                setCheckoutFieldErrors((prev) => ({
+                                  ...prev,
+                                  senderContact: undefined,
+                                }));
+                              }
+                            }}
                             placeholder={t.senderContactPlaceholder}
-                            className="w-full min-h-[44px] px-3 rounded-xl border border-slate-200 bg-white dm-input text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500"
+                            className={`w-full min-h-[44px] px-3 rounded-xl border bg-white dm-input text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500 ${
+                              checkoutFieldErrors.senderContact
+                                ? 'border-rose-400 dark:border-rose-500'
+                                : 'border-slate-200'
+                            }`}
                           />
+                          {checkoutFieldErrors.senderContact && (
+                            <p
+                              id="transfer-sender-contact-err"
+                              role="alert"
+                              className="text-[11px] font-medium text-rose-600 dark:text-rose-400"
+                            >
+                              {checkoutFieldErrors.senderContact}
+                            </p>
+                          )}
                         </div>
 
                         <div className="sm:col-span-2 space-y-1.5">

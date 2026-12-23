@@ -484,7 +484,10 @@ service cloud.firestore {
         allow update: if false;
 
         allow delete: if isSignedIn() && isEmailVerified() && isValidId(traineeId) && isValidId(noteId)
-          && (existing().coachId == request.auth.uid || existing().traineeId == request.auth.uid);
+          && (
+            existing().traineeId == request.auth.uid
+            || (existing().coachId == request.auth.uid && hasActiveCoachSubscription(request.auth.uid))
+          );
       }
     }
 

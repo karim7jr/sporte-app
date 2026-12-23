@@ -30,6 +30,28 @@ import {
 } from '../domain/runTracking';
 import { Language, RunTrackPoint, SavedRunSession } from '../domain/types';
 import { useSmartwatchRun } from '../hooks/useSmartwatchRun';
+import {
+  clearFormDraft,
+  filterLocalizedNumericInput,
+  loadFormDraft,
+  parseLocalizedFloat,
+  parseLocalizedInt,
+  saveFormDraft,
+} from '../utils/digits';
+
+const MANUAL_RUN_DRAFT_KEY = 'sf_manual_run_draft_v1';
+
+interface ManualRunDraft {
+  distKm: string;
+  mins: string;
+  hr: string;
+}
+
+interface ManualRunFieldErrors {
+  distance?: string;
+  duration?: string;
+  hr?: string;
+}
 
 interface RunTrackerSectionProps {
   lang: Language;
@@ -62,15 +84,51 @@ export function RunTrackerSection({
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const noticeTimerRef = useRef<number | null>(null);
   const warningTimerRef = useRef<number | null>(null);
+  const finishingRunRef = useRef(false);
+  const savingManualRef = useRef(false);
 
-  const [showManualForm, setShowManualForm] = useState(false);
-  const [manualDistKm, setManualDistKm] = useState('');
-  const [manualMins, setManualMins] = useState('');
-  const [manualHr, setManualHr] = useState('');
-  const [manualError, setManualError] = useState<string | null>(null);
+  const initialDraftRef = useRef<ManualRunDraft | null>(
+    loadFormDraft<ManualRunDraft>(MANUAL_RUN_DRAFT_KEY)
+  );
+  const [showManualForm, setShowManualForm] = useState(() =>
+    Boolean(
+      initialDraftRef.current?.distKm ||
+        initialDraftRef.current?.mins ||
+        initialDraftRef.current?.hr
+    )
+  );
+  const [manualDistKm, setManualDistKm] = useState(
+    initialDraftRef.current?.distKm ?? ''
+  );
+  const [manualMins, setManualMins] = useState(
+    initialDraftRef.current?.mins ?? ''
+  );
+  const [manualHr, setManualHr] = useState(
+    initialDraftRef.current?.hr ?? ''
+  );
+  const [manualDraftRestored] = useState(() =>
+    Boolean(
+      initialDraftRef.current?.distKm ||
+        initialDraftRef.current?.mins ||
+        initialDraftRef.current?.hr
+    )
+  );
+  const [manualFieldErrors, setManualFieldErrors] = useState<ManualRunFieldErrors>({});
   const [importError, setImportError] = useState<string | null>(null);
   const [savedNotice, setSavedNotice] = useState(false);
   const [runWarning, setRunWarning] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (manualDistKm || manualMins || manualHr) {
+      saveFormDraft<ManualRunDraft>(MANUAL_RUN_DRAFT_KEY, {
+        distKm: manualDistKm,
+        mins: manualMins,
+        hr: manualHr,
+      });
+    } else {
+      clearFormDraft(MANUAL_RUN_DRAFT_KEY);
+    }
+  }, [manualDistKm, manualMins, manualHr]);
 
   useEffect(() => {
     return () => {
@@ -107,18 +165,26 @@ export function RunTrackerSection({
   };
 
   const handleFinishAndSave = () => {
+    if (finishingRunRef.current) return;
     if (Number(run.distanceKm.toFixed(2)) <= 0) {
       showZeroDistanceWarning();
       return;
     }
-    const saved = finishRun();
-    if (!saved) {
-      showZeroDistanceWarning();
-      return;
+    finishingRunRef.current = true;
+    try {
+      const saved = finishRun();
+      if (!saved) {
+        showZeroDistanceWarning();
+        return;
+      }
+      setRunWarning(null);
+      onSaveRun(saved);
+      flashSaved();
+    } finally {
+      window.setTimeout(() => {
+        finishingRunRef.current = false;
+      }, 300);
     }
-    setRunWarning(null);
-    onSaveRun(saved);
-    flashSaved();
   };
 
   const handleImportFile = async (e: ChangeEvent<HTMLInputElement>) => {
@@ -143,42 +209,61 @@ export function RunTrackerSection({
 
   const handleSaveManual = (e: FormEvent) => {
     e.preventDefault();
-    const distKm = parseFloat(manualDistKm);
-    const mins = parseFloat(manualMins);
+    if (savingManualRef.current) return;
+    const distKm = parseLocalizedFloat(manualDistKm);
+    const mins = parseLocalizedFloat(manualMins);
     const safeDist = Number.isFinite(distKm) && distKm > 0 ? distKm : 0;
     const safeSec =
       Number.isFinite(mins) && mins > 0 ? Math.round(mins * 60) : 0;
 
-    if (Number(safeDist.toFixed(2)) <= 0 || safeSec <= 0) {
-      setManualError(t.manualRunError);
+    const fieldErrors: ManualRunFieldErrors = {};
+    if (Number(safeDist.toFixed(2)) <= 0) {
+      fieldErrors.distance = t.manualDistanceError;
+    }
+    if (safeSec <= 0) {
+      fieldErrors.duration = t.manualDurationError;
+    }
+    const trimmedHr = manualHr.trim();
+    const parsedHr = trimmedHr ? parseLocalizedInt(trimmedHr) : Number.NaN;
+    if (
+      trimmedHr &&
+      (!Number.isFinite(parsedHr) || parsedHr < 40 || parsedHr > 220)
+    ) {
+      fieldErrors.hr = t.manualHrError;
+    }
+
+    if (fieldErrors.distance || fieldErrors.duration || fieldErrors.hr) {
+      setManualFieldErrors(fieldErrors);
       return;
     }
-    setManualError(null);
+    setManualFieldErrors({});
+    savingManualRef.current = true;
+    try {
+      const avgHr = Number.isFinite(parsedHr) ? parsedHr : undefined;
+      const now = Date.now();
+      const saved = buildSavedRunSession({
+        startedAt: now - safeSec * 1000,
+        finishedAt: now,
+        durationSec: Math.max(1, safeSec),
+        distanceKm: Number(safeDist.toFixed(2)),
+        caloriesBurned: estimateRunCalories(safeDist, safeSec, bodyWeightKg),
+        avgHeartRateBpm: avgHr,
+        source: 'manual',
+        routePoints: [],
+      });
 
-    const parsedHr = parseInt(manualHr, 10);
-    const avgHr =
-      Number.isFinite(parsedHr) && parsedHr >= 40 && parsedHr <= 220
-        ? parsedHr
-        : undefined;
-
-    const now = Date.now();
-    const saved = buildSavedRunSession({
-      startedAt: now - safeSec * 1000,
-      finishedAt: now,
-      durationSec: Math.max(1, safeSec),
-      distanceKm: Number(safeDist.toFixed(2)),
-      caloriesBurned: estimateRunCalories(safeDist, safeSec, bodyWeightKg),
-      avgHeartRateBpm: avgHr,
-      source: 'manual',
-      routePoints: [],
-    });
-
-    onSaveRun(saved);
-    setManualDistKm('');
-    setManualMins('');
-    setManualHr('');
-    setShowManualForm(false);
-    flashSaved();
+      onSaveRun(saved);
+      clearFormDraft(MANUAL_RUN_DRAFT_KEY);
+      setManualDistKm('');
+      setManualMins('');
+      setManualHr('');
+      setShowManualForm(false);
+      flashSaved();
+    } finally {
+      window.setTimeout(() => {
+        savingManualRef.current = false;
+      }, 300);
+    }
   };
 
   const liveCalories = estimateRunCalories(
@@ -596,63 +681,126 @@ export function RunTrackerSection({
         {showManualForm && (
           <form
             onSubmit={handleSaveManual}
+            noValidate
             className="pt-4 border-t border-slate-100 dm-divider space-y-3"
           >
+            {manualDraftRestored && (
+              <p className="text-[11px] font-medium text-teal-700 dark:text-teal-300">
+                {t.draftRestoredHint}
+              </p>
+            )}
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div>
-                <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">
+                <label
+                  htmlFor="manual-run-distance"
+                  className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1"
+                >
                   {t.manualDistanceLabel}
                 </label>
                 <input
-                  type="number"
-                  step="0.1"
-                  min={0}
+                  id="manual-run-distance"
+                  type="text"
                   inputMode="decimal"
+                  dir="ltr"
                   value={manualDistKm}
-                  onChange={(e) => setManualDistKm(e.target.value)}
+                  aria-invalid={Boolean(manualFieldErrors.distance)}
+                  aria-describedby={manualFieldErrors.distance ? 'manual-run-distance-err' : undefined}
+                  onChange={(e) => {
+                    setManualDistKm(filterLocalizedNumericInput(e.target.value, true));
+                    if (manualFieldErrors.distance) {
+                      setManualFieldErrors((prev) => ({ ...prev, distance: undefined }));
+                    }
+                  }}
                   placeholder="5.0"
-                  className="w-full min-h-[44px] px-3 rounded-xl border border-slate-200 bg-slate-50 dm-input text-sm font-mono tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500"
+                  className={`w-full min-h-[44px] px-3 rounded-xl border bg-slate-50 dm-input text-sm font-mono tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500 ${
+                    manualFieldErrors.distance ? 'border-rose-400 dark:border-rose-500' : 'border-slate-200'
+                  }`}
                 />
+                {manualFieldErrors.distance && (
+                  <p
+                    id="manual-run-distance-err"
+                    role="alert"
+                    className="mt-1 text-xs font-medium text-rose-600 dark:text-rose-400"
+                  >
+                    {manualFieldErrors.distance}
+                  </p>
+                )}
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">
+                <label
+                  htmlFor="manual-run-duration"
+                  className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1"
+                >
                   {t.manualDurationLabel}
                 </label>
                 <input
-                  type="number"
-                  step="1"
-                  min={1}
-                  inputMode="numeric"
+                  id="manual-run-duration"
+                  type="text"
+                  inputMode="decimal"
+                  dir="ltr"
                   value={manualMins}
-                  onChange={(e) => setManualMins(e.target.value)}
+                  aria-invalid={Boolean(manualFieldErrors.duration)}
+                  aria-describedby={manualFieldErrors.duration ? 'manual-run-duration-err' : undefined}
+                  onChange={(e) => {
+                    setManualMins(filterLocalizedNumericInput(e.target.value, true));
+                    if (manualFieldErrors.duration) {
+                      setManualFieldErrors((prev) => ({ ...prev, duration: undefined }));
+                    }
+                  }}
                   placeholder="30"
-                  className="w-full min-h-[44px] px-3 rounded-xl border border-slate-200 bg-slate-50 dm-input text-sm font-mono tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500"
+                  className={`w-full min-h-[44px] px-3 rounded-xl border bg-slate-50 dm-input text-sm font-mono tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500 ${
+                    manualFieldErrors.duration ? 'border-rose-400 dark:border-rose-500' : 'border-slate-200'
+                  }`}
                 />
+                {manualFieldErrors.duration && (
+                  <p
+                    id="manual-run-duration-err"
+                    role="alert"
+                    className="mt-1 text-xs font-medium text-rose-600 dark:text-rose-400"
+                  >
+                    {manualFieldErrors.duration}
+                  </p>
+                )}
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">
+                <label
+                  htmlFor="manual-run-hr"
+                  className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1"
+                >
                   {t.manualHrLabel}
                 </label>
                 <input
-                  type="number"
-                  min={40}
-                  max={220}
+                  id="manual-run-hr"
+                  type="text"
                   inputMode="numeric"
+                  dir="ltr"
                   value={manualHr}
-                  onChange={(e) => setManualHr(e.target.value)}
+                  aria-invalid={Boolean(manualFieldErrors.hr)}
+                  aria-describedby={manualFieldErrors.hr ? 'manual-run-hr-err' : undefined}
+                  onChange={(e) => {
+                    setManualHr(filterLocalizedNumericInput(e.target.value, false));
+                    if (manualFieldErrors.hr) {
+                      setManualFieldErrors((prev) => ({ ...prev, hr: undefined }));
+                    }
+                  }}
                   placeholder="148"
-                  className="w-full min-h-[44px] px-3 rounded-xl border border-slate-200 bg-slate-50 dm-input text-sm font-mono tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500"
+                  className={`w-full min-h-[44px] px-3 rounded-xl border bg-slate-50 dm-input text-sm font-mono tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500 ${
+                    manualFieldErrors.hr ? 'border-rose-400 dark:border-rose-500' : 'border-slate-200'
+                  }`}
                 />
+                {manualFieldErrors.hr && (
+                  <p
+                    id="manual-run-hr-err"
+                    role="alert"
+                    className="mt-1 text-xs font-medium text-rose-600 dark:text-rose-400"
+                  >
+                    {manualFieldErrors.hr}
+                  </p>
+                )}
               </div>
             </div>
-
-            {manualError && (
-              <p className="text-xs font-medium text-rose-600 dark:text-rose-400">
-                {manualError}
-              </p>
-            )}
 
             <button
               type="submit"

@@ -1,7 +1,7 @@
 # Strength and fitness — Google Play (.aab) & Android (.apk) Packaging Guide
 
 **Package ID:** `com.strengthandfitness.app`  
-**Version:** `2.2.0` (`versionCode: 220`)  
+**Version:** `2.2.0` (`versionCode: 221`)  
 **Production Host:** `https://strengthandfitness.app`
 
 Strength and fitness uses a **Trusted Web Activity (TWA)** wrapper so **Google Sign-In (Firebase Auth)**, **offline Service Worker caching**, and **full-screen Chrome Custom Tabs** work reliably on Android without WebView OAuth restrictions.
@@ -24,7 +24,7 @@ Strength and fitness uses a **Trusted Web Activity (TWA)** wrapper so **Google S
 ### Option B: Browser Build via PWABuilder
 1. Open [pwabuilder.com](https://www.pwabuilder.com/) and enter:
    `https://strengthandfitness.app`
-2. Choose **Package for stores → Android → Generate Package** (check `com.strengthandfitness.app`, versionCode `220`) to download `.aab` + `.apk`.
+2. Choose **Package for stores → Android → Generate Package** (check `com.strengthandfitness.app`, versionCode `221`) to download `.aab` + `.apk`.
 
 ### Option C: Local Build via Bubblewrap CLI
 Requires **JDK 17** and **Android SDK**:
@@ -52,6 +52,7 @@ When **Play App Signing** is enabled in Google Play Console:
 - **App Icon (512 × 512 PNG):** `public/pwa-512x512.png`
 - **Feature Graphic (1024 × 500 PNG):** `public/play-store-feature.png`
 - **Privacy Policy URL:** `<your-domain>/privacy-policy`
+- **Terms & Conditions URL:** `<your-domain>/privacy-policy#terms`
 - **Account Deletion URL (Data Safety form):** `<your-domain>/delete-account`
 - **Support Email:** `support@strengthandfitness.app`
 - **App Category:** Health & Fitness

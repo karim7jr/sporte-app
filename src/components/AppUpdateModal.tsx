@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { User } from 'firebase/auth';
 import {
   AlertCircle,
@@ -83,6 +83,8 @@ export function AppUpdateModal({
   const [savingAdminApk, setSavingAdminApk] = useState(false);
   const [adminApkNotice, setAdminApkNotice] = useState<string | null>(null);
   const [adminApkError, setAdminApkError] = useState<string | null>(null);
+  const checkingApkRef = useRef(false);
+  const savingAdminApkRef = useRef(false);
 
   const runtimeMode = detectRuntimeMode(isNativeApk);
   const runtimeLabel =
@@ -259,6 +261,8 @@ export function AppUpdateModal({
   }, [buildLocalFallbackInfo, mergeWithReleaseConfig, normalizeDisplayedInfo]);
 
   const checkApkOnly = useCallback(async () => {
+    if (checkingApkRef.current) return;
+    checkingApkRef.current = true;
     setCheckingApk(true);
     try {
       invalidateCache(APP_VERSION_CACHE_KEY);
@@ -290,12 +294,13 @@ export function AppUpdateModal({
     } catch {
       // Keep previous state on transient failure
     } finally {
+      checkingApkRef.current = false;
       setCheckingApk(false);
     }
   }, [buildLocalFallbackInfo, mergeWithReleaseConfig, normalizeDisplayedInfo]);
 
   const handleSaveAdminApkUrl = async (overrideUrl?: string) => {
-    if (!firebaseUser || !isAdmin) return;
+    if (!firebaseUser || !isAdmin || savingAdminApkRef.current) return;
     setAdminApkError(null);
     setAdminApkNotice(null);
     const targetUrl = (overrideUrl ?? adminApkUrlInput).trim();
@@ -303,6 +308,7 @@ export function AppUpdateModal({
       setAdminApkError(u.apkUrlInvalidMsg);
       return;
     }
+    savingAdminApkRef.current = true;
     setSavingAdminApk(true);
     try {
       const saved = await saveAdminApkUrl(firebaseUser, targetUrl, adminApkVersionInput);
@@ -323,6 +329,7 @@ export function AppUpdateModal({
     } catch (err) {
       setAdminApkError(err instanceof Error ? err.message : u.apkUrlInvalidMsg);
     } finally {
+      savingAdminApkRef.current = false;
       setSavingAdminApk(false);
     }
   };
@@ -362,7 +369,7 @@ export function AppUpdateModal({
       onClick={onClose}
     >
       <div
-        className="animate-modal-pop w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl border border-slate-200 bg-white dm-modal p-6 space-y-5 shadow-2xl"
+        className="animate-modal-pop w-full max-w-lg max-h-[90dvh] overflow-y-auto rounded-2xl border border-slate-200 bg-white dm-modal p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] space-y-5 shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-3">

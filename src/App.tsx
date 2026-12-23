@@ -87,7 +87,7 @@ function AppChunkFallback() {
 
 function FullScreenRouteFallback() {
   return (
-    <div className="min-h-screen bg-slate-50 dm-canvas p-4 sm:p-6">
+    <div className="min-h-dvh bg-slate-50 dm-canvas p-4 sm:p-6">
       <div className="max-w-6xl mx-auto space-y-4">
         <div className="h-14 rounded-2xl border border-slate-200 bg-white dm-card animate-pulse" />
         <div className="h-64 rounded-2xl border border-slate-200 bg-white dm-card animate-pulse" />
@@ -379,6 +379,36 @@ export default function App() {
   const t = getStrings(lang);
 
   const restTimer = useRestTimer(lang);
+  const [isInputFocused, setIsInputFocused] = useState(false);
+
+  useEffect(() => {
+    const isTextControl = (el: EventTarget | null) => {
+      if (!(el instanceof HTMLElement)) return false;
+      const tag = el.tagName;
+      if (tag === 'TEXTAREA' || tag === 'SELECT') return true;
+      if (tag === 'INPUT') {
+        const inputType = (el as HTMLInputElement).type.toLowerCase();
+        return !['checkbox', 'radio', 'button', 'submit', 'reset', 'range', 'file', 'color'].includes(inputType);
+      }
+      return el.isContentEditable;
+    };
+    const handleFocusIn = (e: FocusEvent) => {
+      if (isTextControl(e.target)) setIsInputFocused(true);
+    };
+    const handleFocusOut = () => {
+      window.setTimeout(() => {
+        if (!isTextControl(document.activeElement)) {
+          setIsInputFocused(false);
+        }
+      }, 60);
+    };
+    document.addEventListener('focusin', handleFocusIn);
+    document.addEventListener('focusout', handleFocusOut);
+    return () => {
+      document.removeEventListener('focusin', handleFocusIn);
+      document.removeEventListener('focusout', handleFocusOut);
+    };
+  }, []);
 
   const todayWaterMl = useMemo(
     () => data.waterIntake.find((w) => w.dateEpochDay === todayEpochDay)?.ml ?? 0,
@@ -1848,7 +1878,7 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-screen flex flex-col bg-slate-50 dm-canvas text-slate-900 dark:text-slate-100">
+    <div className="min-h-dvh flex flex-col bg-slate-50 dm-canvas text-slate-900 dark:text-slate-100">
       {/* Top Bar: 3-zone contract on desktop, compact 52px bar on mobile */}
       <header className="sticky top-0 z-30 h-14 border-b border-slate-200 bg-white/90 dm-nav backdrop-blur-md">
         <div className="max-w-6xl mx-auto h-full px-3 sm:px-6 flex items-center justify-between gap-2 sm:gap-6">
@@ -1924,7 +1954,7 @@ export default function App() {
       </header>
 
       {/* Main Content */}
-      <main className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 pt-6 pb-36 md:pb-24">
+      <main className={`flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 pt-6 scroll-pb-28 md:pb-24 ${isInputFocused ? 'pb-10' : 'pb-36'}`}>
         <OfflineSyncBanner
           lang={lang}
           isOnline={offlineSync.isOnline}
@@ -2235,10 +2265,12 @@ export default function App() {
         </footer>
       </main>
 
-      {/* Fixed Mobile Bottom Navigation Bar */}
+      {/* Fixed Mobile Bottom Navigation Bar (hidden while typing on small screens so keyboard never pushes it over buttons) */}
       <nav
         aria-label="Primary"
-        className="md:hidden fixed bottom-0 left-0 right-0 z-40 h-16 border-t border-slate-200 bg-white/95 dm-nav-bottom backdrop-blur-md grid grid-cols-5 items-center gap-1 px-1"
+        className={`md:hidden fixed bottom-0 left-0 right-0 z-40 min-h-16 pb-[env(safe-area-inset-bottom)] border-t border-slate-200 bg-white/95 dm-nav-bottom backdrop-blur-md grid grid-cols-5 items-center gap-1 px-1 transition-transform duration-150 ${
+          isInputFocused ? 'translate-y-full pointer-events-none' : 'translate-y-0'
+        }`}
       >
         {navItems.map((item) => {
           const Icon = item.icon;

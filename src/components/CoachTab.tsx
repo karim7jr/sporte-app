@@ -16,6 +16,7 @@ import {
   MessageSquare,
   Minus,
   Plus,
+  RefreshCw,
   Scale,
   Send,
   ShieldCheck,
@@ -28,6 +29,15 @@ import { getStrings } from '../domain/i18n';
 import { isCoachPlan } from '../domain/monetization';
 import { formatEpochDay, getLocalEpochDay } from '../domain/nutrition';
 import { Language, PlanTier, WeightUnit } from '../domain/types';
+import {
+  clearFormDraft,
+  loadFormDraft,
+  normalizeDigits,
+  saveFormDraft,
+} from '../utils/digits';
+
+const COACH_SIGNUP_DRAFT_KEY = 'sf_coach_signup_draft_v1';
+const COACH_NOTE_DRAFT_PREFIX = 'sf_coach_note_draft_v1_';
 import { isRunningInsideNativeApk } from '../hooks/usePWAInstall';
 import {
   formatWeightNumber,
@@ -108,14 +118,23 @@ export function CoachTab({
 }: CoachTabProps) {
   const t = getStrings(lang).coach;
 
-  const [selectedRole, setSelectedRole] = useState<AccountType>('trainee');
+  const initialSignupDraftRef = useRef<{
+    displayName?: string;
+    selectedRole?: AccountType;
+  } | null>(loadFormDraft(COACH_SIGNUP_DRAFT_KEY));
+  const [selectedRole, setSelectedRole] = useState<AccountType>(
+    initialSignupDraftRef.current?.selectedRole === 'coach' ? 'coach' : 'trainee'
+  );
   const [displayName, setDisplayName] = useState(
-    firebaseUser?.displayName ||
+    initialSignupDraftRef.current?.displayName ||
+      firebaseUser?.displayName ||
       firebaseUser?.email?.split('@')[0] ||
       ''
   );
+  const [displayNameError, setDisplayNameError] = useState<string | null>(null);
   const [isSigningIn, setIsSigningIn] = useState(false);
   const [isCreating, setIsCreating] = useState(false);
+  const creatingRef = useRef(false);
   const [authError, setAuthError] = useState<string | null>(null);
   const [showRedirectFallback, setShowRedirectFallback] = useState(false);
   const isInIframe =
@@ -134,11 +153,19 @@ export function CoachTab({
   })();
 
   useEffect(() => {
+    if (account) return;
+    if (displayName || selectedRole === 'coach') {
+      saveFormDraft(COACH_SIGNUP_DRAFT_KEY, { displayName, selectedRole });
+    }
+  }, [account, displayName, selectedRole]);
+
+  useEffect(() => {
+    if (initialSignupDraftRef.current?.displayName) return;
     const fallbackName =
       firebaseUser?.displayName ||
       firebaseUser?.email?.split('@')[0] ||
       '';
-    setDisplayName(fallbackName);
+    setDisplayName((curr) => curr || fallbackName);
   }, [firebaseUser?.uid, firebaseUser?.displayName, firebaseUser?.email]);
 
   useEffect(() => {
@@ -176,28 +203,37 @@ export function CoachTab({
 
   const handleCreateAccount = async (e: FormEvent) => {
     e.preventDefault();
-    if (!firebaseUser || isCreating) return;
+    if (!firebaseUser || isCreating || creatingRef.current) return;
     if (!firebaseUser.emailVerified) {
       setAuthError(t.errors.emailNotVerified);
       return;
     }
+    const cleanName = displayName.trim();
+    if (!cleanName) {
+      setDisplayNameError(t.displayNameErrorEmpty);
+      return;
+    }
+    setDisplayNameError(null);
     if (selectedRole === 'coach' && !hasActiveCoachSubscription) {
       onOpenCoachCheckout();
       return;
     }
+    creatingRef.current = true;
     setIsCreating(true);
     setAuthError(null);
     try {
       const created = await createAccount(
         firebaseUser,
         selectedRole,
-        displayName || firebaseUser.displayName || 'Athlete',
+        cleanName,
         initialProgressPayload
       );
+      clearFormDraft(COACH_SIGNUP_DRAFT_KEY);
       onAccountCreated(created);
     } catch (err) {
       setAuthError(getFriendlyAuthError(err, t.errors, 'create'));
     } finally {
+      creatingRef.current = false;
       setIsCreating(false);
     }
   };
@@ -512,6 +548,7 @@ export function CoachTab({
 
         <form
           onSubmit={handleCreateAccount}
+          noValidate
           className="rounded-2xl border border-slate-200 bg-white dm-card p-5 sm:p-6 space-y-5"
         >
           <p className="text-sm text-slate-600 dark:text-slate-400">
@@ -519,18 +556,37 @@ export function CoachTab({
           </p>
 
           <div>
-            <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1.5">
+            <label
+              htmlFor="coach-display-name"
+              className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1.5"
+            >
               {t.displayNameLabel}
             </label>
             <input
+              id="coach-display-name"
               type="text"
-              required
               maxLength={80}
               value={displayName}
-              onChange={(e) => setDisplayName(e.target.value)}
+              aria-invalid={Boolean(displayNameError)}
+              aria-describedby={displayNameError ? 'coach-display-name-err' : undefined}
+              onChange={(e) => {
+                setDisplayName(e.target.value);
+                if (displayNameError) setDisplayNameError(null);
+              }}
               placeholder={t.displayNamePlaceholder}
-              className="w-full max-w-md min-h-[44px] px-3.5 rounded-xl border border-slate-200 bg-slate-50 dm-input text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500"
+              className={`w-full max-w-md min-h-[44px] px-3.5 rounded-xl border bg-slate-50 dm-input text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500 ${
+                displayNameError ? 'border-rose-400 dark:border-rose-500' : 'border-slate-200'
+              }`}
             />
+            {displayNameError && (
+              <p
+                id="coach-display-name-err"
+                role="alert"
+                className="mt-1 text-xs font-medium text-rose-600 dark:text-rose-400"
+              >
+                {displayNameError}
+              </p>
+            )}
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -831,8 +887,11 @@ function TraineeAccountView({
 }) {
   const t = getStrings(lang).coach;
   const [coachCodeInput, setCoachCodeInput] = useState('');
+  const [coachCodeError, setCoachCodeError] = useState<string | null>(null);
   const [linkStatus, setLinkStatus] = useState<'idle' | 'loading' | 'success' | 'error'>('idle');
+  const linkingRef = useRef(false);
   const [isUnlinking, setIsUnlinking] = useState(false);
+  const unlinkingRef = useRef(false);
   const [optimisticCoachId, setOptimisticCoachId] = useState<string | null>(null);
   const [notes, setNotes] = useState<CoachNoteDoc[]>([]);
   const [extraNotes, setExtraNotes] = useState<CoachNoteDoc[]>([]);
@@ -897,13 +956,20 @@ function TraineeAccountView({
 
   const handleLink = async (e: FormEvent) => {
     e.preventDefault();
-    const cleanCode = coachCodeInput.trim().toUpperCase();
-    if (!cleanCode) return;
+    if (linkingRef.current || linkStatus === 'loading') return;
+    const cleanCode = normalizeDigits(coachCodeInput).trim().toUpperCase();
+    if (!cleanCode) {
+      setCoachCodeError(t.coachCodeEmptyError);
+      return;
+    }
+    setCoachCodeError(null);
+    linkingRef.current = true;
     setLinkStatus('loading');
     try {
       const linked = await linkTraineeToCoach(account.uid, cleanCode);
       if (!linked) {
         setLinkStatus('error');
+        setCoachCodeError(t.invalidCodeError);
         return;
       }
       setOptimisticCoachId(linked.coachId);
@@ -912,12 +978,16 @@ function TraineeAccountView({
     } catch (err) {
       setOptimisticCoachId(null);
       setLinkStatus('error');
+      setCoachCodeError(t.invalidCodeError);
       onError(err);
+    } finally {
+      linkingRef.current = false;
     }
   };
 
   const handleUnlink = async () => {
-    if (isUnlinking) return;
+    if (unlinkingRef.current || isUnlinking) return;
+    unlinkingRef.current = true;
     const prevCoachId = effectiveCoachId;
     setIsUnlinking(true);
     setOptimisticCoachId('');
@@ -928,6 +998,7 @@ function TraineeAccountView({
       setOptimisticCoachId(prevCoachId);
       onError(err);
     } finally {
+      unlinkingRef.current = false;
       setIsUnlinking(false);
     }
   };
@@ -985,32 +1056,50 @@ function TraineeAccountView({
             </button>
           </div>
         ) : (
-          <form onSubmit={handleLink} className="space-y-3">
+          <form onSubmit={handleLink} noValidate className="space-y-3">
             <p className="text-sm text-slate-600 dark:text-slate-400">
               {t.notLinkedDesc}
             </p>
-            <div className="flex flex-wrap gap-2">
-              <input
-                type="text"
-                maxLength={12}
-                value={coachCodeInput}
-                onChange={(e) => setCoachCodeInput(e.target.value.toUpperCase())}
-                placeholder={t.coachCodeInputPlaceholder}
-                className="w-48 min-h-[44px] px-3.5 rounded-xl border border-slate-200 bg-slate-50 dm-input font-mono text-sm uppercase tracking-wider text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500"
-              />
+            <div className="flex flex-wrap gap-2 items-start">
+              <div>
+                <input
+                  type="text"
+                  maxLength={12}
+                  dir="ltr"
+                  value={coachCodeInput}
+                  aria-invalid={Boolean(coachCodeError)}
+                  aria-describedby={coachCodeError ? 'coach-code-err' : undefined}
+                  onChange={(e) => {
+                    setCoachCodeInput(normalizeDigits(e.target.value).toUpperCase());
+                    if (coachCodeError) setCoachCodeError(null);
+                    if (linkStatus === 'error') setLinkStatus('idle');
+                  }}
+                  placeholder={t.coachCodeInputPlaceholder}
+                  className={`w-48 min-h-[44px] px-3.5 rounded-xl border bg-slate-50 dm-input font-mono text-sm uppercase tracking-wider text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500 ${
+                    coachCodeError ? 'border-rose-400 dark:border-rose-500' : 'border-slate-200'
+                  }`}
+                />
+                {coachCodeError && (
+                  <p
+                    id="coach-code-err"
+                    role="alert"
+                    className="mt-1 text-xs font-medium text-rose-600 dark:text-rose-400"
+                  >
+                    {coachCodeError}
+                  </p>
+                )}
+              </div>
               <button
                 type="submit"
                 disabled={linkStatus === 'loading'}
-                className="min-h-[44px] px-5 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-sm font-semibold transition-colors"
+                className="min-h-[44px] px-5 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 disabled:opacity-60 text-white text-sm font-semibold inline-flex items-center gap-1.5 transition-colors"
               >
-                {t.linkCoachBtn}
+                {linkStatus === 'loading' && (
+                  <RefreshCw className="w-4 h-4 animate-spin shrink-0" />
+                )}
+                <span>{t.linkCoachBtn}</span>
               </button>
             </div>
-            {linkStatus === 'error' && (
-              <p className="text-xs font-medium text-rose-600 dark:text-rose-400">
-                {t.invalidCodeError}
-              </p>
-            )}
             {linkStatus === 'success' && (
               <p className="text-xs font-medium text-teal-700 dark:text-teal-300">
                 {t.linkSuccess}
@@ -1136,6 +1225,9 @@ function CoachDashboardView({
   const [notesLoading, setNotesLoading] = useState(false);
 
   const [noteInput, setNoteInput] = useState('');
+  const [sendingNote, setSendingNote] = useState(false);
+  const [noteError, setNoteError] = useState<string | null>(null);
+  const sendingNoteRef = useRef(false);
   const [copied, setCopied] = useState(false);
   const copiedTimerRef = useRef<number | null>(null);
 
@@ -1201,6 +1293,13 @@ function CoachDashboardView({
     setNotesLoading(true);
     setExtraSessions([]);
     setExtraNotes([]);
+    setNoteError(null);
+    if (selectedTraineeId) {
+      const savedDraft = loadFormDraft<string>(
+        `${COACH_NOTE_DRAFT_PREFIX}${selectedTraineeId}`
+      );
+      setNoteInput(typeof savedDraft === 'string' ? savedDraft : '');
+    }
 
     const unsubSessions = subscribeTraineeSessions(
       selectedTraineeId,
@@ -1237,6 +1336,16 @@ function CoachDashboardView({
       unsubNotes();
     };
   }, [selectedTraineeId, account.uid, onError]);
+
+  useEffect(() => {
+    if (!selectedTraineeId) return;
+    const key = `${COACH_NOTE_DRAFT_PREFIX}${selectedTraineeId}`;
+    if (noteInput) {
+      saveFormDraft(key, noteInput);
+    } else {
+      clearFormDraft(key);
+    }
+  }, [selectedTraineeId, noteInput]);
 
   const displayedSessions = useMemo(() => {
     if (extraSessions.length === 0) return sessions;
@@ -1318,10 +1427,14 @@ function CoachDashboardView({
     }
   };
 
-  const handleSendNote = async (e: FormEvent) => {
-    e.preventDefault();
+  const handleSendNote = async (e?: FormEvent) => {
+    if (e) e.preventDefault();
+    if (sendingNoteRef.current || sendingNote) return;
     const trimmed = noteInput.trim();
     if (!selectedTrainee || !trimmed) return;
+    sendingNoteRef.current = true;
+    setSendingNote(true);
+    setNoteError(null);
 
     const tempNoteId = `optimistic_${Date.now()}`;
     const optimisticNote: CoachNoteDoc = {
@@ -1344,6 +1457,7 @@ function CoachDashboardView({
         selectedTrainee.traineeId,
         trimmed
       );
+      clearFormDraft(`${COACH_NOTE_DRAFT_PREFIX}${selectedTrainee.traineeId}`);
       if (saved) {
         setNotes((prev) => {
           const withoutTemp = prev.filter((n) => n.noteId !== tempNoteId);
@@ -1355,7 +1469,11 @@ function CoachDashboardView({
     } catch (err) {
       setNotes((prev) => prev.filter((n) => n.noteId !== tempNoteId));
       setNoteInput(trimmed);
+      setNoteError(t.noteSendError);
       onError(err);
+    } finally {
+      sendingNoteRef.current = false;
+      setSendingNote(false);
     }
   };
 
@@ -1750,22 +1868,48 @@ function CoachDashboardView({
                 <h4 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
                   {t.sendNoteTitle}
                 </h4>
-                <form onSubmit={handleSendNote} className="flex flex-col sm:flex-row gap-2">
-                  <input
-                    type="text"
-                    maxLength={500}
-                    value={noteInput}
-                    onChange={(e) => setNoteInput(e.target.value)}
-                    placeholder={t.notePlaceholder}
-                    className="min-w-0 flex-1 min-h-[44px] px-3.5 rounded-xl border border-slate-200 bg-slate-50 dm-input text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500"
-                  />
-                  <button
-                    type="submit"
-                    className="min-h-[44px] px-5 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-sm font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
-                  >
-                    <Send className="w-4 h-4" />
-                    <span>{t.sendNoteBtn}</span>
-                  </button>
+                <form onSubmit={handleSendNote} noValidate className="space-y-2">
+                  <div className="flex flex-col sm:flex-row gap-2">
+                    <input
+                      type="text"
+                      maxLength={500}
+                      value={noteInput}
+                      onChange={(e) => {
+                        setNoteInput(e.target.value);
+                        if (noteError) setNoteError(null);
+                      }}
+                      placeholder={t.notePlaceholder}
+                      className="min-w-0 flex-1 min-h-[44px] px-3.5 rounded-xl border border-slate-200 bg-slate-50 dm-input text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500"
+                    />
+                    <button
+                      type="submit"
+                      disabled={sendingNote || !noteInput.trim()}
+                      className="min-h-[44px] px-5 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 disabled:opacity-60 text-white text-sm font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
+                    >
+                      {sendingNote ? (
+                        <RefreshCw className="w-4 h-4 animate-spin shrink-0" />
+                      ) : (
+                        <Send className="w-4 h-4 shrink-0" />
+                      )}
+                      <span>{sendingNote ? t.sendingNoteBtn : t.sendNoteBtn}</span>
+                    </button>
+                  </div>
+                  {noteError && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-rose-200 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/30 px-3 py-2">
+                      <p role="alert" className="text-xs font-medium text-rose-700 dark:text-rose-300">
+                        {noteError}
+                      </p>
+                      <button
+                        type="button"
+                        disabled={sendingNote}
+                        onClick={() => void handleSendNote()}
+                        className="min-h-[36px] px-3 rounded-lg bg-rose-600 hover:bg-rose-700 disabled:opacity-60 text-white text-xs font-semibold inline-flex items-center gap-1"
+                      >
+                        <RefreshCw className="w-3.5 h-3.5" />
+                        <span>{t.errors.retryBtn}</span>
+                      </button>
+                    </div>
+                  )}
                 </form>
 
                 {notesLoading ? (
@@ -1847,9 +1991,11 @@ function AccountDangerSection({
   const t = getStrings(lang).coach;
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const deletingRef = useRef(false);
 
   const handleConfirm = async () => {
-    if (deleting) return;
+    if (deleting || deletingRef.current) return;
+    deletingRef.current = true;
     setDeleting(true);
     try {
       await onDeleteAccount();
@@ -1857,6 +2003,7 @@ function AccountDangerSection({
     } catch (err) {
       onError(err);
     } finally {
+      deletingRef.current = false;
       setDeleting(false);
     }
   };

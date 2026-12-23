@@ -17,6 +17,10 @@ import {
   HealthSyncSource,
   Language,
 } from '../domain/types';
+import {
+  filterLocalizedNumericInput,
+  parseLocalizedInt,
+} from '../utils/digits';
 
 interface AndroidHealthCardProps {
   lang: Language;
@@ -61,6 +65,9 @@ export function AndroidHealthCard({
   const [stepsInput, setStepsInput] = useState(String(currentSteps));
   const [caloriesInput, setCaloriesInput] = useState(String(currentCalories));
   const [showGuide, setShowGuide] = useState(false);
+  const [stepsError, setStepsError] = useState<string | null>(null);
+  const [caloriesError, setCaloriesError] = useState<string | null>(null);
+  const savingManualRef = useRef(false);
   const [statusMessage, setStatusMessage] = useState<{
     type: 'success' | 'error';
     text: string;
@@ -94,21 +101,35 @@ export function AndroidHealthCard({
 
   const handleManualSave = (e: FormEvent) => {
     e.preventDefault();
-    const parsedSteps = Math.max(
-      0,
-      Math.min(200_000, Math.round(Number(stepsInput) || 0))
-    );
-    const parsedCalories = Math.max(
-      0,
-      Math.min(20_000, Math.round(Number(caloriesInput) || 0))
-    );
-    setStatusMessage(null);
-    onSaveTodayActivity({
-      steps: parsedSteps,
-      activeCalories: parsedCalories,
-      source: 'manual',
-    });
-    setIsEditing(false);
+    if (savingManualRef.current) return;
+    const rawSteps = parseLocalizedInt(stepsInput);
+    const rawCalories = parseLocalizedInt(caloriesInput);
+    const nextStepsErr =
+      !Number.isFinite(rawSteps) || rawSteps < 0 || rawSteps > 200_000
+        ? t.stepsErrorRange
+        : null;
+    const nextCalErr =
+      !Number.isFinite(rawCalories) || rawCalories < 0 || rawCalories > 20_000
+        ? t.caloriesErrorRange
+        : null;
+    setStepsError(nextStepsErr);
+    setCaloriesError(nextCalErr);
+    if (nextStepsErr || nextCalErr) return;
+
+    savingManualRef.current = true;
+    try {
+      setStatusMessage(null);
+      onSaveTodayActivity({
+        steps: rawSteps,
+        activeCalories: rawCalories,
+        source: 'manual',
+      });
+      setIsEditing(false);
+    } finally {
+      window.setTimeout(() => {
+        savingManualRef.current = false;
+      }, 250);
+    }
   };
 
   const handleFileChange = async (e: ChangeEvent<HTMLInputElement>) => {
@@ -343,37 +364,76 @@ export function AndroidHealthCard({
       {isEditing && (
         <form
           onSubmit={handleManualSave}
+          noValidate
           className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1"
         >
-          <label className="space-y-1">
-            <span className="block text-xs font-medium text-slate-600 dark:text-slate-400">
+          <div className="space-y-1">
+            <label
+              htmlFor="android-health-steps"
+              className="block text-xs font-medium text-slate-600 dark:text-slate-400"
+            >
               {t.stepsInputLabel}
-            </span>
+            </label>
             <input
-              type="number"
-              min={0}
-              max={200000}
+              id="android-health-steps"
+              type="text"
               inputMode="numeric"
+              dir="ltr"
               value={stepsInput}
-              onChange={(e) => setStepsInput(e.target.value)}
-              className="w-full min-h-[44px] px-3.5 rounded-xl border border-slate-200 bg-slate-50 dm-input text-sm font-mono tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500"
+              aria-invalid={Boolean(stepsError)}
+              aria-describedby={stepsError ? 'android-health-steps-err' : undefined}
+              onChange={(e) => {
+                setStepsInput(filterLocalizedNumericInput(e.target.value, false));
+                if (stepsError) setStepsError(null);
+              }}
+              className={`w-full min-h-[44px] px-3.5 rounded-xl border bg-slate-50 dm-input text-sm font-mono tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500 ${
+                stepsError ? 'border-rose-400 dark:border-rose-500' : 'border-slate-200'
+              }`}
             />
-          </label>
-          <label className="space-y-1">
-            <span className="block text-xs font-medium text-slate-600 dark:text-slate-400">
+            {stepsError && (
+              <p
+                id="android-health-steps-err"
+                role="alert"
+                className="text-xs font-medium text-rose-600 dark:text-rose-400"
+              >
+                {stepsError}
+              </p>
+            )}
+          </div>
+          <div className="space-y-1">
+            <label
+              htmlFor="android-health-calories"
+              className="block text-xs font-medium text-slate-600 dark:text-slate-400"
+            >
               {t.caloriesInputLabel}
-            </span>
+            </label>
             <input
-              type="number"
-              min={0}
-              max={20000}
+              id="android-health-calories"
+              type="text"
               inputMode="numeric"
+              dir="ltr"
               value={caloriesInput}
-              onChange={(e) => setCaloriesInput(e.target.value)}
-              className="w-full min-h-[44px] px-3.5 rounded-xl border border-slate-200 bg-slate-50 dm-input text-sm font-mono tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500"
+              aria-invalid={Boolean(caloriesError)}
+              aria-describedby={caloriesError ? 'android-health-calories-err' : undefined}
+              onChange={(e) => {
+                setCaloriesInput(filterLocalizedNumericInput(e.target.value, false));
+                if (caloriesError) setCaloriesError(null);
+              }}
+              className={`w-full min-h-[44px] px-3.5 rounded-xl border bg-slate-50 dm-input text-sm font-mono tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500 ${
+                caloriesError ? 'border-rose-400 dark:border-rose-500' : 'border-slate-200'
+              }`}
             />
-          </label>
-          <div className="flex items-end">
+            {caloriesError && (
+              <p
+                id="android-health-calories-err"
+                role="alert"
+                className="text-xs font-medium text-rose-600 dark:text-rose-400"
+              >
+                {caloriesError}
+              </p>
+            )}
+          </div>
+          <div className="flex items-start sm:pt-5">
             <button
               type="submit"
               className="min-h-[44px] w-full px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors"

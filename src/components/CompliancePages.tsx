@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import type { User } from 'firebase/auth';
 import {
   AlertTriangle,
@@ -223,7 +223,7 @@ export function PrivacyPolicyPage({
       ];
 
   return (
-    <div className="min-h-screen flex flex-col bg-slate-50 dm-canvas text-slate-900 dark:text-slate-100">
+    <div className="min-h-dvh flex flex-col bg-slate-50 dm-canvas text-slate-900 dark:text-slate-100">
       <ComplianceHeader
         lang={lang}
         theme={theme}
@@ -284,6 +284,62 @@ export function PrivacyPolicyPage({
             </section>
           ))}
         </div>
+
+        {/* Terms & Conditions / الشروط والأحكام (Google Play Compliance) */}
+        <section
+          id="terms"
+          className="rounded-2xl border border-slate-200 dark:border-[#1f2c3f] bg-white dm-card p-5 sm:p-6 space-y-4 scroll-mt-20"
+        >
+          <div className="space-y-1">
+            <h2 className="text-lg sm:text-xl font-bold text-slate-900 dark:text-slate-50">
+              {isAr ? 'الشروط والأحكام (Terms & Conditions)' : 'Terms & Conditions'}
+            </h2>
+            <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400">
+              {isAr
+                ? 'باستخدامك تطبيق Strength and fitness على الويب أو أندرويد فإنك توافق على الشروط التالية:'
+                : 'By using Strength and fitness on Web or Android, you agree to the following terms:'}
+            </p>
+          </div>
+          <ul className="space-y-2.5 text-sm text-slate-600 dark:text-slate-300 leading-relaxed list-disc list-inside">
+            {isAr ? (
+              <>
+                <li>
+                  <strong>الأهلية والاستخدام الآمن:</strong> يجب أن لا يقل عمر المستخدم عن 13 عاماً (و18 عاماً أو موافقة ولي الأمر للمشتريات والاشتراكات المدفوعة). يلتزم المستخدم بعدم إساءة استخدام التطبيق أو محاولة تجاوز أنظمة الحماية أو الاشتراكات.
+                </li>
+                <li>
+                  <strong>الاشتراكات والإلغاء والاسترداد:</strong> تتيح خطط Pro ومدرب Pro مزايا إضافية اختيارية بدون إعلانات. في نسخة Google Play تخضع المدفوعات الرقمية لسياسة فوترة متجر Google Play؛ يمكنك إلغاء التجديد أو طلب إدارة الاشتراك من إعدادات المتجر أو من داخل التطبيق حسب طريقة الدفع.
+                </li>
+                <li>
+                  <strong>إخلاء المسؤولية الطبية والرياضية:</strong> جميع الخطط والوصفات والتنبيهات معلومات رياضية وتغذوية عامة وليست تشخيصاً طبياً. يتحمل المستخدم مسؤولية مراجعة الطبيب قبل بدء أي تمرين جديد، خصوصاً في حالات الإصابة أو الأمراض المزمنة.
+                </li>
+                <li>
+                  <strong>خصوصية المدرب والمتدرب:</strong> يحق للمتدرب إلغاء الربط مع المدرب أو حذف حسابه وجميع بياناته السحابية نهائياً في أي وقت دون أي عوائق.
+                </li>
+                <li>
+                  <strong>الملكية الفكرية والتحديثات:</strong> جميع حقوق التصميم، الشعار، النماذج ثلاثية الأبعاد، والمحتوى الرياضي محفوظة لـ Strength and fitness. قد نحدّث هذه الشروط عند إضافة ميزات جديدة مع نشر تاريخ السريان المحدّث هنا.
+                </li>
+              </>
+            ) : (
+              <>
+                <li>
+                  <strong>Eligibility &amp; Acceptable Use:</strong> Users must be at least 13 years old (18+ or guardian consent for paid subscriptions). You agree not to misuse the app, harass others, or attempt to bypass authentication, quotas, or subscription controls.
+                </li>
+                <li>
+                  <strong>Subscriptions, Cancellation &amp; Refunds:</strong> Pro and Coach Pro plans unlock optional ad-free features. For Google Play builds, digital subscriptions must comply with Google Play Payments policies. You may cancel renewal anytime via your store subscription settings or inside the app depending on payment method.
+                </li>
+                <li>
+                  <strong>Medical &amp; Fitness Disclaimer:</strong> All workouts, nutrition guides, recipes, and recovery tips are for educational and fitness purposes only and are not medical advice. Consult a licensed physician before starting any exercise or diet plan, especially if you have injuries or chronic conditions.
+                </li>
+                <li>
+                  <strong>Coach–Trainee Controls:</strong> Trainees may unlink from a coach or permanently delete their account and cloud records at any time from inside the app or the Account Deletion page.
+                </li>
+                <li>
+                  <strong>Intellectual Property &amp; Changes:</strong> All app branding, UI, 3D exercise coach models, and curated content belong to Strength and fitness. We may update these terms as new features launch, reflected by the effective date above.
+                </li>
+              </>
+            )}
+          </ul>
+        </section>
 
         <section className="rounded-2xl border border-teal-200 dark:border-teal-800/60 bg-teal-50/70 dark:bg-[#10252b] p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="space-y-1">
@@ -364,10 +420,14 @@ export function DeleteAccountPage({
   const [wipeLocalData, setWipeLocalData] = useState(true);
   const [isSigningIn, setIsSigningIn] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
+  const signingInRef = useRef(false);
+  const deletingRef = useRef(false);
   const [deletedDone, setDeletedDone] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const handleSignInClick = async () => {
+    if (signingInRef.current || isSigningIn) return;
+    signingInRef.current = true;
     setErrorMsg(null);
     setIsSigningIn(true);
     try {
@@ -375,11 +435,14 @@ export function DeleteAccountPage({
     } catch (err) {
       setErrorMsg(getFriendlyAuthError(err, tErrors, 'signin'));
     } finally {
+      signingInRef.current = false;
       setIsSigningIn(false);
     }
   };
 
   const handleConfirmDelete = async () => {
+    if (deletingRef.current || isDeleting) return;
+    deletingRef.current = true;
     setErrorMsg(null);
     setIsDeleting(true);
     try {
@@ -389,12 +452,13 @@ export function DeleteAccountPage({
     } catch (err) {
       setErrorMsg(getFriendlyAuthError(err, tErrors, 'create'));
     } finally {
+      deletingRef.current = false;
       setIsDeleting(false);
     }
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-slate-50 dm-canvas text-slate-900 dark:text-slate-100">
+    <div className="min-h-dvh flex flex-col bg-slate-50 dm-canvas text-slate-900 dark:text-slate-100">
       <ComplianceHeader
         lang={lang}
         theme={theme}

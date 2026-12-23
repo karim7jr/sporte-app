@@ -97,10 +97,8 @@ function readFirebaseAuthDomain(): string {
 }
 
 function getExpressClientIp(req: express.Request): string {
-  const forwarded = req.headers['x-forwarded-for'];
-  if (typeof forwarded === 'string' && forwarded.trim()) {
-    return forwarded.split(',')[0].trim().slice(0, 64);
-  }
+  // Rely on Express req.ip (configured with app.set('trust proxy', 1)) so clients
+  // cannot spoof rate-limit keys by prepending fake addresses to X-Forwarded-For.
   return (req.ip || req.socket.remoteAddress || 'unknown').slice(0, 64);
 }
 
@@ -295,9 +293,17 @@ async function startServer() {
 
       let bodyBuffer: Buffer | undefined;
       if (req.method !== 'GET' && req.method !== 'HEAD') {
+        const MAX_AUTH_PROXY_BODY_BYTES = 64 * 1024;
         const chunks: Buffer[] = [];
+        let totalBytes = 0;
         for await (const chunk of req) {
-          chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+          const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+          totalBytes += buf.length;
+          if (totalBytes > MAX_AUTH_PROXY_BODY_BYTES) {
+            res.status(413).type('text/plain').send('Payload too large.');
+            return;
+          }
+          chunks.push(buf);
         }
         if (chunks.length > 0) {
           bodyBuffer = Buffer.concat(chunks);
