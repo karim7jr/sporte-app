@@ -68,7 +68,7 @@ import {
   submitPaymentTransferRequest,
   toggleAdminGiftCodeActive,
 } from '../firebase/supportAndGiftsService';
-import { getFriendlyAuthError } from '../firebase/authErrors';
+import { getFriendlyAuthError } from '../firebase/authMessages';
 import {
   clearFormDraft,
   filterLocalizedNumericInput,

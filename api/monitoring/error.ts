@@ -3,8 +3,8 @@ import {
   corsPreflightResponse,
   enforceApiSecurity,
   jsonResponse,
-  publicErrorMessage,
   readJsonBody,
+  serverErrorResponse,
 } from '../_lib/http.js';
 import { logError } from '../_lib/logger.js';
 
@@ -13,14 +13,17 @@ export function OPTIONS(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const guard = await enforceApiSecurity(request, 'monitoring_error', 20);
-  if (guard.ok === false) return guard.response;
-
   try {
+    const guard = await enforceApiSecurity(request, 'monitoring_error', 20, {
+      memoryRateLimitOnly: true,
+    });
+    if (guard.ok === false) return guard.response;
+
     const parsed = await readJsonBody(request, guard);
     if (parsed.ok === false) {
       return parsed.response;
     }
+
     const result = normalizeClientErrorReport(parsed.data);
     if (result.report) {
       logError('client_runtime_error', undefined, {
@@ -30,14 +33,10 @@ export async function POST(request: Request) {
     }
     return jsonResponse(result.body, result.status, guard);
   } catch (err) {
-    logError('api_monitoring_error_failed', err, { requestId: guard.requestId });
-    return jsonResponse(
-      {
-        errorCode: 'INTERNAL_ERROR',
-        error: publicErrorMessage(err, 'Unable to record error telemetry.'),
-      },
-      500,
-      guard
+    return serverErrorResponse(
+      'api_monitoring_error_failed',
+      err,
+      'Unable to record error telemetry.'
     );
   }
 }

@@ -13,7 +13,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { Language, ThemeMode } from '../domain/types';
-import { getFriendlyAuthError } from '../firebase/authErrors';
+import { getFriendlyAuthError } from '../firebase/authMessages';
 import { getStrings } from '../domain/i18n';
 import type { UserAccount } from '../firebase/coachService';
 

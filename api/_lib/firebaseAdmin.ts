@@ -1,15 +1,8 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import {
-  cert,
-  getApps,
-  initializeApp,
-  type App,
-  type ServiceAccount,
-} from 'firebase-admin/app';
-import { getAuth } from 'firebase-admin/auth';
-import { getFirestore, type Firestore } from 'firebase-admin/firestore';
+import type { App, ServiceAccount } from 'firebase-admin/app';
+import type { Firestore } from 'firebase-admin/firestore';
 
 export interface FirebaseAppletConfig {
   projectId: string;
@@ -42,14 +35,66 @@ const DEFAULT_DATABASE_ID =
   'ai-studio-qowafitsmartfitn-35b73b85-404f-4ddb-b24d-08cab6be018c';
 const DEFAULT_AUTH_DOMAIN = 'serious-ability-5drm3.firebaseapp.com';
 
+type FirebaseAdminAppModule = typeof import('firebase-admin/app');
+type FirebaseAdminAuthModule = typeof import('firebase-admin/auth');
+type FirebaseAdminFirestoreModule = typeof import('firebase-admin/firestore');
+
 let cachedAppletConfig: FirebaseAppletConfig | null = null;
 let cachedApp: App | null = null;
 let cachedFirestore: Firestore | null = null;
-let adminCredentialConfigured = false;
+let cachedAppModule: FirebaseAdminAppModule | null = null;
+let cachedAuthModule: FirebaseAdminAuthModule | null = null;
+let cachedFirestoreModule: FirebaseAdminFirestoreModule | null = null;
+
+async function loadFirebaseAdminAppModule(): Promise<FirebaseAdminAppModule> {
+  if (cachedAppModule) return cachedAppModule;
+  const mod = (await import('firebase-admin/app')) as FirebaseAdminAppModule & {
+    default?: FirebaseAdminAppModule;
+  };
+  cachedAppModule =
+    typeof mod.initializeApp === 'function' ? mod : mod.default ?? mod;
+  return cachedAppModule;
+}
+
+async function loadFirebaseAdminAuthModule(): Promise<FirebaseAdminAuthModule> {
+  if (cachedAuthModule) return cachedAuthModule;
+  const mod = (await import('firebase-admin/auth')) as FirebaseAdminAuthModule & {
+    default?: FirebaseAdminAuthModule;
+  };
+  cachedAuthModule =
+    typeof mod.getAuth === 'function' ? mod : mod.default ?? mod;
+  return cachedAuthModule;
+}
+
+async function loadFirebaseAdminFirestoreModule(): Promise<FirebaseAdminFirestoreModule> {
+  if (cachedFirestoreModule) return cachedFirestoreModule;
+  const mod = (await import(
+    'firebase-admin/firestore'
+  )) as FirebaseAdminFirestoreModule & {
+    default?: FirebaseAdminFirestoreModule;
+  };
+  cachedFirestoreModule =
+    typeof mod.getFirestore === 'function' ? mod : mod.default ?? mod;
+  return cachedFirestoreModule;
+}
+
+function stripSurroundingQuotes(value: string): string {
+  const trimmed = value.trim();
+  if (
+    (trimmed.startsWith('"') && trimmed.endsWith('"')) ||
+    (trimmed.startsWith("'") && trimmed.endsWith("'"))
+  ) {
+    return trimmed.slice(1, -1).trim();
+  }
+  return trimmed;
+}
 
 export function getFirebaseAppletConfig(): FirebaseAppletConfig {
   if (cachedAppletConfig) return cachedAppletConfig;
-  let projectId = (process.env.FIREBASE_PROJECT_ID ?? '').trim() || DEFAULT_PROJECT_ID;
+  let projectId =
+    (process.env.FIREBASE_PROJECT_ID ?? '').trim() ||
+    (process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID ?? '').trim() ||
+    DEFAULT_PROJECT_ID;
   let firestoreDatabaseId =
     (process.env.FIREBASE_DATABASE_ID ?? '').trim() || DEFAULT_DATABASE_ID;
   let authDomain = DEFAULT_AUTH_DOMAIN;
@@ -60,16 +105,23 @@ export function getFirebaseAppletConfig(): FirebaseAppletConfig {
   for (const cfgPath of candidates) {
     try {
       if (fs.existsSync(cfgPath)) {
-        const parsed = JSON.parse(fs.readFileSync(cfgPath, 'utf8')) as Partial<FirebaseAppletConfig>;
-        if (parsed.projectId) projectId = parsed.projectId.trim();
-        if (parsed.firestoreDatabaseId) {
+        const parsed = JSON.parse(
+          fs.readFileSync(cfgPath, 'utf8')
+        ) as Partial<FirebaseAppletConfig>;
+        if (parsed.projectId && !process.env.FIREBASE_PROJECT_ID?.trim()) {
+          projectId = parsed.projectId.trim();
+        }
+        if (
+          parsed.firestoreDatabaseId &&
+          !process.env.FIREBASE_DATABASE_ID?.trim()
+        ) {
           firestoreDatabaseId = parsed.firestoreDatabaseId.trim();
         }
         if (parsed.authDomain) authDomain = parsed.authDomain.trim();
         break;
       }
     } catch {
-      // Fallback to defaults
+      // Fallback to defaults / env vars
     }
   }
 
@@ -77,13 +129,18 @@ export function getFirebaseAppletConfig(): FirebaseAppletConfig {
   return cachedAppletConfig;
 }
 
+function normalizePrivateKey(raw: string): string {
+  return stripSurroundingQuotes(raw).replace(/\\n/g, '\n');
+}
+
 function parseServiceAccountFromEnv(): ServiceAccount | null {
   const rawJson = (process.env.FIREBASE_SERVICE_ACCOUNT ?? '').trim();
   if (rawJson) {
-    const candidates = [rawJson];
-    if (!rawJson.startsWith('{')) {
+    const cleaned = stripSurroundingQuotes(rawJson);
+    const candidates = [cleaned];
+    if (!cleaned.startsWith('{')) {
       try {
-        candidates.push(Buffer.from(rawJson, 'base64').toString('utf8').trim());
+        candidates.push(Buffer.from(cleaned, 'base64').toString('utf8').trim());
       } catch {
         // Ignore invalid base64
       }
@@ -94,15 +151,15 @@ function parseServiceAccountFromEnv(): ServiceAccount | null {
         const parsed = JSON.parse(candidate) as Record<string, unknown>;
         const projectId =
           typeof parsed.project_id === 'string'
-            ? parsed.project_id
+            ? parsed.project_id.trim()
             : typeof parsed.projectId === 'string'
-            ? parsed.projectId
+            ? parsed.projectId.trim()
             : '';
         const clientEmail =
           typeof parsed.client_email === 'string'
-            ? parsed.client_email
+            ? parsed.client_email.trim()
             : typeof parsed.clientEmail === 'string'
-            ? parsed.clientEmail
+            ? parsed.clientEmail.trim()
             : '';
         const privateKeyRaw =
           typeof parsed.private_key === 'string'
@@ -110,8 +167,12 @@ function parseServiceAccountFromEnv(): ServiceAccount | null {
             : typeof parsed.privateKey === 'string'
             ? parsed.privateKey
             : '';
-        const privateKey = privateKeyRaw.replace(/\\n/g, '\n');
-        if (projectId && clientEmail && privateKey.includes('BEGIN PRIVATE KEY')) {
+        const privateKey = normalizePrivateKey(privateKeyRaw);
+        if (
+          projectId &&
+          clientEmail &&
+          privateKey.includes('BEGIN PRIVATE KEY')
+        ) {
           return {
             projectId,
             clientEmail,
@@ -124,10 +185,10 @@ function parseServiceAccountFromEnv(): ServiceAccount | null {
     }
   }
 
-  const clientEmail = (process.env.FIREBASE_CLIENT_EMAIL ?? '').trim();
-  const privateKey = (process.env.FIREBASE_PRIVATE_KEY ?? '')
-    .trim()
-    .replace(/\\n/g, '\n');
+  const clientEmail = stripSurroundingQuotes(
+    process.env.FIREBASE_CLIENT_EMAIL ?? ''
+  );
+  const privateKey = normalizePrivateKey(process.env.FIREBASE_PRIVATE_KEY ?? '');
   const { projectId } = getFirebaseAppletConfig();
   if (
     projectId &&
@@ -141,9 +202,10 @@ function parseServiceAccountFromEnv(): ServiceAccount | null {
   return null;
 }
 
-export function getAdminApp(): App {
+export async function getAdminAppAsync(): Promise<App> {
   if (cachedApp) return cachedApp;
-  const existing = getApps()[0];
+  const appMod = await loadFirebaseAdminAppModule();
+  const existing = appMod.getApps()[0];
   if (existing) {
     cachedApp = existing;
     return existing;
@@ -152,33 +214,45 @@ export function getAdminApp(): App {
   const { projectId } = getFirebaseAppletConfig();
   const serviceAccount = parseServiceAccountFromEnv();
   if (serviceAccount) {
-    adminCredentialConfigured = true;
-    cachedApp = initializeApp({
-      credential: cert(serviceAccount),
-      projectId: serviceAccount.projectId || projectId,
-    });
-    return cachedApp;
+    try {
+      cachedApp = appMod.initializeApp({
+        credential: appMod.cert(serviceAccount),
+        projectId: serviceAccount.projectId || projectId,
+      });
+      return cachedApp;
+    } catch (certErr) {
+      console.error(
+        '[firebaseAdmin] Failed to initialize with service account certificate:',
+        certErr
+      );
+      throw certErr;
+    }
   }
 
-  adminCredentialConfigured = false;
-  cachedApp = initializeApp({ projectId });
+  cachedApp = appMod.initializeApp({ projectId });
   return cachedApp;
 }
 
 export function hasAdminFirestoreAccess(): boolean {
-  getAdminApp();
-  return Boolean(
-    adminCredentialConfigured ||
-      (process.env.GOOGLE_APPLICATION_CREDENTIALS ?? '').trim() ||
-      (process.env.K_SERVICE ?? '').trim()
-  );
+  try {
+    return Boolean(
+      parseServiceAccountFromEnv() ||
+        (process.env.GOOGLE_APPLICATION_CREDENTIALS ?? '').trim() ||
+        (process.env.K_SERVICE ?? '').trim()
+    );
+  } catch {
+    return false;
+  }
 }
 
-export function getAdminFirestore(): Firestore {
+export async function getAdminFirestoreAsync(): Promise<Firestore> {
   if (cachedFirestore) return cachedFirestore;
-  const app = getAdminApp();
+  const [app, fsMod] = await Promise.all([
+    getAdminAppAsync(),
+    loadFirebaseAdminFirestoreModule(),
+  ]);
   const { firestoreDatabaseId } = getFirebaseAppletConfig();
-  cachedFirestore = getFirestore(app, firestoreDatabaseId);
+  cachedFirestore = fsMod.getFirestore(app, firestoreDatabaseId);
   return cachedFirestore;
 }
 
@@ -211,9 +285,29 @@ export async function verifyFirebaseBearerToken(
     };
   }
 
+  let app: App;
+  let authMod: FirebaseAdminAuthModule;
   try {
-    const app = getAdminApp();
-    const decoded = await getAuth(app).verifyIdToken(idToken);
+    [app, authMod] = await Promise.all([
+      getAdminAppAsync(),
+      loadFirebaseAdminAuthModule(),
+    ]);
+  } catch (initErr) {
+    console.error(
+      '[firebaseAdmin] Firebase Admin initialization failed during token verification:',
+      initErr
+    );
+    return {
+      ok: false,
+      status: 503,
+      errorCode: 'FIREBASE_ADMIN_UNCONFIGURED',
+      error:
+        'Authentication verification service is temporarily misconfigured on the server. Check FIREBASE_SERVICE_ACCOUNT and FIREBASE_PROJECT_ID.',
+    };
+  }
+
+  try {
+    const decoded = await authMod.getAuth(app).verifyIdToken(idToken);
     if (!decoded?.uid || !/^[a-zA-Z0-9_-]{1,128}$/.test(decoded.uid)) {
       return {
         ok: false,
@@ -366,17 +460,20 @@ export function toClientSubscriptionRecord(
   };
 }
 
-export async function getUserSubscriptionRecord(uid: string): Promise<{
-  ok: true;
-  subscription: AdminSubscriptionRecord | null;
-  trialUsedAt: number | null;
-  isActivePro: boolean;
-} | {
-  ok: false;
-  status: number;
-  errorCode: string;
-  error: string;
-}> {
+export async function getUserSubscriptionRecord(uid: string): Promise<
+  | {
+      ok: true;
+      subscription: AdminSubscriptionRecord | null;
+      trialUsedAt: number | null;
+      isActivePro: boolean;
+    }
+  | {
+      ok: false;
+      status: number;
+      errorCode: string;
+      error: string;
+    }
+> {
   if (!hasAdminFirestoreAccess()) {
     return {
       ok: true,
@@ -386,7 +483,7 @@ export async function getUserSubscriptionRecord(uid: string): Promise<{
     };
   }
   try {
-    const db = getAdminFirestore();
+    const db = await getAdminFirestoreAsync();
     const snap = await db
       .collection('users')
       .doc(uid)
@@ -412,7 +509,8 @@ export async function getUserSubscriptionRecord(uid: string): Promise<{
       trialUsedAt,
       isActivePro,
     };
-  } catch {
+  } catch (err) {
+    console.error('[firebaseAdmin] getUserSubscriptionRecord failed:', err);
     return {
       ok: false,
       status: 503,
@@ -441,20 +539,25 @@ export async function activateOneTimeTrialInFirestore(input: {
   if (!hasAdminFirestoreAccess()) {
     return getMissingAdminFirestoreError();
   }
-  const db = getAdminFirestore();
-  const subRef = db
-    .collection('users')
-    .doc(input.uid)
-    .collection('subscription')
-    .doc('current');
-  const claimRef = db.collection('trial_claims').doc(input.uid);
-  const normalizedVerifiedEmail = (input.verifiedEmail ?? '').trim().toLowerCase();
-  const emailClaimRef =
-    normalizedVerifiedEmail && normalizedVerifiedEmail.includes('@')
-      ? db.collection('trial_claim_emails').doc(hashNormalizedEmail(normalizedVerifiedEmail))
-      : null;
 
   try {
+    const db = await getAdminFirestoreAsync();
+    const subRef = db
+      .collection('users')
+      .doc(input.uid)
+      .collection('subscription')
+      .doc('current');
+    const claimRef = db.collection('trial_claims').doc(input.uid);
+    const normalizedVerifiedEmail = (input.verifiedEmail ?? '')
+      .trim()
+      .toLowerCase();
+    const emailClaimRef =
+      normalizedVerifiedEmail && normalizedVerifiedEmail.includes('@')
+        ? db
+            .collection('trial_claim_emails')
+            .doc(hashNormalizedEmail(normalizedVerifiedEmail))
+        : null;
+
     const result = await db.runTransaction(async (tx) => {
       const reads = emailClaimRef
         ? [tx.get(subRef), tx.get(claimRef), tx.get(emailClaimRef)]
@@ -475,7 +578,8 @@ export async function activateOneTimeTrialInFirestore(input: {
         };
       }
       const existingNext =
-        typeof data.nextBillingAt === 'number' && Number.isFinite(data.nextBillingAt)
+        typeof data.nextBillingAt === 'number' &&
+        Number.isFinite(data.nextBillingAt)
           ? data.nextBillingAt
           : null;
       if (
@@ -527,6 +631,7 @@ export async function activateOneTimeTrialInFirestore(input: {
     });
     return result;
   } catch (err) {
+    console.error('[firebaseAdmin] activateOneTimeTrialInFirestore failed:', err);
     if (isFirestorePermissionError(err)) {
       return getMissingAdminFirestoreError();
     }
@@ -546,7 +651,14 @@ export async function validateFreeAccessCodeInFirestore(input: {
   envFreeCodeMatched: boolean;
 }): Promise<{
   valid: boolean;
-  reason?: 'INVALID' | 'NOT_FOUND' | 'INACTIVE' | 'EXHAUSTED' | 'WRONG_SCOPE' | 'ALREADY_REDEEMED' | 'UNCONFIGURED';
+  reason?:
+    | 'INVALID'
+    | 'NOT_FOUND'
+    | 'INACTIVE'
+    | 'EXHAUSTED'
+    | 'WRONG_SCOPE'
+    | 'ALREADY_REDEEMED'
+    | 'UNCONFIGURED';
 }> {
   if (!/^[A-Z0-9_-]{10,24}$/.test(input.code)) {
     return { valid: false, reason: 'INVALID' };
@@ -555,14 +667,20 @@ export async function validateFreeAccessCodeInFirestore(input: {
     return { valid: false, reason: 'UNCONFIGURED' };
   }
 
-  const db = getAdminFirestore();
   try {
+    const db = await getAdminFirestoreAsync();
     if (input.envFreeCodeMatched) {
       const maxEnvUses = Math.max(
         1,
-        Math.min(10000, Number(process.env.FREE_SUBSCRIPTION_CODE_MAX_USES || 1) || 1)
+        Math.min(
+          10000,
+          Number(process.env.FREE_SUBSCRIPTION_CODE_MAX_USES || 1) || 1
+        )
       );
-      const statsSnap = await db.collection('free_code_stats').doc(input.code).get();
+      const statsSnap = await db
+        .collection('free_code_stats')
+        .doc(input.code)
+        .get();
       const usedCount = statsSnap.exists
         ? Number((statsSnap.data() as { usedCount?: unknown })?.usedCount ?? 0)
         : 0;
@@ -610,7 +728,8 @@ export async function validateFreeAccessCodeInFirestore(input: {
       }
     }
     return { valid: true };
-  } catch {
+  } catch (err) {
+    console.error('[firebaseAdmin] validateFreeAccessCodeInFirestore failed:', err);
     return { valid: false, reason: 'UNCONFIGURED' };
   }
 }
@@ -646,14 +765,14 @@ export async function redeemFreeAccessCodeInFirestore(input: {
     return getMissingAdminFirestoreError();
   }
 
-  const db = getAdminFirestore();
-  const subRef = db
-    .collection('users')
-    .doc(input.uid)
-    .collection('subscription')
-    .doc('current');
-
   try {
+    const db = await getAdminFirestoreAsync();
+    const subRef = db
+      .collection('users')
+      .doc(input.uid)
+      .collection('subscription')
+      .doc('current');
+
     return await db.runTransaction(async (tx) => {
       const existingSubSnap = await tx.get(subRef);
       const existingSubData = existingSubSnap.exists
@@ -667,7 +786,10 @@ export async function redeemFreeAccessCodeInFirestore(input: {
       if (input.envFreeCodeMatched) {
         const maxEnvUses = Math.max(
           1,
-          Math.min(10000, Number(process.env.FREE_SUBSCRIPTION_CODE_MAX_USES || 1) || 1)
+          Math.min(
+            10000,
+            Number(process.env.FREE_SUBSCRIPTION_CODE_MAX_USES || 1) || 1
+          )
         );
         const statsRef = db.collection('free_code_stats').doc(input.code);
         const redemptionRef = db
@@ -822,6 +944,7 @@ export async function redeemFreeAccessCodeInFirestore(input: {
       return { ok: true as const, subscription };
     });
   } catch (err) {
+    console.error('[firebaseAdmin] redeemFreeAccessCodeInFirestore failed:', err);
     if (isFirestorePermissionError(err)) {
       return getMissingAdminFirestoreError();
     }
@@ -836,19 +959,26 @@ export async function redeemFreeAccessCodeInFirestore(input: {
 
 export async function cancelUserSubscriptionInFirestore(uid: string): Promise<
   | { ok: true; subscription: AdminSubscriptionRecord }
-  | { ok: false; status: number; errorCode: string; missingEnvVar?: string; error: string }
+  | {
+      ok: false;
+      status: number;
+      errorCode: string;
+      missingEnvVar?: string;
+      error: string;
+    }
 > {
   if (!hasAdminFirestoreAccess()) {
     return getMissingAdminFirestoreError();
   }
-  const db = getAdminFirestore();
-  const subRef = db
-    .collection('users')
-    .doc(uid)
-    .collection('subscription')
-    .doc('current');
 
   try {
+    const db = await getAdminFirestoreAsync();
+    const subRef = db
+      .collection('users')
+      .doc(uid)
+      .collection('subscription')
+      .doc('current');
+
     const cancelledRecord = await db.runTransaction(async (tx) => {
       const snap = await tx.get(subRef);
       const existing = snap.exists
@@ -883,6 +1013,7 @@ export async function cancelUserSubscriptionInFirestore(uid: string): Promise<
     });
     return { ok: true, subscription: cancelledRecord };
   } catch (err) {
+    console.error('[firebaseAdmin] cancelUserSubscriptionInFirestore failed:', err);
     if (isFirestorePermissionError(err)) {
       return getMissingAdminFirestoreError();
     }
@@ -915,7 +1046,7 @@ export async function consumeFirestoreAssistantQuota(input: {
     // Throw so consumeAssistantDailyQuota falls through to its enforced memory quota store
     throw new Error('FIREBASE_ADMIN_UNCONFIGURED');
   }
-  const db = getAdminFirestore();
+  const db = await getAdminFirestoreAsync();
   const usageRef = db
     .collection('users')
     .doc(input.uid)
@@ -959,7 +1090,7 @@ export async function consumeFirestoreAssistantQuota(input: {
 export async function deleteUserServerAccountDocs(uid: string): Promise<void> {
   if (!hasAdminFirestoreAccess()) return;
   try {
-    const db = getAdminFirestore();
+    const db = await getAdminFirestoreAsync();
     const userRef = db.collection('users').doc(uid);
     // Preserve trial_claims, trial_claim_emails, gift_redemptions, free_code_redemptions,
     // usage quotas, and approved/rejected payment records so account cleanup cannot be abused
@@ -992,6 +1123,7 @@ export async function deleteUserServerAccountDocs(uid: string): Promise<void> {
       );
       return;
     }
+    console.error('[firebaseAdmin] deleteUserServerAccountDocs failed:', err);
     throw err;
   }
 }

@@ -3,24 +3,27 @@ import {
   corsPreflightResponse,
   enforceApiSecurity,
   jsonResponse,
-  publicErrorMessage,
   readJsonBody,
+  serverErrorResponse,
 } from '../_lib/http.js';
-import { logError, logInfo } from '../_lib/logger.js';
+import { logInfo } from '../_lib/logger.js';
 
 export function OPTIONS(request: Request) {
   return corsPreflightResponse(request);
 }
 
 export async function POST(request: Request) {
-  const guard = await enforceApiSecurity(request, 'support_ticket', 10);
-  if (guard.ok === false) return guard.response;
-
   try {
+    const guard = await enforceApiSecurity(request, 'support_ticket', 10, {
+      memoryRateLimitOnly: true,
+    });
+    if (guard.ok === false) return guard.response;
+
     const parsed = await readJsonBody(request, guard);
     if (parsed.ok === false) {
       return parsed.response;
     }
+
     const result = createSupportTicketPayload(parsed.data);
     if (result.status === 200) {
       logInfo('support_ticket_created', {
@@ -30,14 +33,10 @@ export async function POST(request: Request) {
     }
     return jsonResponse(result.body, result.status, guard);
   } catch (err) {
-    logError('api_support_ticket_failed', err, { requestId: guard.requestId });
-    return jsonResponse(
-      {
-        errorCode: 'INTERNAL_ERROR',
-        error: publicErrorMessage(err, 'Unable to create support ticket.'),
-      },
-      500,
-      guard
+    return serverErrorResponse(
+      'api_support_ticket_failed',
+      err,
+      'Unable to create support ticket.'
     );
   }
 }

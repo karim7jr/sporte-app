@@ -12,7 +12,7 @@ import { Language } from '../domain/types';
 import {
   getAuthErrorCode,
   getFriendlyAuthError,
-} from '../firebase/authErrors';
+} from '../firebase/authMessages';
 import { auth, googleProvider } from '../firebase/firebase';
 
 interface ApkAuthScreenProps {

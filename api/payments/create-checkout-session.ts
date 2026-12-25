@@ -7,8 +7,8 @@ import {
   enforceApiSecurity,
   getVercelPaymentDeps,
   jsonResponse,
-  publicErrorMessage,
   readJsonBody,
+  serverErrorResponse,
 } from '../_lib/http.js';
 import { logError, logInfo } from '../_lib/logger.js';
 
@@ -17,16 +17,17 @@ export function OPTIONS(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const guard = await enforceApiSecurity(request, 'checkout_session', 12, {
-    requireAuth: true,
-  });
-  if (guard.ok === false) return guard.response;
-
   try {
+    const guard = await enforceApiSecurity(request, 'checkout_session', 12, {
+      requireAuth: true,
+    });
+    if (guard.ok === false) return guard.response;
+
     const parsed = await readJsonBody(request, guard);
     if (parsed.ok === false) {
       return parsed.response;
     }
+
     const reqUrl = new URL(request.url, 'https://localhost');
     const host =
       request.headers.get('x-forwarded-host') ||
@@ -36,6 +37,7 @@ export async function POST(request: Request) {
       request.headers.get('x-forwarded-proto') ||
       reqUrl.protocol.replace(/:$/, '');
     const baseUrl = resolveSafeBaseUrl(host, proto);
+
     const result = await createCheckoutSessionPayload(
       parsed.data,
       baseUrl,
@@ -48,7 +50,7 @@ export async function POST(request: Request) {
         uid: guard.auth?.uid,
         mode: (result.body as { mode?: string })?.mode,
       });
-    } else if (result.status >= 500) {
+    } else if (result.status >= 500 && result.status !== 501) {
       logError('api_checkout_upstream_error', undefined, {
         requestId: guard.requestId,
         status: result.status,
@@ -59,14 +61,10 @@ export async function POST(request: Request) {
       extraHeaders: result.headers,
     });
   } catch (err) {
-    logError('api_checkout_session_failed', err, { requestId: guard.requestId });
-    return jsonResponse(
-      {
-        errorCode: 'INTERNAL_ERROR',
-        error: publicErrorMessage(err, 'Unable to create checkout session.'),
-      },
-      500,
-      guard
+    return serverErrorResponse(
+      'api_checkout_session_failed',
+      err,
+      'Unable to create checkout session.'
     );
   }
 }

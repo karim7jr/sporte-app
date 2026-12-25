@@ -4,8 +4,8 @@ import {
   enforceApiSecurity,
   getVercelAssistantDeps,
   jsonResponse,
-  publicErrorMessage,
   readJsonBody,
+  serverErrorResponse,
 } from '../_lib/http.js';
 import { logError, logWarn } from '../_lib/logger.js';
 
@@ -14,17 +14,18 @@ export function OPTIONS(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const guard = await enforceApiSecurity(request, 'assistant_chat', 15, {
-    requireAuth: true,
-    hourlyLimit: 15,
-  });
-  if (guard.ok === false) return guard.response;
-
   try {
+    const guard = await enforceApiSecurity(request, 'assistant_chat', 15, {
+      requireAuth: true,
+      hourlyLimit: 15,
+    });
+    if (guard.ok === false) return guard.response;
+
     const parsed = await readJsonBody(request, guard);
     if (parsed.ok === false) {
       return parsed.response;
     }
+
     const result = await generateAssistantChatPayload(
       parsed.data,
       guard.auth,
@@ -58,17 +59,10 @@ export async function POST(request: Request) {
       extraHeaders: result.headers,
     });
   } catch (err) {
-    logError('api_assistant_chat_failed', err, { requestId: guard.requestId });
-    return jsonResponse(
-      {
-        errorCode: 'INTERNAL_ERROR',
-        error: publicErrorMessage(
-          err,
-          'Failed to process Smart Assistant request.'
-        ),
-      },
-      500,
-      guard
+    return serverErrorResponse(
+      'api_assistant_chat_failed',
+      err,
+      'Failed to process Smart Assistant request.'
     );
   }
 }

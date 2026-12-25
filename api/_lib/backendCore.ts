@@ -1,4 +1,4 @@
-import { GoogleGenAI, ThinkingLevel } from '@google/genai';
+import type { GoogleGenAI, ThinkingLevel } from '@google/genai';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -237,19 +237,50 @@ export function resolveGeminiModel(): string {
   return raw || DEFAULT_GEMINI_MODEL;
 }
 
-export function createGeminiClient(): GoogleGenAI | null {
+interface LazyGeminiLoadResult {
+  client: GoogleGenAI | null;
+  thinkingLevelLow?: ThinkingLevel;
+  reason?: 'MISSING_API_KEY' | 'SDK_LOAD_ERROR';
+  loadError?: unknown;
+}
+
+async function createGeminiClientAsync(): Promise<LazyGeminiLoadResult> {
   const apiKey = process.env.GEMINI_API_KEY?.trim();
   if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
-    return null;
+    return { client: null, reason: 'MISSING_API_KEY' };
   }
-  return new GoogleGenAI({
-    apiKey,
-    httpOptions: {
-      headers: {
-        'User-Agent': 'aistudio-build',
+  try {
+    const genaiMod = (await import('@google/genai')) as {
+      GoogleGenAI?: new (opts: Record<string, unknown>) => GoogleGenAI;
+      ThinkingLevel?: { LOW?: ThinkingLevel };
+      default?: {
+        GoogleGenAI?: new (opts: Record<string, unknown>) => GoogleGenAI;
+        ThinkingLevel?: { LOW?: ThinkingLevel };
+      };
+    };
+    const GoogleGenAICtor =
+      genaiMod.GoogleGenAI ?? genaiMod.default?.GoogleGenAI;
+    const ThinkingLevelEnum =
+      genaiMod.ThinkingLevel ?? genaiMod.default?.ThinkingLevel;
+    if (typeof GoogleGenAICtor !== 'function') {
+      throw new Error('@google/genai did not export GoogleGenAI constructor.');
+    }
+    const client = new GoogleGenAICtor({
+      apiKey,
+      httpOptions: {
+        headers: {
+          'User-Agent': 'aistudio-build',
+        },
       },
-    },
-  });
+    });
+    return {
+      client,
+      thinkingLevelLow: ThinkingLevelEnum?.LOW,
+    };
+  } catch (loadError) {
+    console.error('[backendCore] Failed to lazily load @google/genai:', loadError);
+    return { client: null, reason: 'SDK_LOAD_ERROR', loadError };
+  }
 }
 
 function sanitizeMessages(raw: unknown): {
@@ -934,7 +965,33 @@ export async function createCheckoutSessionPayload(
     paymentMethod?: unknown;
     billingEmail?: unknown;
     promoCode?: unknown;
+    stripeSessionId?: unknown;
+    stripePriceId?: unknown;
+    checkoutMode?: unknown;
+    action?: unknown;
   };
+
+  const rawPaymentMethod =
+    typeof body.paymentMethod === 'string'
+      ? body.paymentMethod.trim().toLowerCase()
+      : '';
+  const isLegacyStripeRequest =
+    rawPaymentMethod === 'stripe' ||
+    rawPaymentMethod === 'card' ||
+    body.checkoutMode === 'stripe' ||
+    body.action === 'stripe_checkout' ||
+    Boolean(body.stripeSessionId) ||
+    Boolean(body.stripePriceId);
+  if (isLegacyStripeRequest) {
+    return {
+      status: 501,
+      body: {
+        errorCode: 'STRIPE_DISABLED',
+        error:
+          'Stripe card checkout is disabled. Please use manual USDT (TRC20/BEP20) or Sham Cash transfer verification via payment_requests.',
+      },
+    };
+  }
 
   const tier = parsePaidTier(body.planTier);
   if (!tier) {
@@ -1250,14 +1307,20 @@ export async function generateAssistantChatPayload(
     };
   }
 
-  let ai: GoogleGenAI | null = null;
-  try {
-    ai = createGeminiClient();
-  } catch (initErr) {
-    console.error('[api/assistant/chat] Failed to initialize GoogleGenAI client:', initErr);
-    ai = null;
-  }
+  const geminiLoad = await createGeminiClientAsync();
+  const ai = geminiLoad.client;
   if (!ai) {
+    if (geminiLoad.reason === 'SDK_LOAD_ERROR') {
+      return {
+        status: 503,
+        body: {
+          errorCode: 'AI_SDK_UNAVAILABLE',
+          error:
+            'Smart Assistant AI runtime failed to initialize on the server.',
+          details: sanitizeUpstreamGeminiDetail(geminiLoad.loadError),
+        },
+      };
+    }
     return {
       status: 503,
       body: {
@@ -1275,35 +1338,51 @@ export async function generateAssistantChatPayload(
     | { used: number; limit: number; remaining: number; resetAtIso: string }
     | undefined;
   if (deps.consumeQuota) {
-    const isPro = deps.isUserActivePro
-      ? await deps.isUserActivePro(auth.uid)
-      : false;
+    let isPro = false;
+    if (deps.isUserActivePro) {
+      try {
+        isPro = await deps.isUserActivePro(auth.uid);
+      } catch (proErr) {
+        console.error(
+          '[api/assistant/chat] Subscription tier lookup failed, defaulting to free quota:',
+          proErr
+        );
+        isPro = false;
+      }
+    }
     const dailyLimit = isPro
       ? ASSISTANT_DAILY_QUOTA_PRO
       : ASSISTANT_DAILY_QUOTA_FREE;
-    const quota = await deps.consumeQuota({
-      uid: auth.uid,
-      limit: dailyLimit,
-    });
-    quotaInfo = {
-      used: quota.used,
-      limit: quota.limit,
-      remaining: quota.remaining,
-      resetAtIso: quota.resetAtIso,
-    };
-    if (!quota.allowed) {
-      return {
-        status: 429,
-        headers: { 'Retry-After': '3600' },
-        body: {
-          errorCode: 'DAILY_QUOTA_EXCEEDED',
-          quota: quotaInfo,
-          error:
-            lang === 'ar'
-              ? `بلغت الحد اليومي للرسائل (${quota.limit} رسالة/يوم). يُعاد ضبط الرصيد يومياً، ويمكن لباقة Pro رفع الحد إلى ${ASSISTANT_DAILY_QUOTA_PRO} رسالة.`
-              : `Daily Smart Assistant limit reached (${quota.limit} messages/day). Quota resets daily, and Pro raises your limit to ${ASSISTANT_DAILY_QUOTA_PRO}/day.`,
-        },
+    try {
+      const quota = await deps.consumeQuota({
+        uid: auth.uid,
+        limit: dailyLimit,
+      });
+      quotaInfo = {
+        used: quota.used,
+        limit: quota.limit,
+        remaining: quota.remaining,
+        resetAtIso: quota.resetAtIso,
       };
+      if (!quota.allowed) {
+        return {
+          status: 429,
+          headers: { 'Retry-After': '3600' },
+          body: {
+            errorCode: 'DAILY_QUOTA_EXCEEDED',
+            quota: quotaInfo,
+            error:
+              lang === 'ar'
+                ? `بلغت الحد اليومي للرسائل (${quota.limit} رسالة/يوم). يُعاد ضبط الرصيد يومياً، ويمكن لباقة Pro رفع الحد إلى ${ASSISTANT_DAILY_QUOTA_PRO} رسالة.`
+                : `Daily Smart Assistant limit reached (${quota.limit} messages/day). Quota resets daily, and Pro raises your limit to ${ASSISTANT_DAILY_QUOTA_PRO}/day.`,
+          },
+        };
+      }
+    } catch (quotaErr) {
+      console.error(
+        '[api/assistant/chat] Quota enforcement error, proceeding with upstream rate limit:',
+        quotaErr
+      );
     }
   }
 
@@ -1344,8 +1423,8 @@ export async function generateAssistantChatPayload(
             contents,
             config: {
               systemInstruction,
-              ...(supportsThinkingLevel
-                ? { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } }
+              ...(supportsThinkingLevel && geminiLoad.thinkingLevelLow
+                ? { thinkingConfig: { thinkingLevel: geminiLoad.thinkingLevelLow } }
                 : {}),
               ...(withSearch ? { tools: [{ googleSearch: {} }] } : {}),
             },

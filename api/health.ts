@@ -12,22 +12,29 @@ export function OPTIONS(request: Request) {
 }
 
 export async function GET(request: Request) {
-  const guard = await enforceApiSecurity(request, 'health', 120);
-  if (guard.ok === false) return guard.response;
-
   try {
+    const guard = await enforceApiSecurity(request, 'health', 120, {
+      memoryRateLimitOnly: true,
+    });
+    if (guard.ok === false) return guard.response;
+
     return jsonResponse(getRuntimeHealthPayload(), 200, guard);
   } catch (err) {
-    logError('api_health_failed', err, { requestId: guard.requestId });
+    console.error('[api_health_failed]', err);
+    try {
+      logError('api_health_failed', err);
+    } catch {
+      // Ignore logger errors
+    }
     return jsonResponse(
       {
         ok: false,
         status: 'unhealthy',
         errorCode: 'INTERNAL_ERROR',
-        error: publicErrorMessage(err, 'Health check failed.'),
+        error: 'Health check failed.',
+        details: publicErrorMessage(err, 'Health check failed.'),
       },
-      500,
-      guard
+      500
     );
   }
 }

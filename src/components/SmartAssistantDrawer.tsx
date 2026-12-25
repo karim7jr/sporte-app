@@ -19,7 +19,7 @@ import {
 import { getStrings } from '../domain/i18n';
 import { getOptionalFirebaseIdToken } from '../domain/monetization';
 import { Language } from '../domain/types';
-import { getFriendlyAuthError } from '../firebase/authErrors';
+import { getFriendlyAuthError } from '../firebase/authMessages';
 
 interface GroundingSource {
   title: string;

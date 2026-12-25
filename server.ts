@@ -590,6 +590,21 @@ async function startServer() {
     }
   });
 
+  app.get('/api/version', async (req, res) => {
+    const guard = await guardExpressApi(req, res, 'app_version', 60);
+    if (guard.ok === false) return;
+    try {
+      res.setHeader('Cache-Control', 'no-store');
+      res.json(getAppVersionPayload(__dirname));
+    } catch (err) {
+      logError('express_version_failed', err, { requestId: res.locals.requestId });
+      res.status(500).json({
+        errorCode: 'INTERNAL_ERROR',
+        error: publicErrorMessage(err, 'Unable to retrieve app version.'),
+      });
+    }
+  });
+
   app.get('/api/payments/config', async (req, res) => {
     const guard = await guardExpressApi(req, res, 'payments_config', 60, {
       requireAuth: false,

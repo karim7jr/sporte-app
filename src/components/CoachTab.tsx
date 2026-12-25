@@ -47,7 +47,7 @@ import {
 import {
   getAuthErrorCode,
   getFriendlyAuthError,
-} from '../firebase/authErrors';
+} from '../firebase/authMessages';
 import {
   AccountType,
   CoachNoteDoc,

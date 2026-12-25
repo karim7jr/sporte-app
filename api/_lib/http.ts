@@ -3,25 +3,10 @@ import type {
   AuthUserContext,
   PaymentBackendDeps,
 } from './backendCore.js';
-import {
-  activateOneTimeTrialInFirestore,
-  cancelUserSubscriptionInFirestore,
-  consumeFirestoreAssistantQuota,
-  getUserSubscriptionRecord,
-  redeemFreeAccessCodeInFirestore,
-  validateFreeAccessCodeInFirestore,
-  verifyFirebaseBearerToken,
-} from './firebaseAdmin.js';
-import { logWarn } from './logger.js';
-import {
-  checkDistributedRateLimit,
-  clearPromoInvalidAttempts,
-  consumeAssistantDailyQuota,
-  getPromoLockoutStatus,
-  recordPromoInvalidAttempt,
-} from './rateLimit.js';
+import { logError, logWarn } from './logger.js';
 import {
   buildCorsHeaders,
+  checkMemoryRateLimit,
   checkOriginOrBearerPolicy,
   generateRequestId,
   isTrustedOrigin,
@@ -58,6 +43,7 @@ export async function enforceApiSecurity(
     isWebhook?: boolean;
     keyByIpOnly?: boolean;
     hourlyLimit?: number;
+    memoryRateLimitOnly?: boolean;
   }
 ): Promise<SecurityGuardSuccess | { ok: false; response: Response }> {
   const requestId = getRequestId(request);
@@ -66,7 +52,9 @@ export async function enforceApiSecurity(
   const host =
     request.headers.get('x-forwarded-host') || request.headers.get('host');
   const authHeader = request.headers.get('authorization');
-  const hasBearerAuth = Boolean(authHeader && /^Bearer\s+.+/i.test(authHeader.trim()));
+  const hasBearerAuth = Boolean(
+    authHeader && /^Bearer\s+.+/i.test(authHeader.trim())
+  );
 
   const originCheck = checkOriginOrBearerPolicy({
     method: request.method,
@@ -103,28 +91,52 @@ export async function enforceApiSecurity(
 
   let verifiedAuth: AuthUserContext | null = null;
   if (options?.requireAuth || hasBearerAuth) {
-    const authRes = await verifyFirebaseBearerToken(authHeader);
-    if (authRes.ok === false) {
+    try {
+      const fbAdmin = await import('./firebaseAdmin.js');
+      const authRes = await fbAdmin.verifyFirebaseBearerToken(authHeader);
+      if (authRes.ok === false) {
+        if (options?.requireAuth) {
+          logWarn('api_auth_rejected', {
+            requestId,
+            bucket,
+            errorCode: authRes.errorCode,
+          });
+          return {
+            ok: false,
+            response: jsonResponse(
+              {
+                errorCode: authRes.errorCode,
+                error: authRes.error,
+              },
+              authRes.status,
+              { requestId, origin, host }
+            ),
+          };
+        }
+      } else {
+        verifiedAuth = { uid: authRes.uid, email: authRes.email };
+      }
+    } catch (authLoadErr) {
+      console.error('[http] Failed to verify Firebase auth token:', authLoadErr);
+      logError('api_auth_loader_failed', authLoadErr, { requestId, bucket });
       if (options?.requireAuth) {
-        logWarn('api_auth_rejected', {
-          requestId,
-          bucket,
-          errorCode: authRes.errorCode,
-        });
         return {
           ok: false,
           response: jsonResponse(
             {
-              errorCode: authRes.errorCode,
-              error: authRes.error,
+              errorCode: 'FIREBASE_ADMIN_UNCONFIGURED',
+              error:
+                'Authentication service failed to initialize on the server.',
+              details: publicErrorMessage(
+                authLoadErr,
+                'Check Firebase Admin runtime configuration.'
+              ),
             },
-            authRes.status,
+            503,
             { requestId, origin, host }
           ),
         };
       }
-    } else {
-      verifiedAuth = { uid: authRes.uid, email: authRes.email };
     }
   }
 
@@ -134,13 +146,38 @@ export async function enforceApiSecurity(
       ? `ip:${ip}`
       : `uid:${verifiedAuth.uid}`;
 
-  const rate = await checkDistributedRateLimit({
-    bucket,
-    identifier: rateIdentifier,
-    maxRequests: maxRequestsPerMinute,
-    windowSec: 60,
-  });
+  const runRateCheck = async (
+    targetBucket: string,
+    limit: number,
+    windowSec: number
+  ): Promise<
+    | { allowed: true; remaining: number; provider: 'upstash' | 'memory' }
+    | { allowed: false; retryAfterSec: number; provider: 'upstash' | 'memory' }
+  > => {
+    if (!options?.memoryRateLimitOnly) {
+      try {
+        const rl = await import('./rateLimit.js');
+        return await rl.checkDistributedRateLimit({
+          bucket: targetBucket,
+          identifier: rateIdentifier,
+          maxRequests: limit,
+          windowSec,
+        });
+      } catch (rlErr) {
+        console.error('[http] Distributed rate limit loader failed, using memory fallback:', rlErr);
+      }
+    }
+    const mem = checkMemoryRateLimit(
+      `${targetBucket}:${rateIdentifier}`,
+      limit,
+      windowSec * 1000
+    );
+    return mem.allowed
+      ? { allowed: true, remaining: mem.remaining, provider: 'memory' }
+      : { allowed: false, retryAfterSec: mem.retryAfterSec, provider: 'memory' };
+  };
 
+  const rate = await runRateCheck(bucket, maxRequestsPerMinute, 60);
   if (rate.allowed === false) {
     logWarn('api_rate_limited', {
       requestId,
@@ -173,12 +210,11 @@ export async function enforceApiSecurity(
   }
 
   if (options?.hourlyLimit && options.hourlyLimit > 0) {
-    const hourlyRate = await checkDistributedRateLimit({
-      bucket: `${bucket}_hourly`,
-      identifier: rateIdentifier,
-      maxRequests: options.hourlyLimit,
-      windowSec: 3600,
-    });
+    const hourlyRate = await runRateCheck(
+      `${bucket}_hourly`,
+      options.hourlyLimit,
+      3600
+    );
 
     if (hourlyRate.allowed === false) {
       logWarn('api_hourly_rate_limited', {
@@ -224,28 +260,60 @@ export async function enforceApiSecurity(
 
 export function getVercelPaymentDeps(): PaymentBackendDeps {
   return {
-    getPromoLockoutStatus,
-    recordPromoInvalidAttempt,
-    clearPromoInvalidAttempts,
-    validateFreeCodeInDb: validateFreeAccessCodeInFirestore,
-    activateOneTimeTrial: activateOneTimeTrialInFirestore,
-    redeemFreeAccessCode: redeemFreeAccessCodeInFirestore,
-    cancelUserSubscription: cancelUserSubscriptionInFirestore,
+    getPromoLockoutStatus: async (identifier) => {
+      const rl = await import('./rateLimit.js');
+      return rl.getPromoLockoutStatus(identifier);
+    },
+    recordPromoInvalidAttempt: async (identifier) => {
+      const rl = await import('./rateLimit.js');
+      return rl.recordPromoInvalidAttempt(identifier);
+    },
+    clearPromoInvalidAttempts: async (identifier) => {
+      const rl = await import('./rateLimit.js');
+      return rl.clearPromoInvalidAttempts(identifier);
+    },
+    validateFreeCodeInDb: async (input) => {
+      const fbAdmin = await import('./firebaseAdmin.js');
+      return fbAdmin.validateFreeAccessCodeInFirestore(input);
+    },
+    activateOneTimeTrial: async (input) => {
+      const fbAdmin = await import('./firebaseAdmin.js');
+      return fbAdmin.activateOneTimeTrialInFirestore(input);
+    },
+    redeemFreeAccessCode: async (input) => {
+      const fbAdmin = await import('./firebaseAdmin.js');
+      return fbAdmin.redeemFreeAccessCodeInFirestore(input);
+    },
+    cancelUserSubscription: async (uid) => {
+      const fbAdmin = await import('./firebaseAdmin.js');
+      return fbAdmin.cancelUserSubscriptionInFirestore(uid);
+    },
   };
 }
 
 export function getVercelAssistantDeps(): AssistantQuotaDeps {
   return {
     isUserActivePro: async (uid: string) => {
-      const res = await getUserSubscriptionRecord(uid);
-      return res.ok ? res.isActivePro : false;
+      try {
+        const fbAdmin = await import('./firebaseAdmin.js');
+        const res = await fbAdmin.getUserSubscriptionRecord(uid);
+        return res.ok ? res.isActivePro : false;
+      } catch (err) {
+        console.error('[http] isUserActivePro check failed, defaulting to free tier:', err);
+        return false;
+      }
     },
-    consumeQuota: async ({ uid, limit }) =>
-      consumeAssistantDailyQuota({
+    consumeQuota: async ({ uid, limit }) => {
+      const rl = await import('./rateLimit.js');
+      return rl.consumeAssistantDailyQuota({
         uid,
         limit,
-        firestoreFallback: consumeFirestoreAssistantQuota,
-      }),
+        firestoreFallback: async (args) => {
+          const fbAdmin = await import('./firebaseAdmin.js');
+          return fbAdmin.consumeFirestoreAssistantQuota(args);
+        },
+      });
+    },
   };
 }
 
@@ -269,20 +337,25 @@ export function getClientIp(request: Request): string {
 }
 
 export function corsPreflightResponse(request?: Request): Response {
-  const origin = request?.headers.get('origin');
-  const host =
-    request?.headers.get('x-forwarded-host') || request?.headers.get('host');
-  if (origin && !isTrustedOrigin(origin, host)) {
-    return new Response(null, { status: 403 });
+  try {
+    const origin = request?.headers.get('origin');
+    const host =
+      request?.headers.get('x-forwarded-host') || request?.headers.get('host');
+    if (origin && !isTrustedOrigin(origin, host)) {
+      return new Response(null, { status: 403 });
+    }
+    return new Response(null, {
+      status: 204,
+      headers: {
+        ...SECURITY_RESPONSE_HEADERS,
+        ...buildCorsHeaders(origin, host),
+        'Cache-Control': 'no-store',
+      },
+    });
+  } catch (err) {
+    console.error('[http] corsPreflightResponse failed:', err);
+    return new Response(null, { status: 204 });
   }
-  return new Response(null, {
-    status: 204,
-    headers: {
-      ...SECURITY_RESPONSE_HEADERS,
-      ...buildCorsHeaders(origin, host),
-      'Cache-Control': 'no-store',
-    },
-  });
 }
 
 export function jsonResponse(
@@ -306,6 +379,30 @@ export function jsonResponse(
       ...(meta?.extraHeaders ?? {}),
     },
   });
+}
+
+export function serverErrorResponse(
+  eventName: string,
+  err: unknown,
+  fallbackMessage: string,
+  meta?: { requestId?: string; origin?: string | null; host?: string | null }
+): Response {
+  console.error(`[${eventName}]`, err);
+  try {
+    logError(eventName, err, { requestId: meta?.requestId });
+  } catch {
+    // Ignore secondary logger failures
+  }
+  const msg = publicErrorMessage(err, fallbackMessage);
+  return jsonResponse(
+    {
+      errorCode: 'INTERNAL_ERROR',
+      error: fallbackMessage,
+      details: msg,
+    },
+    500,
+    meta
+  );
 }
 
 export async function readJsonBody(

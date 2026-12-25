@@ -1,5 +1,5 @@
-import { Ratelimit } from '@upstash/ratelimit';
-import { Redis } from '@upstash/redis';
+import type { Ratelimit } from '@upstash/ratelimit';
+import type { Redis } from '@upstash/redis';
 
 const MEMORY_CLEANUP_THRESHOLD = 2000;
 const memoryRateStore = new Map<string, number[]>();
@@ -10,6 +10,7 @@ const memoryLockoutStore = new Map<
 const memoryQuotaStore = new Map<string, number>();
 
 let cachedRedis: Redis | null | undefined;
+let cachedRatelimitCtor: typeof Ratelimit | null | undefined;
 let redisBackoffUntil = 0;
 const ratelimiters = new Map<string, Ratelimit>();
 
@@ -57,7 +58,7 @@ async function withRedisTimeout<T>(op: () => Promise<T>): Promise<T> {
   }
 }
 
-function getUpstashRedis(): Redis | null {
+async function getUpstashRedisAsync(): Promise<Redis | null> {
   if (Date.now() < redisBackoffUntil) return null;
   if (cachedRedis !== undefined) return cachedRedis;
   const url = (process.env.UPSTASH_REDIS_REST_URL ?? '').trim();
@@ -67,30 +68,61 @@ function getUpstashRedis(): Redis | null {
     return null;
   }
   try {
-    cachedRedis = new Redis({ url, token });
-  } catch {
+    const redisMod = (await import('@upstash/redis')) as {
+      Redis?: typeof Redis;
+      default?: { Redis?: typeof Redis };
+    };
+    const RedisCtor = redisMod.Redis ?? redisMod.default?.Redis;
+    if (typeof RedisCtor !== 'function') {
+      console.error('[rateLimit] @upstash/redis did not export Redis constructor.');
+      cachedRedis = null;
+      return null;
+    }
+    cachedRedis = new RedisCtor({ url, token });
+  } catch (err) {
+    console.error('[rateLimit] Failed to lazily initialize Upstash Redis:', err);
+    redisBackoffUntil = Date.now() + UPSTASH_BACKOFF_DURATION_MS;
     cachedRedis = null;
   }
   return cachedRedis;
 }
 
-function getUpstashLimiter(
+async function getUpstashLimiterAsync(
   bucket: string,
   maxRequests: number,
   windowSec: number
-): Ratelimit | null {
-  const redis = getUpstashRedis();
+): Promise<Ratelimit | null> {
+  const redis = await getUpstashRedisAsync();
   if (!redis) return null;
   const key = `${bucket}:${maxRequests}:${windowSec}`;
   const existing = ratelimiters.get(key);
   if (existing) return existing;
-  const limiter = new Ratelimit({
-    redis,
-    limiter: Ratelimit.slidingWindow(maxRequests, `${windowSec} s`),
-    prefix: `sf_rl:${bucket}`,
-  });
-  ratelimiters.set(key, limiter);
-  return limiter;
+
+  try {
+    if (cachedRatelimitCtor === undefined) {
+      const rlMod = (await import('@upstash/ratelimit')) as {
+        Ratelimit?: typeof Ratelimit;
+        default?: { Ratelimit?: typeof Ratelimit };
+      };
+      const Ctor = rlMod.Ratelimit ?? rlMod.default?.Ratelimit;
+      cachedRatelimitCtor = typeof Ctor === 'function' ? Ctor : null;
+    }
+    if (!cachedRatelimitCtor) {
+      console.error('[rateLimit] @upstash/ratelimit did not export Ratelimit class.');
+      return null;
+    }
+    const limiter = new cachedRatelimitCtor({
+      redis,
+      limiter: cachedRatelimitCtor.slidingWindow(maxRequests, `${windowSec} s`),
+      prefix: `sf_rl:${bucket}`,
+    });
+    ratelimiters.set(key, limiter);
+    return limiter;
+  } catch (err) {
+    console.error('[rateLimit] Failed to lazily initialize Upstash Ratelimit:', err);
+    redisBackoffUntil = Date.now() + UPSTASH_BACKOFF_DURATION_MS;
+    return null;
+  }
 }
 
 function checkFallbackMemoryRateLimit(
@@ -133,7 +165,11 @@ export async function checkDistributedRateLimit(input: {
   | { allowed: false; retryAfterSec: number; provider: 'upstash' | 'memory' }
 > {
   const windowSec = Math.max(1, Math.round(input.windowSec ?? 60));
-  const limiter = getUpstashLimiter(input.bucket, input.maxRequests, windowSec);
+  const limiter = await getUpstashLimiterAsync(
+    input.bucket,
+    input.maxRequests,
+    windowSec
+  );
   if (limiter) {
     try {
       const res = await withRedisTimeout(() => limiter.limit(input.identifier));
@@ -169,7 +205,7 @@ export async function getPromoLockoutStatus(identifier: string): Promise<{
   locked: boolean;
   retryAfterSec: number;
 }> {
-  const redis = getUpstashRedis();
+  const redis = await getUpstashRedisAsync();
   if (redis) {
     try {
       const lockKey = `sf_promo_lock:${identifier}`;
@@ -198,7 +234,7 @@ export async function recordPromoInvalidAttempt(identifier: string): Promise<{
   lockedNow: boolean;
   retryAfterSec: number;
 }> {
-  const redis = getUpstashRedis();
+  const redis = await getUpstashRedisAsync();
   if (redis) {
     try {
       const failKey = `sf_promo_fail:${identifier}`;
@@ -243,7 +279,7 @@ export async function clearPromoInvalidAttempts(
   identifier: string
 ): Promise<void> {
   memoryLockoutStore.delete(identifier);
-  const redis = getUpstashRedis();
+  const redis = await getUpstashRedisAsync();
   if (redis) {
     try {
       await withRedisTimeout(() =>
@@ -296,12 +332,13 @@ export async function consumeAssistantDailyQuota(input: {
   );
   const resetAtIso = new Date(endOfUtcDay).toISOString();
 
-  const redis = getUpstashRedis();
+  const redis = await getUpstashRedisAsync();
   if (redis) {
     try {
       const key = `sf_ai_quota:${input.uid}:${dayKey}`;
       const currentRaw = await withRedisTimeout(() => redis.get<number>(key));
-      const current = typeof currentRaw === 'number' ? currentRaw : Number(currentRaw ?? 0);
+      const current =
+        typeof currentRaw === 'number' ? currentRaw : Number(currentRaw ?? 0);
       if (current >= input.limit) {
         return {
           allowed: false,
