@@ -222,6 +222,50 @@ async function startServer() {
 
   const firebaseAuthDomain = readFirebaseAuthDomain();
 
+  const canonicalProdHost = 'strengthandfitness.app';
+  const trustedHosts = new Set<string>([
+    canonicalProdHost,
+    `www.${canonicalProdHost}`,
+  ]);
+  for (const rawEntry of [
+    process.env.APP_URL ?? '',
+    process.env.ALLOWED_ORIGINS ?? '',
+    process.env.VERCEL_PROJECT_PRODUCTION_URL
+      ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
+      : '',
+    process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : '',
+  ]) {
+    for (const token of rawEntry.split(/[\s,;]+/)) {
+      const trimmed = token.trim();
+      if (!trimmed) continue;
+      try {
+        const parsed = new URL(trimmed);
+        if (parsed.host) {
+          trustedHosts.add(parsed.host.toLowerCase());
+        }
+      } catch {
+        // Ignore malformed host entries
+      }
+    }
+  }
+  const resolveTrustedHost = (rawHostHeader: string | undefined): string => {
+    const candidate = (rawHostHeader ?? '').split(',')[0].trim().toLowerCase();
+    if (!candidate || !/^[a-z0-9.-]+(:\d{1,5})?$/i.test(candidate)) {
+      return '';
+    }
+    const isLocal =
+      candidate.startsWith('localhost') ||
+      candidate.startsWith('127.0.0.1') ||
+      candidate === '[::1]';
+    if (!IS_PROD && isLocal) {
+      return candidate;
+    }
+    if (trustedHosts.has(candidate)) {
+      return candidate;
+    }
+    return '';
+  };
+
   // Global security headers & production HTTPS enforcement
   app.use((req, res, next) => {
     for (const [header, value] of Object.entries(SECURITY_RESPONSE_HEADERS)) {
@@ -260,7 +304,7 @@ async function startServer() {
         rawHost.startsWith('localhost') ||
         rawHost.startsWith('127.0.0.1');
       if (!isLocal && forwardedProto === 'http' && !isHealthProbe) {
-        const safeHost = /^[a-z0-9.-]+(:\d{1,5})?$/i.test(rawHost) ? rawHost : '';
+        const safeHost = resolveTrustedHost(rawHost);
         if (safeHost) {
           res.redirect(308, `https://${safeHost}${req.originalUrl}`);
           return;
@@ -317,11 +361,18 @@ async function startServer() {
         redirect: 'manual',
       });
 
-      const reqHost = req.get('host');
+      const trustedReqHost = resolveTrustedHost(req.get('host'));
+      const isLocalHost =
+        trustedReqHost.startsWith('localhost') ||
+        trustedReqHost.startsWith('127.0.0.1');
       const reqProto =
-        (typeof req.headers['x-forwarded-proto'] === 'string'
-          ? req.headers['x-forwarded-proto'].split(',')[0].trim()
-          : req.protocol) || 'https';
+        IS_PROD && !isLocalHost
+          ? 'https'
+          : (typeof req.headers['x-forwarded-proto'] === 'string'
+              ? req.headers['x-forwarded-proto'].split(',')[0].trim()
+              : req.protocol) === 'https'
+          ? 'https'
+          : 'http';
 
       upstream.headers.forEach((value, key) => {
         const lower = key.toLowerCase();
@@ -337,12 +388,12 @@ async function startServer() {
         }
         if (
           lower === 'location' &&
-          reqHost &&
+          trustedReqHost &&
           value.startsWith(`https://${firebaseAuthDomain}/__/`)
         ) {
           const rewritten = value.replace(
             `https://${firebaseAuthDomain}`,
-            `${reqProto}://${reqHost}`
+            `${reqProto}://${trustedReqHost}`
           );
           res.setHeader('location', rewritten);
           return;
@@ -356,7 +407,13 @@ async function startServer() {
       if (typeof getSetCookie === 'function') {
         const cookies = getSetCookie
           .call(upstream.headers)
-          .map((c) => c.replace(/;\s*Domain=[^;]+/gi, ''));
+          .map((c) => {
+            let hardened = c.replace(/;\s*Domain=[^;]+/gi, '');
+            if (IS_PROD && !isLocalHost && !/;\s*Secure\b/i.test(hardened)) {
+              hardened += '; Secure';
+            }
+            return hardened;
+          });
         if (cookies.length > 0) {
           res.setHeader('set-cookie', cookies);
         }
@@ -919,7 +976,7 @@ async function startServer() {
     app.use(
       express.static(distDir, {
         index: false,
-        dotfiles: 'allow',
+        dotfiles: 'deny',
         setHeaders(res, filePath) {
           const normalized = filePath.replace(/\\/g, '/');
           if (normalized.includes('/assets/') && !normalized.includes('/assets/aistudio/')) {

@@ -369,6 +369,12 @@ export function SupportModal({
     }
   };
 
+  const safeMailtoAddr = (raw: string): string =>
+    raw.replace(/[\r\n\u0000-\u001F\u007F?#&\s]+/g, '').trim();
+
+  const safeTelNumber = (raw: string): string =>
+    raw.replace(/[^0-9+()-]/g, '').trim();
+
   const buildMailtoHref = (ticket: NonNullable<typeof submittedTicket>) => {
     const catLabel = s.categories[ticket.category];
     const mailSubject = encodeURIComponent(
@@ -377,7 +383,7 @@ export function SupportModal({
     const mailBody = encodeURIComponent(
       `Ticket ID: ${ticket.ticketId}\nApp Version: ${APP_VERSION}\nCategory: ${catLabel}\nSender: ${ticket.senderName} (${ticket.contactEmail})\n\n${ticket.message}`
     );
-    return `mailto:${contactCfg.email}?subject=${mailSubject}&body=${mailBody}`;
+    return `mailto:${safeMailtoAddr(contactCfg.email)}?subject=${mailSubject}&body=${mailBody}`;
   };
 
   const whatsappDigits = contactCfg.whatsapp.replace(/[^0-9]/g, '');
@@ -456,7 +462,7 @@ export function SupportModal({
                   <span>{emailCopied ? s.emailCopiedBtn : s.copyEmailBtn}</span>
                 </button>
                 <a
-                  href={`mailto:${contactCfg.email}?subject=${encodeURIComponent(
+                  href={`mailto:${safeMailtoAddr(contactCfg.email)}?subject=${encodeURIComponent(
                     'Strength and fitness — Support'
                   )}`}
                   className="pressable min-h-[44px] px-4 py-2 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-xs font-semibold inline-flex items-center gap-1.5"
@@ -464,9 +470,9 @@ export function SupportModal({
                   <Mail className="w-3.5 h-3.5 shrink-0" />
                   <span>{s.openMailAppBtn}</span>
                 </a>
-                {contactCfg.phone && (
+                {contactCfg.phone && safeTelNumber(contactCfg.phone) && (
                   <a
-                    href={`tel:${contactCfg.phone}`}
+                    href={`tel:${safeTelNumber(contactCfg.phone)}`}
                     className="pressable min-h-[44px] px-3.5 py-2 rounded-xl bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 text-xs font-semibold inline-flex items-center gap-1.5"
                   >
                     <Phone className="w-3.5 h-3.5 shrink-0" />
@@ -887,7 +893,7 @@ export function SupportModal({
                         <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-500 dark:text-slate-400">
                           <span>{ticket.senderName}</span>
                           <a
-                            href={`mailto:${ticket.contactEmail}?subject=${encodeURIComponent(
+                            href={`mailto:${safeMailtoAddr(ticket.contactEmail)}?subject=${encodeURIComponent(
                               `Re: ${ticket.subject} (${ticket.ticketId})`
                             )}`}
                             dir="ltr"

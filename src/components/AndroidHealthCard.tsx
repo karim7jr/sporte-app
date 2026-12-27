@@ -137,6 +137,12 @@ export function AndroidHealthCard({
     e.target.value = '';
     if (!file) return;
 
+    const MAX_HEALTH_FILE_BYTES = 5 * 1024 * 1024;
+    if (!/\.(csv|json)$/i.test(file.name) || file.size > MAX_HEALTH_FILE_BYTES) {
+      setStatusMessage({ type: 'error', text: t.importEmptyError });
+      return;
+    }
+
     try {
       const content = await file.text();
       const parsed = parseHealthExportFile(file.name, content, 'import');

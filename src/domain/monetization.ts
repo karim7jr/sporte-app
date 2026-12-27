@@ -554,8 +554,11 @@ export const SPONSORED_PLACEMENTS: readonly SponsoredPlacement[] = [
 ];
 
 function escapeCsv(value: string | number): string {
-  const s = String(value);
-  if (s.includes(',') || s.includes('"') || s.includes('\n')) {
+  let s = String(value);
+  if (/^[=+\-@\t\r]/.test(s)) {
+    s = `'${s}`;
+  }
+  if (s.includes(',') || s.includes('"') || s.includes('\n') || s.includes('\r')) {
     return `"${s.replace(/"/g, '""')}"`;
   }
   return s;

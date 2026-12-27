@@ -192,6 +192,11 @@ export function RunTrackerSection({
     e.target.value = '';
     if (!file) return;
     setImportError(null);
+    const MAX_TRACK_FILE_BYTES = 10 * 1024 * 1024;
+    if (!/\.(gpx|tcx)$/i.test(file.name) || file.size > MAX_TRACK_FILE_BYTES) {
+      setImportError(t.importRunError);
+      return;
+    }
     try {
       const text = await file.text();
       const parsed = parseRunTrackFile(file.name, text, bodyWeightKg);

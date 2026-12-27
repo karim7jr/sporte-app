@@ -903,6 +903,7 @@ export function resolveSafeBaseUrl(
   protoHeader: string | null | undefined,
   fallbackPort = 3000
 ): string {
+  const canonicalProdOrigin = 'https://strengthandfitness.app';
   const configured = (process.env.APP_URL ?? '').trim();
   if (configured && configured !== 'MY_APP_URL') {
     try {
@@ -916,22 +917,62 @@ export function resolveSafeBaseUrl(
         return parsed.origin;
       }
     } catch {
-      // Fallback to verified request host below
+      // Fallback to verified trusted host allowlist below
     }
   }
-  const firstHost = (hostHeader ?? '').split(',')[0].trim();
-  const safeHost = /^[a-z0-9.-]+(:\d{1,5})?$/i.test(firstHost)
-    ? firstHost
-    : `localhost:${fallbackPort}`;
+  const nodeEnv = (process.env.NODE_ENV ?? '').trim().toLowerCase();
+  const isProd =
+    nodeEnv === 'production' ||
+    (nodeEnv !== 'development' &&
+      nodeEnv !== 'test' &&
+      Boolean(
+        process.env.VERCEL ||
+          process.env.VERCEL_ENV === 'production' ||
+          process.env.K_SERVICE ||
+          process.env.K_REVISION
+      ));
+
+  const trustedHosts = new Set<string>([
+    'strengthandfitness.app',
+    'www.strengthandfitness.app',
+  ]);
+  for (const rawEntry of [
+    process.env.ALLOWED_ORIGINS ?? '',
+    process.env.VERCEL_PROJECT_PRODUCTION_URL
+      ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
+      : '',
+    process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : '',
+  ]) {
+    for (const token of rawEntry.split(/[\s,;]+/)) {
+      const trimmed = token.trim();
+      if (!trimmed) continue;
+      try {
+        const parsed = new URL(trimmed);
+        if (parsed.host) {
+          trustedHosts.add(parsed.host.toLowerCase());
+        }
+      } catch {
+        // Ignore malformed host entries
+      }
+    }
+  }
+
+  const firstHost = (hostHeader ?? '').split(',')[0].trim().toLowerCase();
+  const hostSyntaxOk = /^[a-z0-9.-]+(:\d{1,5})?$/i.test(firstHost);
   const isLocalHost =
-    safeHost.startsWith('localhost') || safeHost.startsWith('127.0.0.1');
-  const rawProto = (protoHeader ?? '').split(',')[0].trim().toLowerCase();
-  const proto = isLocalHost
-    ? rawProto === 'https'
-      ? 'https'
-      : 'http'
-    : 'https';
-  return `${proto}://${safeHost}`;
+    firstHost.startsWith('localhost') || firstHost.startsWith('127.0.0.1');
+
+  if (hostSyntaxOk && (trustedHosts.has(firstHost) || (!isProd && isLocalHost))) {
+    const rawProto = (protoHeader ?? '').split(',')[0].trim().toLowerCase();
+    const proto = isLocalHost
+      ? rawProto === 'https'
+        ? 'https'
+        : 'http'
+      : 'https';
+    return `${proto}://${firstHost}`;
+  }
+
+  return isProd ? canonicalProdOrigin : `http://localhost:${fallbackPort}`;
 }
 
 export async function createCheckoutSessionPayload(
@@ -1579,12 +1620,22 @@ export function getRuntimeHealthPayload(rootDir = process.cwd()) {
             process.env.K_REVISION
         );
 
+  if (isProd) {
+    return {
+      ok: true,
+      status: 'healthy' as const,
+      version: APP_VERSION,
+      buildCode: APP_BUILD_CODE,
+      timestamp: new Date().toISOString(),
+    };
+  }
+
   return {
     ok: true,
     status: 'healthy' as const,
     version: APP_VERSION,
     buildCode: APP_BUILD_CODE,
-    environment: isProd ? 'production' : 'development',
+    environment: 'development',
     timestamp: new Date().toISOString(),
     uptimeSec: Math.round(process.uptime()),
     env: {
