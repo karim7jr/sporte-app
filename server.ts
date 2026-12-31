@@ -5,19 +5,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
+  API_ROUTE_POLICIES,
+  type ApiOperationDeps,
+  type ApiRouteKey,
   type AssistantQuotaDeps,
   type AuthUserContext,
-  createCheckoutSessionPayload,
-  createSupportTicketPayload,
-  generateAssistantChatPayload,
-  getApkStatusPayload,
-  getAppVersionPayload,
-  getPaymentsConfigPayload,
-  getRuntimeHealthPayload,
-  normalizeClientErrorReport,
+  executeApiOperation,
   type PaymentBackendDeps,
   resolveSafeBaseUrl,
-  validatePromoPayload,
 } from './api/_lib/backendCore.ts';
 import {
   activateOneTimeTrialInFirestore,
@@ -579,140 +574,30 @@ async function startServer() {
     res.json(statements);
   });
 
-  app.get('/api/health', async (req, res) => {
-    const guard = await guardExpressApi(req, res, 'health', 120);
-    if (guard.ok === false) return;
-    try {
-      res.json(getRuntimeHealthPayload(__dirname));
-    } catch (err) {
-      logError('express_health_failed', err, { requestId: res.locals.requestId });
-      res.status(500).json({
-        ok: false,
-        status: 'unhealthy',
-        errorCode: 'INTERNAL_ERROR',
-        error: publicErrorMessage(err, 'Health check failed.'),
-      });
-    }
-  });
+  const sharedApiDeps: ApiOperationDeps = {
+    getPaymentDeps: () => expressPaymentDeps,
+    getAssistantDeps: () => expressAssistantDeps,
+    cancelSubscription: cancelUserSubscriptionInFirestore,
+    deleteServerAccountDocs: deleteUserServerAccountDocs,
+  };
 
-  app.post('/api/monitoring/error', async (req, res) => {
-    const guard = await guardExpressApi(req, res, 'monitoring_error', 20);
-    if (guard.ok === false) return;
-    try {
-      const result = normalizeClientErrorReport(req.body);
-      if (result.report) {
-        logError('client_runtime_error', undefined, {
-          requestId: res.locals.requestId,
-          ...result.report,
-        });
+  const handleSharedApi = async (
+    req: express.Request,
+    res: express.Response,
+    routeKey: ApiRouteKey
+  ) => {
+    const policy = API_ROUTE_POLICIES[routeKey];
+    const guard = await guardExpressApi(
+      req,
+      res,
+      policy.bucket,
+      policy.maxRequestsPerMinute,
+      {
+        requireAuth: policy.requireAuth,
+        keyByIpOnly: policy.keyByIpOnly,
+        hourlyLimit: policy.hourlyLimit,
       }
-      res.status(result.status).json(result.body);
-    } catch (err) {
-      logError('express_monitoring_error_failed', err, {
-        requestId: res.locals.requestId,
-      });
-      res.status(500).json({
-        errorCode: 'INTERNAL_ERROR',
-        error: publicErrorMessage(err, 'Unable to record error telemetry.'),
-      });
-    }
-  });
-
-  app.get('/api/apk-status', async (req, res) => {
-    const guard = await guardExpressApi(req, res, 'apk_status', 60);
-    if (guard.ok === false) return;
-    try {
-      res.json(getApkStatusPayload(__dirname));
-    } catch (err) {
-      logError('express_apk_status_failed', err, { requestId: res.locals.requestId });
-      res.status(500).json({
-        errorCode: 'INTERNAL_ERROR',
-        error: publicErrorMessage(err, 'Unable to check APK status.'),
-      });
-    }
-  });
-
-  app.get('/api/app-version', async (req, res) => {
-    const guard = await guardExpressApi(req, res, 'app_version', 60);
-    if (guard.ok === false) return;
-    try {
-      res.setHeader('Cache-Control', 'no-store');
-      res.json(getAppVersionPayload(__dirname));
-    } catch (err) {
-      logError('express_app_version_failed', err, { requestId: res.locals.requestId });
-      res.status(500).json({
-        errorCode: 'INTERNAL_ERROR',
-        error: publicErrorMessage(err, 'Unable to retrieve app version.'),
-      });
-    }
-  });
-
-  app.get('/api/version', async (req, res) => {
-    const guard = await guardExpressApi(req, res, 'app_version', 60);
-    if (guard.ok === false) return;
-    try {
-      res.setHeader('Cache-Control', 'no-store');
-      res.json(getAppVersionPayload(__dirname));
-    } catch (err) {
-      logError('express_version_failed', err, { requestId: res.locals.requestId });
-      res.status(500).json({
-        errorCode: 'INTERNAL_ERROR',
-        error: publicErrorMessage(err, 'Unable to retrieve app version.'),
-      });
-    }
-  });
-
-  app.get('/api/payments/config', async (req, res) => {
-    const guard = await guardExpressApi(req, res, 'payments_config', 60, {
-      requireAuth: false,
-    });
-    if (guard.ok === false) return;
-    try {
-      res.setHeader('Cache-Control', 'no-store');
-      res.json(getPaymentsConfigPayload());
-    } catch (err) {
-      logError('express_payments_config_failed', err, {
-        requestId: res.locals.requestId,
-      });
-      res.status(500).json({
-        errorCode: 'INTERNAL_ERROR',
-        error: publicErrorMessage(err, 'Unable to load payment configuration.'),
-      });
-    }
-  });
-
-  app.post('/api/payments/validate-promo', async (req, res) => {
-    const guard = await guardExpressApi(req, res, 'validate_promo', 5, {
-      requireAuth: true,
-      keyByIpOnly: true,
-    });
-    if (guard.ok === false) return;
-    try {
-      const result = await validatePromoPayload(req.body, expressPaymentDeps, {
-        uid: guard.auth?.uid ?? null,
-        lockoutKey: `ip:${guard.ip}`,
-      });
-      if (result.headers) {
-        for (const [k, v] of Object.entries(result.headers)) {
-          res.setHeader(k, v);
-        }
-      }
-      res.status(result.status).json(result.body);
-    } catch (err) {
-      logError('express_validate_promo_failed', err, {
-        requestId: res.locals.requestId,
-      });
-      res.status(500).json({
-        errorCode: 'INTERNAL_ERROR',
-        error: publicErrorMessage(err, 'Unable to validate promo code.'),
-      });
-    }
-  });
-
-  app.post('/api/payments/create-checkout-session', async (req, res) => {
-    const guard = await guardExpressApi(req, res, 'checkout_session', 12, {
-      requireAuth: true,
-    });
+    );
     if (guard.ok === false) return;
     try {
       const protoHeader = req.headers['x-forwarded-proto'];
@@ -720,23 +605,36 @@ async function startServer() {
         typeof req.headers['x-forwarded-host'] === 'string'
           ? req.headers['x-forwarded-host']
           : req.get('host');
-      const baseUrl = resolveSafeBaseUrl(
-        hostHeader,
-        typeof protoHeader === 'string' ? protoHeader : req.protocol,
-        PORT
+      const baseUrl =
+        routeKey === 'checkout_session'
+          ? resolveSafeBaseUrl(
+              hostHeader,
+              typeof protoHeader === 'string' ? protoHeader : req.protocol,
+              PORT
+            )
+          : undefined;
+      const result = await executeApiOperation(
+        routeKey,
+        {
+          body: req.body,
+          auth: guard.auth,
+          ip: guard.ip,
+          requestId: String(res.locals.requestId ?? ''),
+          baseUrl,
+          rootDir: __dirname,
+        },
+        sharedApiDeps
       );
-      const result = await createCheckoutSessionPayload(
-        req.body,
-        baseUrl,
-        guard.auth,
-        expressPaymentDeps
-      );
-      if (result.status === 200) {
-        logInfo('checkout_session_created', {
-          requestId: res.locals.requestId,
-          uid: guard.auth?.uid,
-          mode: (result.body as { mode?: string })?.mode,
-        });
+      if (result.logs?.length) {
+        for (const entry of result.logs) {
+          if (entry.level === 'error') {
+            logError(entry.event, undefined, entry.meta);
+          } else if (entry.level === 'warn') {
+            logWarn(entry.event, entry.meta);
+          } else {
+            logInfo(entry.event, entry.meta);
+          }
+        }
       }
       if (result.headers) {
         for (const [k, v] of Object.entries(result.headers)) {
@@ -745,140 +643,51 @@ async function startServer() {
       }
       res.status(result.status).json(result.body);
     } catch (err) {
-      logError('express_checkout_session_failed', err, {
+      logError(`express_${routeKey}_failed`, err, {
         requestId: res.locals.requestId,
       });
       res.status(500).json({
+        ...(routeKey === 'health' ? { ok: false, status: 'unhealthy' } : {}),
         errorCode: 'INTERNAL_ERROR',
-        error: publicErrorMessage(err, 'Unable to create checkout session.'),
+        error: publicErrorMessage(err, policy.fallbackError),
       });
     }
-  });
+  };
 
-  app.post('/api/payments/cancel', async (req, res) => {
-    const guard = await guardExpressApi(req, res, 'payments_cancel', 10, {
-      requireAuth: true,
-    });
-    if (guard.ok === false) return;
-    try {
-      const uid = guard.auth?.uid;
-      if (!uid) {
-        res.status(401).json({ errorCode: 'AUTH_REQUIRED', error: 'Auth required.' });
-        return;
-      }
-      const cancelled = await cancelUserSubscriptionInFirestore(uid);
-      if (cancelled.ok === false) {
-        res.status(cancelled.status).json({
-          errorCode: cancelled.errorCode,
-          error: cancelled.error,
-        });
-        return;
-      }
-      res.status(200).json({ subscription: cancelled.subscription });
-    } catch (err) {
-      logError('express_payments_cancel_failed', err, {
-        requestId: res.locals.requestId,
-      });
-      res.status(500).json({
-        errorCode: 'INTERNAL_ERROR',
-        error: publicErrorMessage(err, 'Unable to cancel subscription.'),
-      });
-    }
-  });
-
-  app.post('/api/account/cleanup', async (req, res) => {
-    const guard = await guardExpressApi(req, res, 'account_cleanup', 5, {
-      requireAuth: true,
-    });
-    if (guard.ok === false) return;
-    try {
-      const uid = guard.auth?.uid;
-      if (!uid) {
-        res.status(401).json({ errorCode: 'AUTH_REQUIRED', error: 'Auth required.' });
-        return;
-      }
-      await deleteUserServerAccountDocs(uid);
-      res.status(200).json({ deleted: true });
-    } catch (err) {
-      logError('express_account_cleanup_failed', err, {
-        requestId: res.locals.requestId,
-      });
-      res.status(500).json({
-        errorCode: 'INTERNAL_ERROR',
-        error: publicErrorMessage(err, 'Unable to clean up account server records.'),
-      });
-    }
-  });
-
-  app.post('/api/support/ticket', async (req, res) => {
-    const guard = await guardExpressApi(req, res, 'support_ticket', 10);
-    if (guard.ok === false) return;
-    try {
-      const result = createSupportTicketPayload(req.body);
-      if (result.status === 200) {
-        logInfo('support_ticket_created', {
-          requestId: res.locals.requestId,
-          ticketId: (result.body as { ticketId?: string })?.ticketId,
-        });
-      }
-      res.status(result.status).json(result.body);
-    } catch (err) {
-      logError('express_support_ticket_failed', err, {
-        requestId: res.locals.requestId,
-      });
-      res.status(500).json({
-        errorCode: 'INTERNAL_ERROR',
-        error: publicErrorMessage(err, 'Unable to create support ticket.'),
-      });
-    }
-  });
-
-  app.post('/api/assistant/chat', async (req, res) => {
-    const guard = await guardExpressApi(req, res, 'assistant_chat', 15, {
-      requireAuth: true,
-      hourlyLimit: 15,
-    });
-    if (guard.ok === false) return;
-    try {
-      const result = await generateAssistantChatPayload(
-        req.body,
-        guard.auth,
-        expressAssistantDeps
-      );
-      const bodyMeta = result.body as {
-        errorCode?: string;
-        error?: string;
-        details?: string;
-        model?: string;
-      };
-      if (result.status >= 400) {
-        logError('express_assistant_upstream_error', undefined, {
-          requestId: res.locals.requestId,
-          status: result.status,
-          errorCode: bodyMeta?.errorCode,
-          model: bodyMeta?.model,
-          details: bodyMeta?.details || bodyMeta?.error,
-        });
-      }
-      if (result.headers) {
-        for (const [k, v] of Object.entries(result.headers)) {
-          res.setHeader(k, v);
-        }
-      }
-      res.status(result.status).json(result.body);
-    } catch (err) {
-      logError('express_assistant_chat_failed', err, {
-        requestId: res.locals.requestId,
-      });
-      res.status(500).json({
-        errorCode: 'INTERNAL_ERROR',
-        error: publicErrorMessage(
-          err,
-          'Unexpected server error while contacting Smart Assistant.'
-        ),
-      });
-    }
-  });
+  app.get('/api/health', (req, res) => void handleSharedApi(req, res, 'health'));
+  app.post('/api/monitoring/error', (req, res) =>
+    void handleSharedApi(req, res, 'monitoring_error')
+  );
+  app.get('/api/apk-status', (req, res) =>
+    void handleSharedApi(req, res, 'apk_status')
+  );
+  app.get('/api/app-version', (req, res) =>
+    void handleSharedApi(req, res, 'app_version')
+  );
+  app.get('/api/version', (req, res) =>
+    void handleSharedApi(req, res, 'app_version')
+  );
+  app.get('/api/payments/config', (req, res) =>
+    void handleSharedApi(req, res, 'payments_config')
+  );
+  app.post('/api/payments/validate-promo', (req, res) =>
+    void handleSharedApi(req, res, 'validate_promo')
+  );
+  app.post('/api/payments/create-checkout-session', (req, res) =>
+    void handleSharedApi(req, res, 'checkout_session')
+  );
+  app.post('/api/payments/cancel', (req, res) =>
+    void handleSharedApi(req, res, 'payments_cancel')
+  );
+  app.post('/api/account/cleanup', (req, res) =>
+    void handleSharedApi(req, res, 'account_cleanup')
+  );
+  app.post('/api/support/ticket', (req, res) =>
+    void handleSharedApi(req, res, 'support_ticket')
+  );
+  app.post('/api/assistant/chat', (req, res) =>
+    void handleSharedApi(req, res, 'assistant_chat')
+  );
 
   // Catch-all for unmatched /api/* routes so Express/Vite never return HTML on API paths
   app.use('/api', (_req, res) => {

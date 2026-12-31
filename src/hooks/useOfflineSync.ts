@@ -134,6 +134,29 @@ export function useOfflineSync({
             });
         }
       } else {
+        if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+          void navigator.serviceWorker
+            .getRegistrations()
+            .then((regs) =>
+              Promise.all(
+                regs
+                  .filter((reg) => {
+                    const url =
+                      reg.active?.scriptURL ||
+                      reg.waiting?.scriptURL ||
+                      reg.installing?.scriptURL ||
+                      '';
+                    try {
+                      return new URL(url).pathname.endsWith('/dev-sw.js');
+                    } catch {
+                      return url.endsWith('/dev-sw.js');
+                    }
+                  })
+                  .map((reg) => reg.unregister().catch(() => false))
+              )
+            )
+            .catch(() => {});
+        }
         try {
           registerSW({
             immediate: true,

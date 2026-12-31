@@ -680,6 +680,8 @@ export const EN_STRINGS = {
       medicalDisclaimerTitle: 'Important Medical Disclaimer',
       medicalDisclaimerBody:
         'All weight-loss routines and calorie targets are for general fitness education only and do not constitute medical advice. If you have diabetes, hypertension, heart disease, asthma, thyroid disorders, or take daily medication, consult your physician before starting.',
+      chronicCardDisclaimer:
+        'Medical disclaimer: Educational program only for chronic conditions. Consult your physician before starting and stop immediately if dizziness, shortness of breath, or chest pain occurs.',
       weeksDaysMeta: (weeks: number, days: number) =>
         `${weeks} weeks · ${days} days / week`,
       nutritionPlanLabel: 'Calorie & Nutrition Guidance',
@@ -694,6 +696,8 @@ export const EN_STRINGS = {
       medicalNoticeTitle: 'Medical Disclaimer & Joint Safety Reminder',
       medicalNoticeBody:
         'Educational fitness guidance only—not medical advice or physical therapy prescription. If you have a disc herniation, joint condition, or acute injury, get clearance from your physician or physiotherapist first and stop immediately if sharp pain, tingling, or numbness occurs.',
+      discCardDisclaimer:
+        'Medical disclaimer for disc injury: Get clearance from a physician or physiotherapist before performing these exercises, and stop immediately upon sharp pain, radiating symptoms, or numbness.',
       filters: {
         all: 'All Conditions',
         disc: 'Lumbar Disc & Lower Back',
@@ -816,7 +820,7 @@ export const EN_STRINGS = {
         caloriesInputLabel: 'Total Calorie Target (kcal)',
         activityInputLabel: 'Activity Level',
         kcalUnit: 'kcal',
-        caloriesError: 'Enter a calorie target between 800 and 10,000 kcal',
+        caloriesError: 'Enter a calorie target between 1,200 and 10,000 kcal',
         applyBtn: 'Apply to Daily Targets',
         appliedNotice: 'Macro targets applied and saved to your daily plan.',
         strategyHints: {

@@ -2424,6 +2424,7 @@ export default function App() {
           lang={lang}
           isOpen={showAssistant}
           firebaseUser={firebaseUser}
+          hiddenWhenTyping={isInputFocused}
           onSignIn={handleSignIn}
           onOpen={() => setShowAssistant(true)}
           onClose={() => setShowAssistant(false)}

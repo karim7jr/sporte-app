@@ -1741,3 +1741,342 @@ export function normalizeClientErrorReport(
     },
   };
 }
+
+export type ApiRouteKey =
+  | 'health'
+  | 'monitoring_error'
+  | 'apk_status'
+  | 'app_version'
+  | 'payments_config'
+  | 'validate_promo'
+  | 'checkout_session'
+  | 'payments_cancel'
+  | 'account_cleanup'
+  | 'support_ticket'
+  | 'assistant_chat';
+
+export interface ApiRoutePolicy {
+  bucket: string;
+  maxRequestsPerMinute: number;
+  requireAuth?: boolean;
+  keyByIpOnly?: boolean;
+  hourlyLimit?: number;
+  memoryRateLimitOnly?: boolean;
+  noStore?: boolean;
+  fallbackError: string;
+}
+
+export const API_ROUTE_POLICIES: Record<ApiRouteKey, ApiRoutePolicy> = {
+  health: {
+    bucket: 'health',
+    maxRequestsPerMinute: 120,
+    memoryRateLimitOnly: true,
+    fallbackError: 'Health check failed.',
+  },
+  monitoring_error: {
+    bucket: 'monitoring_error',
+    maxRequestsPerMinute: 20,
+    memoryRateLimitOnly: true,
+    fallbackError: 'Unable to record error telemetry.',
+  },
+  apk_status: {
+    bucket: 'apk_status',
+    maxRequestsPerMinute: 60,
+    memoryRateLimitOnly: true,
+    fallbackError: 'Unable to check APK package status.',
+  },
+  app_version: {
+    bucket: 'app_version',
+    maxRequestsPerMinute: 60,
+    memoryRateLimitOnly: true,
+    noStore: true,
+    fallbackError: 'Unable to retrieve application version metadata.',
+  },
+  payments_config: {
+    bucket: 'payments_config',
+    maxRequestsPerMinute: 60,
+    requireAuth: false,
+    memoryRateLimitOnly: true,
+    noStore: true,
+    fallbackError: 'Unable to load payment configuration.',
+  },
+  validate_promo: {
+    bucket: 'validate_promo',
+    maxRequestsPerMinute: 5,
+    requireAuth: true,
+    keyByIpOnly: true,
+    fallbackError: 'Unable to validate promo code.',
+  },
+  checkout_session: {
+    bucket: 'checkout_session',
+    maxRequestsPerMinute: 12,
+    requireAuth: true,
+    fallbackError: 'Unable to create checkout session.',
+  },
+  payments_cancel: {
+    bucket: 'payments_cancel',
+    maxRequestsPerMinute: 10,
+    requireAuth: true,
+    fallbackError: 'Unable to cancel subscription.',
+  },
+  account_cleanup: {
+    bucket: 'account_cleanup',
+    maxRequestsPerMinute: 5,
+    requireAuth: true,
+    fallbackError: 'Unable to clean up account server records.',
+  },
+  support_ticket: {
+    bucket: 'support_ticket',
+    maxRequestsPerMinute: 10,
+    memoryRateLimitOnly: true,
+    fallbackError: 'Unable to create support ticket.',
+  },
+  assistant_chat: {
+    bucket: 'assistant_chat',
+    maxRequestsPerMinute: 15,
+    requireAuth: true,
+    hourlyLimit: 15,
+    fallbackError: 'Failed to process Smart Assistant request.',
+  },
+};
+
+export interface ApiRouteLogEvent {
+  level: 'info' | 'warn' | 'error';
+  event: string;
+  meta?: Record<string, unknown>;
+}
+
+export interface ApiRouteResult {
+  status: number;
+  body: unknown;
+  headers?: Record<string, string>;
+  logs?: ApiRouteLogEvent[];
+}
+
+export interface ApiOperationContext {
+  body?: unknown;
+  auth: AuthUserContext | null;
+  ip: string;
+  requestId: string;
+  baseUrl?: string;
+  rootDir?: string;
+}
+
+export interface ApiOperationDeps {
+  getPaymentDeps?: () => PaymentBackendDeps;
+  getAssistantDeps?: () => AssistantQuotaDeps;
+  cancelSubscription?: (
+    uid: string
+  ) => Promise<
+    | { ok: true; subscription: unknown }
+    | { ok: false; status: number; errorCode: string; error: string }
+  >;
+  deleteServerAccountDocs?: (uid: string) => Promise<void>;
+}
+
+export async function executeApiOperation(
+  routeKey: ApiRouteKey,
+  ctx: ApiOperationContext,
+  deps: ApiOperationDeps = {}
+): Promise<ApiRouteResult> {
+  switch (routeKey) {
+    case 'health':
+      return { status: 200, body: getRuntimeHealthPayload(ctx.rootDir) };
+
+    case 'monitoring_error': {
+      const result = normalizeClientErrorReport(ctx.body);
+      return {
+        status: result.status,
+        body: result.body,
+        logs: result.report
+          ? [
+              {
+                level: 'error',
+                event: 'client_runtime_error',
+                meta: { requestId: ctx.requestId, ...result.report },
+              },
+            ]
+          : undefined,
+      };
+    }
+
+    case 'apk_status':
+      return { status: 200, body: getApkStatusPayload(ctx.rootDir) };
+
+    case 'app_version':
+      return {
+        status: 200,
+        body: getAppVersionPayload(ctx.rootDir),
+        headers: { 'Cache-Control': 'no-store' },
+      };
+
+    case 'payments_config':
+      return {
+        status: 200,
+        body: getPaymentsConfigPayload(),
+        headers: { 'Cache-Control': 'no-store' },
+      };
+
+    case 'validate_promo': {
+      if (!deps.getPaymentDeps) {
+        throw new Error('Payment dependencies missing for validate_promo');
+      }
+      return validatePromoPayload(ctx.body, deps.getPaymentDeps(), {
+        uid: ctx.auth?.uid ?? null,
+        lockoutKey: `ip:${ctx.ip}`,
+      });
+    }
+
+    case 'checkout_session': {
+      if (!deps.getPaymentDeps) {
+        throw new Error('Payment dependencies missing for checkout_session');
+      }
+      const result = await createCheckoutSessionPayload(
+        ctx.body,
+        ctx.baseUrl ?? 'https://strengthandfitness.app',
+        ctx.auth,
+        deps.getPaymentDeps()
+      );
+      const logs: ApiRouteLogEvent[] = [];
+      if (result.status === 200) {
+        logs.push({
+          level: 'info',
+          event: 'checkout_session_created',
+          meta: {
+            requestId: ctx.requestId,
+            uid: ctx.auth?.uid,
+            mode: (result.body as { mode?: string })?.mode,
+          },
+        });
+      } else if (result.status >= 500 && result.status !== 501) {
+        logs.push({
+          level: 'error',
+          event: 'api_checkout_upstream_error',
+          meta: { requestId: ctx.requestId, status: result.status },
+        });
+      }
+      return { ...result, logs: logs.length > 0 ? logs : undefined };
+    }
+
+    case 'payments_cancel': {
+      const uid = ctx.auth?.uid;
+      if (!uid) {
+        return {
+          status: 401,
+          body: { errorCode: 'AUTH_REQUIRED', error: 'Authentication required.' },
+        };
+      }
+      if (!deps.cancelSubscription) {
+        throw new Error('cancelSubscription dependency missing');
+      }
+      const cancelled = await deps.cancelSubscription(uid);
+      if (cancelled.ok === false) {
+        return {
+          status: cancelled.status,
+          body: { errorCode: cancelled.errorCode, error: cancelled.error },
+        };
+      }
+      return {
+        status: 200,
+        body: { subscription: cancelled.subscription },
+        logs: [
+          {
+            level: 'info',
+            event: 'subscription_cancelled',
+            meta: { requestId: ctx.requestId, uid },
+          },
+        ],
+      };
+    }
+
+    case 'account_cleanup': {
+      const uid = ctx.auth?.uid;
+      if (!uid) {
+        return {
+          status: 401,
+          body: { errorCode: 'AUTH_REQUIRED', error: 'Authentication required.' },
+        };
+      }
+      if (!deps.deleteServerAccountDocs) {
+        throw new Error('deleteServerAccountDocs dependency missing');
+      }
+      await deps.deleteServerAccountDocs(uid);
+      return {
+        status: 200,
+        body: { deleted: true },
+        logs: [
+          {
+            level: 'info',
+            event: 'account_server_docs_cleaned',
+            meta: { requestId: ctx.requestId, uid },
+          },
+        ],
+      };
+    }
+
+    case 'support_ticket': {
+      const result = createSupportTicketPayload(ctx.body);
+      return {
+        status: result.status,
+        body: result.body,
+        logs:
+          result.status === 200
+            ? [
+                {
+                  level: 'info',
+                  event: 'support_ticket_created',
+                  meta: {
+                    requestId: ctx.requestId,
+                    ticketId: (result.body as { ticketId?: string })?.ticketId,
+                  },
+                },
+              ]
+            : undefined,
+      };
+    }
+
+    case 'assistant_chat': {
+      if (!deps.getAssistantDeps) {
+        throw new Error('Assistant dependencies missing for assistant_chat');
+      }
+      const result = await generateAssistantChatPayload(
+        ctx.body,
+        ctx.auth,
+        deps.getAssistantDeps()
+      );
+      const bodyMeta = result.body as {
+        errorCode?: string;
+        error?: string;
+        details?: string;
+        model?: string;
+      };
+      const logs: ApiRouteLogEvent[] = [];
+      if (result.status >= 500) {
+        logs.push({
+          level: 'error',
+          event: 'api_assistant_upstream_error',
+          meta: {
+            requestId: ctx.requestId,
+            status: result.status,
+            errorCode: bodyMeta?.errorCode,
+            model: bodyMeta?.model,
+            details: bodyMeta?.details || bodyMeta?.error,
+          },
+        });
+      } else if (result.status >= 400) {
+        logs.push({
+          level: 'warn',
+          event: 'api_assistant_client_error',
+          meta: {
+            requestId: ctx.requestId,
+            status: result.status,
+            errorCode: bodyMeta?.errorCode,
+            model: bodyMeta?.model,
+            details: bodyMeta?.details || bodyMeta?.error,
+          },
+        });
+      }
+      return { ...result, logs: logs.length > 0 ? logs : undefined };
+    }
+  }
+}

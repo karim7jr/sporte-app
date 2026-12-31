@@ -78,6 +78,8 @@ import {
   saveFormDraft,
 } from '../utils/digits';
 
+import { AdminTransfersAndFreeCodesPanel } from './membership/AdminTransfersAndFreeCodesPanel';
+import { MembershipPlanComparison } from './membership/MembershipPlanComparison';
 const CHECKOUT_DRAFT_KEY = 'sf_checkout_draft_v1';
 
 interface CheckoutDraft {
@@ -1292,697 +1294,76 @@ export function ProMembershipModal({
                   </section>
                 )}
 
-                {/* Athlete Billing Cycle Toggle */}
-                <div className="flex items-center justify-between gap-3 flex-wrap">
-                  <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">
-                    {t.billingCycleLabel}
-                  </span>
-                  <div className="inline-flex items-center gap-2 p-1.5 rounded-xl border border-slate-200/80 bg-slate-100 dm-track">
-                    <button
-                      type="button"
-                      onClick={() => setAthleteCycle('pro_monthly')}
-                      className={`pressable min-h-[44px] px-3.5 py-2 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors ${
-                        athleteCycle === 'pro_monthly'
-                          ? 'bg-white text-slate-900 shadow-sm dm-thumb dark:text-slate-50'
-                          : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
-                      }`}
-                    >
-                      {t.monthlyTab}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setAthleteCycle('pro_annual')}
-                      className={`pressable min-h-[44px] px-3.5 py-2 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors ${
-                        athleteCycle === 'pro_annual'
-                          ? 'bg-white text-slate-900 shadow-sm dm-thumb dark:text-slate-50'
-                          : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
-                      }`}
-                    >
-                      {t.annualTab}
-                    </button>
-                  </div>
-                </div>
-
-                {/* 3-Column Plan Comparison: Free vs Athlete Pro vs Coach Pro */}
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-stretch">
-                  {/* 1. Free Plan */}
-                  <div
-                    className={`rounded-2xl border p-5 flex flex-col justify-between gap-4 ${
-                      !isPro
-                        ? 'border-slate-900 dark:border-[#4b6186] bg-slate-50/70 dm-block'
-                        : 'border-slate-200 bg-white dm-card'
-                    }`}
-                  >
-                    <div>
-                      <div className="flex items-baseline justify-between gap-2">
-                        <h4 className="text-base font-bold text-slate-900 dark:text-slate-50">
-                          {t.freeTitle}
-                        </h4>
-                        <span className="font-mono text-lg font-bold tabular-nums text-slate-900 dark:text-slate-50">
-                          $0
-                        </span>
-                      </div>
-                      <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                        {t.freeSubtitle}
-                      </p>
-                      <ul className="mt-4 space-y-2.5 text-xs text-slate-600 dark:text-slate-300">
-                        {t.freeFeatures.map((feat) => (
-                          <li key={feat} className="flex items-start gap-2">
-                            <Check className="w-4 h-4 text-slate-500 dark:text-slate-400 shrink-0 mt-0.5" />
-                            <span>{feat}</span>
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setIsCancelling(true);
-                        void Promise.resolve(onDowngradeToFree())
-                          .finally(() => {
-                            setIsCancelling(false);
-                            onClose();
-                          });
-                      }}
-                      disabled={!isPro || isCancelling}
-                      className={`pressable min-h-[44px] w-full px-4 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition-colors ${
-                        !isPro
-                          ? 'bg-slate-200 dark:bg-[#1e293c] text-slate-700 dark:text-slate-300 cursor-default'
-                          : 'border border-slate-200 dm-btn-secondary text-slate-700 dark:text-slate-200 hover:bg-slate-100 disabled:opacity-60'
-                      }`}
-                    >
-                      {!isPro ? t.currentPlan : t.switchToFree}
-                    </button>
-                  </div>
-
-                  {/* 2. Athlete Pro Plan */}
-                  <div
-                    className={`rounded-2xl border p-5 flex flex-col justify-between gap-4 ${
-                      planTier === 'pro_monthly' || planTier === 'pro_annual'
-                        ? 'border-teal-600 dark:border-teal-400/80 bg-teal-50/40 dark:bg-[#11272e]'
-                        : 'border-teal-300 dark:border-teal-600/60 bg-white dm-block'
-                    }`}
-                  >
-                    <div>
-                      <div className="flex items-baseline justify-between gap-2">
-                        <h4 className="text-base font-bold text-slate-900 dark:text-slate-50">
-                          {t.proTitle}
-                        </h4>
-                        <span className="font-mono text-lg font-bold tabular-nums text-teal-700 dark:text-teal-300">
-                          {athleteCycle === 'pro_annual' ? '$24.99/yr' : '$2.99/mo'}
-                        </span>
-                      </div>
-                      <p className="mt-1 text-xs text-teal-700 dark:text-teal-400">
-                        {athleteCycle === 'pro_annual'
-                          ? t.annualSavingsHint
-                          : t.proSubtitle}
-                      </p>
-                      <ul className="mt-4 space-y-2.5 text-xs text-slate-700 dark:text-slate-200">
-                        {t.proFeatures.map((feat) => (
-                          <li key={feat} className="flex items-start gap-2">
-                            <Check className="w-4 h-4 text-teal-600 dark:text-teal-400 shrink-0 mt-0.5" />
-                            <span>{feat}</span>
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={() => startCheckoutForPlan(athleteCycle)}
-                      disabled={planTier === athleteCycle}
-                      className={`pressable min-h-[44px] w-full px-4 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition-colors ${
-                        planTier === athleteCycle
-                          ? 'bg-teal-100 dark:bg-teal-900/50 text-teal-800 dark:text-teal-200 cursor-default'
-                          : 'bg-teal-600 hover:bg-teal-700 text-white shadow-sm'
-                      }`}
-                    >
-                      {planTier === athleteCycle
-                        ? t.currentPlan
-                        : isPro
-                        ? t.switchBillingCycleBtn
-                        : t.continueToCheckoutBtn}
-                    </button>
-                  </div>
-
-                  {/* 3. Coach Pro Plan ($4.49/mo) */}
-                  <div
-                    className={`rounded-2xl border p-5 flex flex-col justify-between gap-4 ${
-                      planTier === 'coach_monthly'
-                        ? 'border-amber-500 dark:border-amber-400/80 bg-amber-50/50 dark:bg-[#231d12]'
-                        : 'border-amber-300 dark:border-amber-600/60 bg-amber-50/20 dark:bg-[#191b24]'
-                    }`}
-                  >
-                    <div>
-                      <div className="flex items-baseline justify-between gap-2">
-                        <h4 className="text-base font-bold text-slate-900 dark:text-slate-50 inline-flex items-center gap-1.5">
-                          <Users className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
-                          <span>{t.coachProTitle}</span>
-                        </h4>
-                        <span className="font-mono text-lg font-bold tabular-nums text-amber-700 dark:text-amber-300 shrink-0">
-                          $4.49/mo
-                        </span>
-                      </div>
-                      <p className="mt-1 text-xs text-amber-800 dark:text-amber-300">
-                        {t.coachProSubtitle}
-                      </p>
-                      <ul className="mt-4 space-y-2.5 text-xs text-slate-700 dark:text-slate-200">
-                        {t.coachProFeatures.map((feat) => (
-                          <li key={feat} className="flex items-start gap-2">
-                            <Check className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
-                            <span>{feat}</span>
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={() => startCheckoutForPlan('coach_monthly')}
-                      disabled={planTier === 'coach_monthly'}
-                      className={`pressable min-h-[44px] w-full px-4 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition-colors ${
-                        planTier === 'coach_monthly'
-                          ? 'bg-amber-100 dark:bg-amber-900/50 text-amber-900 dark:text-amber-200 cursor-default'
-                          : 'bg-slate-900 dark:bg-amber-500 hover:bg-slate-800 dark:hover:bg-amber-400 text-white dark:text-slate-950 shadow-sm'
-                      }`}
-                    >
-                      {planTier === 'coach_monthly'
-                        ? t.currentPlan
-                        : t.continueCoachCheckoutBtn}
-                    </button>
-                  </div>
-                </div>
+                <MembershipPlanComparison
+                  lang={lang}
+                  planTier={planTier}
+                  isPro={isPro}
+                  isCancelling={isCancelling}
+                  athleteCycle={athleteCycle}
+                  setAthleteCycle={setAthleteCycle}
+                  setIsCancelling={setIsCancelling}
+                  onDowngradeToFree={onDowngradeToFree}
+                  onClose={onClose}
+                  startCheckoutForPlan={startCheckoutForPlan}
+                />
 
                 {/* Developer Admin Binance Wallet & Sham Cash Settings + Transfers Review */}
                 {isAdmin && (
-                  <section
-                    ref={adminWalletPanelRef}
-                    className="rounded-2xl border border-teal-200 dark:border-teal-800/70 bg-teal-50/40 dark:bg-[#0f1f26] overflow-hidden"
-                  >
-                    <button
-                      type="button"
-                      onClick={() => setShowAdminWalletPanel((prev) => !prev)}
-                      className="w-full px-4 py-3.5 flex items-center justify-between gap-3 text-start hover:bg-teal-50/70 dark:hover:bg-teal-950/30 transition-colors"
-                    >
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <Settings2 className="w-4 h-4 text-teal-600 dark:text-teal-400 shrink-0" />
-                        <span className="text-xs sm:text-sm font-bold text-slate-900 dark:text-slate-100 truncate">
-                          {t.adminWalletPanelTitle}
-                        </span>
-                      </div>
-                      <ChevronDown
-                        className={`w-4 h-4 text-slate-500 transition-transform ${
-                          showAdminWalletPanel ? 'rotate-180' : ''
-                        }`}
-                      />
-                    </button>
-
-                    {showAdminWalletPanel && (
-                      <div className="px-4 pb-4 pt-2 border-t border-teal-200/70 dark:border-teal-900/60 space-y-5">
-                        <p className="text-xs text-slate-600 dark:text-slate-300">
-                          {t.adminWalletPanelDesc}
-                        </p>
-
-                        <form
-                          onSubmit={handleSaveAdminWallets}
-                          className="space-y-4 rounded-xl border border-slate-200 bg-white dm-card p-4"
-                        >
-                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                            <div className="space-y-1">
-                              <label className="text-[11px] font-semibold text-slate-600 dark:text-slate-300 block">
-                                {t.adminBinancePayIdLabel}
-                              </label>
-                              <input
-                                type="text"
-                                dir="ltr"
-                                maxLength={80}
-                                value={adminBinancePayId}
-                                onChange={(e) => setAdminBinancePayId(e.target.value)}
-                                placeholder="e.g. 123456789"
-                                className="w-full min-h-[44px] px-3 rounded-xl border border-slate-200 bg-slate-50 dm-input text-xs font-mono text-slate-900 dark:text-slate-100"
-                              />
-                            </div>
-                            <div className="space-y-1">
-                              <label className="text-[11px] font-semibold text-slate-600 dark:text-slate-300 block">
-                                {t.adminBinanceNetworkLabel}
-                              </label>
-                              <input
-                                type="text"
-                                dir="ltr"
-                                maxLength={40}
-                                value={adminBinanceNetwork}
-                                onChange={(e) => setAdminBinanceNetwork(e.target.value)}
-                                placeholder="TRC20 (USDT)"
-                                className="w-full min-h-[44px] px-3 rounded-xl border border-slate-200 bg-slate-50 dm-input text-xs font-mono text-slate-900 dark:text-slate-100"
-                              />
-                            </div>
-                            <div className="sm:col-span-2 space-y-1">
-                              <label className="text-[11px] font-semibold text-slate-600 dark:text-slate-300 block">
-                                {t.adminBinanceAddressLabel}
-                              </label>
-                              <input
-                                type="text"
-                                dir="ltr"
-                                maxLength={140}
-                                value={adminBinanceAddress}
-                                onChange={(e) => setAdminBinanceAddress(e.target.value)}
-                                placeholder="T..."
-                                className="w-full min-h-[44px] px-3 rounded-xl border border-slate-200 bg-slate-50 dm-input text-xs font-mono text-slate-900 dark:text-slate-100"
-                              />
-                            </div>
-                            <div className="sm:col-span-2 space-y-1">
-                              <label className="text-[11px] font-semibold text-slate-600 dark:text-slate-300 block">
-                                {t.adminBinanceNoteLabel}
-                              </label>
-                              <input
-                                type="text"
-                                maxLength={200}
-                                value={adminBinanceNote}
-                                onChange={(e) => setAdminBinanceNote(e.target.value)}
-                                className="w-full min-h-[44px] px-3 rounded-xl border border-slate-200 bg-slate-50 dm-input text-xs text-slate-900 dark:text-slate-100"
-                              />
-                            </div>
-
-                            <div className="space-y-1">
-                              <label className="text-[11px] font-semibold text-slate-600 dark:text-slate-300 block">
-                                {t.adminShamCashAccountLabel}
-                              </label>
-                              <input
-                                type="text"
-                                dir="ltr"
-                                maxLength={80}
-                                value={adminShamCashAccount}
-                                onChange={(e) => setAdminShamCashAccount(e.target.value)}
-                                placeholder="09xxxxxxxx"
-                                className="w-full min-h-[44px] px-3 rounded-xl border border-slate-200 bg-slate-50 dm-input text-xs font-mono text-slate-900 dark:text-slate-100"
-                              />
-                            </div>
-                            <div className="space-y-1">
-                              <label className="text-[11px] font-semibold text-slate-600 dark:text-slate-300 block">
-                                {t.adminShamCashNameLabel}
-                              </label>
-                              <input
-                                type="text"
-                                maxLength={80}
-                                value={adminShamCashName}
-                                onChange={(e) => setAdminShamCashName(e.target.value)}
-                                className="w-full min-h-[44px] px-3 rounded-xl border border-slate-200 bg-slate-50 dm-input text-xs text-slate-900 dark:text-slate-100"
-                              />
-                            </div>
-                            <div className="sm:col-span-2 space-y-1">
-                              <label className="text-[11px] font-semibold text-slate-600 dark:text-slate-300 block">
-                                {t.adminShamCashNoteLabel}
-                              </label>
-                              <input
-                                type="text"
-                                maxLength={200}
-                                value={adminShamCashNote}
-                                onChange={(e) => setAdminShamCashNote(e.target.value)}
-                                className="w-full min-h-[44px] px-3 rounded-xl border border-slate-200 bg-slate-50 dm-input text-xs text-slate-900 dark:text-slate-100"
-                              />
-                            </div>
-                          </div>
-
-                          {adminWalletNotice && (
-                            <p
-                              className={`text-xs font-medium ${
-                                adminWalletNotice.ok
-                                  ? 'text-emerald-700 dark:text-emerald-400'
-                                  : 'text-rose-600 dark:text-rose-400'
-                              }`}
-                            >
-                              {adminWalletNotice.message}
-                            </p>
-                          )}
-
-                          <div className="flex justify-end">
-                            <button
-                              type="submit"
-                              disabled={savingAdminWallets}
-                              className="pressable min-h-[44px] px-4 rounded-xl bg-teal-600 hover:bg-teal-700 disabled:opacity-60 text-white text-xs font-semibold"
-                            >
-                              {savingAdminWallets
-                                ? t.adminWalletSavingBtn
-                                : t.adminWalletSaveBtn}
-                            </button>
-                          </div>
-                        </form>
-
-                        {/* Admin Transfer Requests Review */}
-                        <div className="space-y-2.5">
-                          <div className="flex items-center justify-between gap-2">
-                            <h5 className="text-xs font-bold text-slate-800 dark:text-slate-200">
-                              {t.adminRequestsTitle}
-                            </h5>
-                            <button
-                              type="button"
-                              onClick={() => void loadAdminWalletData()}
-                              disabled={loadingAdminRequests}
-                              className="min-h-[44px] px-3 rounded-lg border border-slate-200 dm-btn-secondary text-xs font-semibold inline-flex items-center gap-1.5"
-                            >
-                              <RefreshCw
-                                className={`w-3.5 h-3.5 ${
-                                  loadingAdminRequests ? 'animate-spin' : ''
-                                }`}
-                              />
-                              <span>{t.adminRequestsRefreshBtn}</span>
-                            </button>
-                          </div>
-
-                          {adminRequests.length === 0 ? (
-                            <p className="text-xs text-slate-500 dark:text-slate-400">
-                              {t.adminRequestsEmpty}
-                            </p>
-                          ) : (
-                            <div className="space-y-2.5">
-                              {adminRequests.map((reqItem) => {
-                                const badge = statusBadge(reqItem.status);
-                                const isBusy =
-                                  reviewingRequestId === reqItem.requestId;
-                                return (
-                                  <div
-                                    key={reqItem.requestId}
-                                    className="rounded-xl border border-slate-200 bg-white dm-card p-3.5 space-y-2.5 text-xs"
-                                  >
-                                    <div className="flex flex-wrap items-center justify-between gap-2">
-                                      <div className="flex flex-wrap items-center gap-2 min-w-0">
-                                        <span className="font-bold text-slate-900 dark:text-slate-100">
-                                          {reqItem.userDisplayName}
-                                        </span>
-                                        <span className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                                          {reqItem.userEmail}
-                                        </span>
-                                        <span className={`px-2 py-0.5 rounded-md text-[10px] font-semibold ${badge.cls}`}>
-                                          {badge.label}
-                                        </span>
-                                      </div>
-                                      <span className="font-mono font-bold text-teal-700 dark:text-teal-300">
-                                        {formatUsd(reqItem.amountUsd)} •{' '}
-                                        {planDisplayName(reqItem.planTier)}
-                                      </span>
-                                    </div>
-
-                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px] text-slate-600 dark:text-slate-300">
-                                      <div>
-                                        <span className="text-slate-400">
-                                          {t.methodLabel}:{' '}
-                                        </span>
-                                        <span className="font-semibold">
-                                          {methodLabel(reqItem.method)}
-                                        </span>
-                                      </div>
-                                      <div>
-                                        <span className="text-slate-400">TxID: </span>
-                                        <span className="font-mono font-semibold select-all">
-                                          {reqItem.txReference}
-                                        </span>
-                                      </div>
-                                      <div>
-                                        <span className="text-slate-400">
-                                          Sender:{' '}
-                                        </span>
-                                        <span className="font-mono select-all">
-                                          {reqItem.senderContact}
-                                        </span>
-                                      </div>
-                                      {reqItem.note && (
-                                        <div>
-                                          <span className="text-slate-400">
-                                            Note:{' '}
-                                          </span>
-                                          <span>{reqItem.note}</span>
-                                        </div>
-                                      )}
-                                    </div>
-
-                                    {reqItem.status === 'pending' && (
-                                      <div className="pt-2 border-t border-slate-100 dm-divider flex flex-col sm:flex-row gap-2">
-                                        <input
-                                          type="text"
-                                          maxLength={240}
-                                          value={
-                                            adminReviewNotes[reqItem.requestId] ?? ''
-                                          }
-                                          onChange={(e) =>
-                                            setAdminReviewNotes((prev) => ({
-                                              ...prev,
-                                              [reqItem.requestId]: e.target.value,
-                                            }))
-                                          }
-                                          placeholder={t.adminReviewNotePlaceholder}
-                                          className="flex-1 min-h-[44px] px-3 rounded-lg border border-slate-200 bg-slate-50 dm-input text-xs text-slate-900 dark:text-slate-100"
-                                        />
-                                        <button
-                                          type="button"
-                                          disabled={isBusy}
-                                          onClick={() =>
-                                            void handleReviewTransfer(
-                                              reqItem,
-                                              'approved'
-                                            )
-                                          }
-                                          className="pressable min-h-[44px] px-3.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5"
-                                        >
-                                          <CheckCircle2 className="w-3.5 h-3.5" />
-                                          <span>{t.adminApproveBtn}</span>
-                                        </button>
-                                        <button
-                                          type="button"
-                                          disabled={isBusy}
-                                          onClick={() =>
-                                            void handleReviewTransfer(
-                                              reqItem,
-                                              'rejected'
-                                            )
-                                          }
-                                          className="pressable min-h-[44px] px-3.5 rounded-lg border border-rose-200 dark:border-rose-900/60 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 disabled:opacity-60 text-xs font-semibold inline-flex items-center justify-center gap-1.5"
-                                        >
-                                          <XCircle className="w-3.5 h-3.5" />
-                                          <span>{t.adminRejectBtn}</span>
-                                        </button>
-                                      </div>
-                                    )}
-                                  </div>
-                                );
-                              })}
-                            </div>
-                          )}
-                        </div>
-                      </div>
-                    )}
-                  </section>
-                )}
-
-                {/* Developer Admin Free Access Code Manager */}
-                {isAdmin && (
-                  <section className="rounded-2xl border border-amber-200 dark:border-amber-800/70 bg-amber-50/40 dark:bg-[#1d1a12] overflow-hidden">
-                    <button
-                      type="button"
-                      onClick={() => setShowAdminGiftPanel((prev) => !prev)}
-                      className="w-full px-4 py-3.5 flex items-center justify-between gap-3 text-start hover:bg-amber-50/70 dark:hover:bg-amber-950/30 transition-colors"
-                    >
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <Gift className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
-                        <span className="text-xs sm:text-sm font-bold text-slate-900 dark:text-slate-100 truncate">
-                          {t.adminGiftPanelTitle}
-                        </span>
-                      </div>
-                      <ChevronDown
-                        className={`w-4 h-4 text-slate-500 transition-transform ${
-                          showAdminGiftPanel ? 'rotate-180' : ''
-                        }`}
-                      />
-                    </button>
-
-                    {showAdminGiftPanel && (
-                      <div className="px-4 pb-4 pt-1 border-t border-amber-200/70 dark:border-amber-900/60 space-y-4">
-                        <p className="text-xs text-slate-600 dark:text-slate-300">
-                          {t.adminGiftPanelDesc}
-                        </p>
-
-                        <form
-                          onSubmit={handleCreateGiftCode}
-                          className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end"
-                        >
-                          <div className="sm:col-span-3">
-                            <input
-                              type="text"
-                              value={newGiftCode}
-                              onChange={(e) =>
-                                setNewGiftCode(
-                                  e.target.value.toUpperCase().replace(/[^A-Z0-9_-]/g, '')
-                                )
-                              }
-                              placeholder={t.adminGiftCodePlaceholder}
-                              minLength={10}
-                              maxLength={24}
-                              className="w-full min-h-[44px] px-3 rounded-xl border border-slate-200 bg-white dm-input text-xs font-mono uppercase text-slate-900 dark:text-slate-100"
-                            />
-                          </div>
-                          <div className="sm:col-span-3">
-                            <select
-                              value={newGiftScope}
-                              onChange={(e) =>
-                                setNewGiftScope(e.target.value as GiftCodeScope)
-                              }
-                              className="w-full min-h-[44px] px-2.5 rounded-xl border border-slate-200 bg-white dm-input text-xs text-slate-900 dark:text-slate-100"
-                            >
-                              <option value="all">{t.adminGiftScopeAll}</option>
-                              <option value="athlete">
-                                {t.adminGiftScopeAthlete}
-                              </option>
-                              <option value="coach">{t.adminGiftScopeCoach}</option>
-                            </select>
-                          </div>
-                          <div className="sm:col-span-2">
-                            <input
-                              type="text"
-                              inputMode="numeric"
-                              dir="ltr"
-                              value={newGiftMaxUses}
-                              onChange={(e) => {
-                                setNewGiftMaxUses(
-                                  filterLocalizedNumericInput(e.target.value, false)
-                                );
-                                if (adminGiftError) setAdminGiftError(null);
-                              }}
-                              aria-label={t.adminGiftMaxUsesLabel}
-                              title={t.adminGiftMaxUsesLabel}
-                              className="w-full min-h-[44px] px-2.5 rounded-xl border border-slate-200 bg-white dm-input text-xs font-mono text-slate-900 dark:text-slate-100"
-                            />
-                          </div>
-                          <div className="sm:col-span-2">
-                            <input
-                              type="text"
-                              value={newGiftNote}
-                              onChange={(e) => setNewGiftNote(e.target.value)}
-                              placeholder={t.adminGiftNotePlaceholder}
-                              maxLength={120}
-                              className="w-full min-h-[44px] px-2.5 rounded-xl border border-slate-200 bg-white dm-input text-xs text-slate-900 dark:text-slate-100"
-                            />
-                          </div>
-                          <div className="sm:col-span-2">
-                            <button
-                              type="submit"
-                              disabled={creatingGift}
-                              className="pressable w-full min-h-[44px] px-3 rounded-xl bg-amber-600 hover:bg-amber-700 disabled:opacity-60 text-white text-xs font-semibold whitespace-nowrap"
-                            >
-                              {creatingGift
-                                ? t.adminGiftCreatingBtn
-                                : t.adminGiftCreateBtn}
-                            </button>
-                          </div>
-                        </form>
-
-                        {adminGiftError && (
-                          <p className="text-xs font-medium text-rose-600 dark:text-rose-400">
-                            {adminGiftError}
-                          </p>
-                        )}
-
-                        {loadingAdminGifts && adminGiftCodes.length === 0 ? (
-                          <div className="space-y-2">
-                            <div className="h-12 rounded-xl bg-white/70 dark:bg-[#162132] animate-pulse" />
-                            <div className="h-12 rounded-xl bg-white/70 dark:bg-[#162132] animate-pulse" />
-                          </div>
-                        ) : adminGiftCodes.length === 0 ? (
-                          <p className="text-xs text-slate-500 dark:text-slate-400">
-                            {t.adminGiftEmpty}
-                          </p>
-                        ) : (
-                          <div className="space-y-2">
-                            {adminGiftCodes.map((item) => (
-                              <div
-                                key={item.code}
-                                className="rounded-xl border border-slate-200 bg-white dm-card p-3 flex flex-wrap items-center justify-between gap-2 text-xs"
-                              >
-                                <div className="min-w-0 space-y-0.5">
-                                  <div className="flex flex-wrap items-center gap-2">
-                                    <span className="font-mono font-bold text-slate-900 dark:text-slate-100">
-                                      {item.code}
-                                    </span>
-                                    <span
-                                      className={`px-2 py-0.5 rounded-md text-[10px] font-semibold ${
-                                        item.active
-                                          ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300'
-                                          : 'bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-400'
-                                      }`}
-                                    >
-                                      {item.active
-                                        ? t.adminGiftActiveBadge
-                                        : t.adminGiftPausedBadge}
-                                    </span>
-                                    <span className="text-[11px] text-slate-500 dark:text-slate-400 font-mono">
-                                      {t.adminGiftUsageLabel(
-                                        item.usedCount,
-                                        item.maxUses
-                                      )}
-                                    </span>
-                                    <span className="text-[11px] text-teal-700 dark:text-teal-300">
-                                      {item.scope === 'coach'
-                                        ? t.adminGiftScopeCoach
-                                        : item.scope === 'athlete'
-                                        ? t.adminGiftScopeAthlete
-                                        : t.adminGiftScopeAll}
-                                    </span>
-                                  </div>
-                                  {item.note && (
-                                    <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                                      {item.note}
-                                    </p>
-                                  )}
-                                </div>
-
-                                <div className="flex items-center gap-2 shrink-0">
-                                  <button
-                                    type="button"
-                                    onClick={() => void handleCopyGift(item.code)}
-                                    className="min-h-[44px] px-3 rounded-lg border border-slate-200 dm-btn-secondary text-[11px] font-semibold inline-flex items-center gap-1"
-                                  >
-                                    <Copy className="w-3 h-3" />
-                                    <span>
-                                      {copiedGiftCode === item.code
-                                        ? t.adminGiftCopiedBtn
-                                        : t.adminGiftCopyBtn}
-                                    </span>
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => void handleToggleGiftActive(item)}
-                                    className="min-h-[44px] px-3 rounded-lg border border-slate-200 dm-btn-secondary text-[11px] font-semibold"
-                                  >
-                                    {item.active
-                                      ? t.adminGiftTogglePauseBtn
-                                      : t.adminGiftToggleResumeBtn}
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => void handleDeleteGift(item.code)}
-                                    aria-label={t.adminGiftDeleteBtn}
-                                    className="min-h-[44px] min-w-[44px] rounded-lg border border-rose-200 dark:border-rose-900/60 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 flex items-center justify-center"
-                                  >
-                                    <Trash2 className="w-3.5 h-3.5" />
-                                  </button>
-                                </div>
-                              </div>
-                            ))}
-
-                            {adminGiftHasMore && (
-                              <button
-                                type="button"
-                                disabled={loadingAdminGifts}
-                                onClick={() => void handleLoadMoreGifts()}
-                                className="min-h-[44px] px-4 rounded-lg border border-slate-200 dm-btn-secondary text-xs font-semibold"
-                              >
-                                {t.adminGiftLoadMoreBtn}
-                              </button>
-                            )}
-                          </div>
-                        )}
-                      </div>
-                    )}
-                  </section>
+                  <AdminTransfersAndFreeCodesPanel
+                    lang={lang}
+                    adminWalletPanelRef={adminWalletPanelRef}
+                    showAdminWalletPanel={showAdminWalletPanel}
+                    setShowAdminWalletPanel={setShowAdminWalletPanel}
+                    adminBinancePayId={adminBinancePayId}
+                    setAdminBinancePayId={setAdminBinancePayId}
+                    adminBinanceAddress={adminBinanceAddress}
+                    setAdminBinanceAddress={setAdminBinanceAddress}
+                    adminBinanceNetwork={adminBinanceNetwork}
+                    setAdminBinanceNetwork={setAdminBinanceNetwork}
+                    adminBinanceNote={adminBinanceNote}
+                    setAdminBinanceNote={setAdminBinanceNote}
+                    adminShamCashAccount={adminShamCashAccount}
+                    setAdminShamCashAccount={setAdminShamCashAccount}
+                    adminShamCashName={adminShamCashName}
+                    setAdminShamCashName={setAdminShamCashName}
+                    adminShamCashNote={adminShamCashNote}
+                    setAdminShamCashNote={setAdminShamCashNote}
+                    savingAdminWallets={savingAdminWallets}
+                    adminWalletNotice={adminWalletNotice}
+                    handleSaveAdminWallets={handleSaveAdminWallets}
+                    adminRequests={adminRequests}
+                    loadingAdminRequests={loadingAdminRequests}
+                    loadAdminWalletData={loadAdminWalletData}
+                    reviewingRequestId={reviewingRequestId}
+                    adminReviewNotes={adminReviewNotes}
+                    setAdminReviewNotes={setAdminReviewNotes}
+                    handleReviewTransfer={handleReviewTransfer}
+                    showAdminGiftPanel={showAdminGiftPanel}
+                    setShowAdminGiftPanel={setShowAdminGiftPanel}
+                    newGiftCode={newGiftCode}
+                    setNewGiftCode={setNewGiftCode}
+                    newGiftScope={newGiftScope}
+                    setNewGiftScope={setNewGiftScope}
+                    newGiftMaxUses={newGiftMaxUses}
+                    setNewGiftMaxUses={setNewGiftMaxUses}
+                    newGiftNote={newGiftNote}
+                    setNewGiftNote={setNewGiftNote}
+                    creatingGift={creatingGift}
+                    adminGiftError={adminGiftError}
+                    setAdminGiftError={setAdminGiftError}
+                    adminGiftCodes={adminGiftCodes}
+                    loadingAdminGifts={loadingAdminGifts}
+                    adminGiftHasMore={adminGiftHasMore}
+                    copiedGiftCode={copiedGiftCode}
+                    handleCreateGiftCode={handleCreateGiftCode}
+                    handleCopyGift={handleCopyGift}
+                    handleToggleGiftActive={handleToggleGiftActive}
+                    handleDeleteGift={handleDeleteGift}
+                    handleLoadMoreGifts={handleLoadMoreGifts}
+                    methodLabel={methodLabel}
+                    planDisplayName={planDisplayName}
+                    statusBadge={statusBadge}
+                  />
                 )}
 
                 {onOpenSupport && (

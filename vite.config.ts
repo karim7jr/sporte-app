@@ -254,6 +254,10 @@ export default defineConfig(() => {
           if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {
             fs.cpSync(srcAssets, distAssets, { recursive: true, force: true });
           }
+          const distDevSw = path.resolve(distDir, 'dev-sw.js');
+          if (fs.existsSync(distDevSw)) {
+            fs.rmSync(distDevSw, { force: true });
+          }
         },
       },
     ],

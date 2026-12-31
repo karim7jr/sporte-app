@@ -9,6 +9,8 @@ import {
 import { getStrings } from '../domain/i18n';
 import {
   MacroCalculator,
+  MAX_DAILY_CALORIES,
+  MIN_DAILY_CALORIES,
   NutritionCalculator,
   ProfileValidationErrors,
   ProfileValidator,
@@ -209,8 +211,8 @@ export function ProfileTab({
   const parsedAutoCalories = parseLocalizedInt(autoCalories);
   const isValidAutoCalories =
     Number.isFinite(parsedAutoCalories) &&
-    parsedAutoCalories >= 800 &&
-    parsedAutoCalories <= 10000;
+    parsedAutoCalories >= MIN_DAILY_CALORIES &&
+    parsedAutoCalories <= MAX_DAILY_CALORIES;
 
   const parsedFormWeightKg = fromDisplayWeight(
     parseLocalizedFloat(weightInput),

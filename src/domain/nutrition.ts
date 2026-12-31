@@ -14,6 +14,9 @@ export const GOAL_CALORIE_OFFSET: Record<Goal, number> = {
   [Goal.MUSCLE_GAIN]: 300,
 };
 
+export const MIN_DAILY_CALORIES = 1200;
+export const MAX_DAILY_CALORIES = 10000;
+
 export const NutritionCalculator = {
   bmr(gender: Gender, weightKg: number, heightCm: number, age: number): number {
     const base = 10.0 * weightKg + 6.25 * heightCm - 5.0 * age;
@@ -25,7 +28,7 @@ export const NutritionCalculator = {
   },
 
   dailyTarget(tdee: number, goal: Goal): number {
-    return Math.max(1200.0, tdee + GOAL_CALORIE_OFFSET[goal]);
+    return Math.max(MIN_DAILY_CALORIES, tdee + GOAL_CALORIE_OFFSET[goal]);
   },
 };
 
@@ -68,7 +71,10 @@ export const MAX_DAILY_WATER_ML = 5000;
 
 export const MacroCalculator = {
   split(targetKcal: number, weightKg: number, goal: Goal): Macros {
-    const safeKcal = Math.max(800, Math.min(10000, Math.round(targetKcal) || 2000));
+    const safeKcal = Math.max(
+      MIN_DAILY_CALORIES,
+      Math.min(MAX_DAILY_CALORIES, Math.round(targetKcal) || 2000)
+    );
     const safeWeightKg = Math.min(300, Math.max(30, Number.isFinite(weightKg) ? weightKg : 75));
     const proteinPerKg = goal === Goal.MUSCLE_GAIN ? 2.0 : 1.8;
     const rawProtein = proteinPerKg * safeWeightKg;

@@ -77,7 +77,7 @@ export function PhysicalConditionsSection({
       {/* Medical Safety Reminder */}
       <div
         role="note"
-        className="rounded-2xl border border-amber-200 dark:border-amber-800/70 bg-amber-50/80 dark:bg-amber-950/30 p-4 flex items-start gap-3 text-xs sm:text-sm text-amber-950 dark:text-amber-200 leading-relaxed"
+        className="rounded-2xl border border-amber-400/50 dark:border-amber-500/35 bg-amber-50/75 dark:bg-amber-950/35 backdrop-blur-md p-4 flex items-start gap-3 text-xs sm:text-sm text-amber-950 dark:text-amber-100 leading-relaxed"
       >
         <ShieldAlert className="w-5 h-5 shrink-0 text-amber-600 dark:text-amber-400 mt-0.5" />
         <div className="space-y-1">
@@ -219,6 +219,16 @@ export function PhysicalConditionsSection({
                   <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
                   <span>{program.precautions[lang]}</span>
                 </div>
+
+                {program.condition === 'disc' && (
+                  <div
+                    role="note"
+                    className="rounded-xl border border-amber-400/45 dark:border-amber-500/35 bg-amber-50/70 dark:bg-amber-950/30 px-3 py-2.5 flex items-start gap-2 text-xs font-medium text-amber-950 dark:text-amber-100 leading-relaxed"
+                  >
+                    <ShieldAlert className="w-4 h-4 shrink-0 text-amber-600 dark:text-amber-400 mt-0.5" />
+                    <span>{t.discCardDisclaimer}</span>
+                  </div>
+                )}
               </div>
 
               {matchedTemplate && (

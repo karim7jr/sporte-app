@@ -2,6 +2,17 @@ const CATALOG_CACHE = 'strength-fitness-catalog-cache';
 const HISTORY_CACHE = 'strength-fitness-history-cache';
 const RUNTIME_CACHE = 'strength-fitness-runtime-v10';
 
+const MAX_CATALOG_ENTRIES = 10;
+const MAX_HISTORY_ENTRIES = 20;
+const MAX_RUNTIME_ENTRIES = 50;
+
+async function trimCache(cache, maxEntries) {
+  const keys = await cache.keys();
+  if (keys.length <= maxEntries) return;
+  const excess = keys.slice(0, keys.length - maxEntries);
+  await Promise.all(excess.map((key) => cache.delete(key)));
+}
+
 self.addEventListener('install', () => {
   self.skipWaiting();
 });
@@ -43,8 +54,11 @@ self.addEventListener('fetch', (event) => {
       caches.open(CATALOG_CACHE).then(async (cache) => {
         const cached = await cache.match(request);
         const networkFetch = fetch(request)
-          .then((res) => {
-            if (res && res.ok) cache.put(request, res.clone());
+          .then(async (res) => {
+            if (res && res.ok) {
+              await cache.put(request, res.clone());
+              await trimCache(cache, MAX_CATALOG_ENTRIES);
+            }
             return res;
           })
           .catch(() => cached);
@@ -59,7 +73,10 @@ self.addEventListener('fetch', (event) => {
       caches.open(HISTORY_CACHE).then(async (cache) => {
         try {
           const res = await fetch(request);
-          if (res && res.ok) cache.put(request, res.clone());
+          if (res && res.ok) {
+            await cache.put(request, res.clone());
+            await trimCache(cache, MAX_HISTORY_ENTRIES);
+          }
           return res;
         } catch {
           const cached = await cache.match(request);
@@ -91,7 +108,10 @@ self.addEventListener('fetch', (event) => {
       caches.open(RUNTIME_CACHE).then(async (cache) => {
         try {
           const res = await fetch(request);
-          if (res && res.ok) cache.put(request, res.clone());
+          if (res && res.ok) {
+            await cache.put(request, res.clone());
+            await trimCache(cache, MAX_RUNTIME_ENTRIES);
+          }
           return res;
         } catch {
           const cached = await cache.match(request);

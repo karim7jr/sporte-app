@@ -1,9 +1,14 @@
-import type {
-  AssistantQuotaDeps,
-  AuthUserContext,
-  PaymentBackendDeps,
+import {
+  API_ROUTE_POLICIES,
+  type ApiRouteKey,
+  type ApiRouteLogEvent,
+  type AssistantQuotaDeps,
+  type AuthUserContext,
+  executeApiOperation,
+  type PaymentBackendDeps,
+  resolveSafeBaseUrl,
 } from './backendCore.js';
-import { logError, logWarn } from './logger.js';
+import { logError, logInfo, logWarn } from './logger.js';
 import {
   buildCorsHeaders,
   checkMemoryRateLimit,
@@ -492,5 +497,115 @@ export async function readJsonBody(
         meta
       ),
     };
+  }
+}
+
+export function emitRouteLogs(logs?: ApiRouteLogEvent[]): void {
+  if (!logs?.length) return;
+  for (const entry of logs) {
+    if (entry.level === 'error') {
+      logError(entry.event, undefined, entry.meta);
+    } else if (entry.level === 'warn') {
+      logWarn(entry.event, entry.meta);
+    } else {
+      logInfo(entry.event, entry.meta);
+    }
+  }
+}
+
+export async function runVercelApiRoute(
+  request: Request,
+  routeKey: ApiRouteKey,
+  options?: { parseBody?: boolean; errorEvent?: string }
+): Promise<Response> {
+  const policy = API_ROUTE_POLICIES[routeKey];
+  const eventName = options?.errorEvent ?? `api_${routeKey}_failed`;
+  try {
+    const guard = await enforceApiSecurity(
+      request,
+      policy.bucket,
+      policy.maxRequestsPerMinute,
+      {
+        requireAuth: policy.requireAuth,
+        keyByIpOnly: policy.keyByIpOnly,
+        hourlyLimit: policy.hourlyLimit,
+        memoryRateLimitOnly: policy.memoryRateLimitOnly,
+      }
+    );
+    if (guard.ok === false) return guard.response;
+
+    let body: unknown = undefined;
+    if (options?.parseBody) {
+      const parsed = await readJsonBody(request, guard);
+      if (parsed.ok === false) {
+        return parsed.response;
+      }
+      body = parsed.data;
+    }
+
+    let baseUrl: string | undefined;
+    if (routeKey === 'checkout_session') {
+      const reqUrl = new URL(request.url, 'https://localhost');
+      const host =
+        request.headers.get('x-forwarded-host') ||
+        request.headers.get('host') ||
+        reqUrl.host;
+      const proto =
+        request.headers.get('x-forwarded-proto') ||
+        reqUrl.protocol.replace(/:$/, '');
+      baseUrl = resolveSafeBaseUrl(host, proto);
+    }
+
+    const result = await executeApiOperation(
+      routeKey,
+      {
+        body,
+        auth: guard.auth,
+        ip: guard.ip,
+        requestId: guard.requestId,
+        baseUrl,
+      },
+      {
+        getPaymentDeps: getVercelPaymentDeps,
+        getAssistantDeps: getVercelAssistantDeps,
+        cancelSubscription: async (uid) => {
+          const { cancelUserSubscriptionInFirestore } = await import(
+            './firebaseAdmin.js'
+          );
+          return cancelUserSubscriptionInFirestore(uid);
+        },
+        deleteServerAccountDocs: async (uid) => {
+          const { deleteUserServerAccountDocs } = await import(
+            './firebaseAdmin.js'
+          );
+          return deleteUserServerAccountDocs(uid);
+        },
+      }
+    );
+    emitRouteLogs(result.logs);
+    return jsonResponse(result.body, result.status, {
+      ...guard,
+      extraHeaders: result.headers,
+    });
+  } catch (err) {
+    if (routeKey === 'health') {
+      console.error(`[${eventName}]`, err);
+      try {
+        logError(eventName, err);
+      } catch {
+        // Ignore logger errors
+      }
+      return jsonResponse(
+        {
+          ok: false,
+          status: 'unhealthy',
+          errorCode: 'INTERNAL_ERROR',
+          error: policy.fallbackError,
+          details: publicErrorMessage(err, policy.fallbackError),
+        },
+        500
+      );
+    }
+    return serverErrorResponse(eventName, err, policy.fallbackError);
   }
 }

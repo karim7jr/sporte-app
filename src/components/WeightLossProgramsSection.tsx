@@ -106,11 +106,11 @@ export function WeightLossProgramsSection({
 
       <div
         role="note"
-        className="rounded-2xl border border-slate-200/90 dark:border-[#2a384f] bg-slate-50/80 dark:bg-[#101824] px-4 py-3 flex items-start gap-3 text-xs text-slate-600 dark:text-slate-300 leading-relaxed"
+        className="rounded-2xl border border-amber-400/50 dark:border-amber-500/35 bg-amber-50/75 dark:bg-amber-950/35 backdrop-blur-md px-4 py-3.5 flex items-start gap-3 text-xs sm:text-sm text-amber-950 dark:text-amber-100 leading-relaxed"
       >
-        <AlertTriangle className="w-4 h-4 shrink-0 text-amber-600 dark:text-amber-400 mt-0.5" />
+        <AlertTriangle className="w-5 h-5 shrink-0 text-amber-600 dark:text-amber-400 mt-0.5" />
         <div className="space-y-0.5">
-          <p className="font-semibold text-slate-800 dark:text-slate-100">
+          <p className="font-semibold">
             {t.medicalDisclaimerTitle}
           </p>
           <p>{t.medicalDisclaimerBody}</p>
@@ -174,6 +174,16 @@ export function WeightLossProgramsSection({
                     {program.safetyNotes[lang]}
                   </p>
                 </div>
+
+                {program.track === 'chronic' && (
+                  <div
+                    role="note"
+                    className="rounded-xl border border-amber-400/45 dark:border-amber-500/35 bg-amber-50/70 dark:bg-amber-950/30 px-3 py-2.5 flex items-start gap-2 text-xs font-medium text-amber-950 dark:text-amber-100 leading-relaxed"
+                  >
+                    <AlertTriangle className="w-4 h-4 shrink-0 text-amber-600 dark:text-amber-400 mt-0.5" />
+                    <span>{t.chronicCardDisclaimer}</span>
+                  </div>
+                )}
               </div>
 
               {matchedTemplate && (
