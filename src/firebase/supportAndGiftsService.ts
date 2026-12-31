@@ -912,6 +912,36 @@ export async function reviewAdminPaymentRequest(
       source: request.method,
       updatedAt: now,
     });
+  } else if (decision === 'rejected') {
+    let resolvedLockId =
+      typeof request.txLockId === 'string' &&
+      /^[a-zA-Z0-9_-]{1,128}$/.test(request.txLockId)
+        ? request.txLockId
+        : '';
+    if (!resolvedLockId && request.txReference) {
+      const derived = buildPaymentTxLockId(request.method, request.txReference);
+      if (
+        derived.txReferenceKey.length >= 4 &&
+        /^[a-zA-Z0-9_]{6,128}$/.test(derived.txLockId)
+      ) {
+        resolvedLockId = derived.txLockId;
+      }
+    }
+    if (resolvedLockId) {
+      const lockPath = `payment_tx_locks/${resolvedLockId}`;
+      const lockRef = doc(db, 'payment_tx_locks', resolvedLockId);
+      try {
+        const lockSnap = await getDoc(lockRef);
+        if (
+          lockSnap.exists() &&
+          lockSnap.data()?.requestId === request.requestId
+        ) {
+          batch.delete(lockRef);
+        }
+      } catch (error) {
+        handleFirestoreError(error, OperationType.GET, lockPath);
+      }
+    }
   }
 
   const path = `payment_requests/${request.requestId}`;

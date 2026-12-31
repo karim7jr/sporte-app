@@ -3,9 +3,7 @@ import { User } from 'firebase/auth';
 import { DocumentData, QueryDocumentSnapshot } from 'firebase/firestore';
 import {
   ArrowLeft,
-  Check,
   CheckCircle2,
-  ChevronDown,
   Clock,
   Copy,
   Crown,
@@ -20,11 +18,8 @@ import {
   Smartphone,
   Sparkles,
   Tag,
-  Trash2,
-  Users,
   Wallet,
   X,
-  XCircle,
 } from 'lucide-react';
 import { getStrings } from '../domain/i18n';
 import {
@@ -71,7 +66,6 @@ import {
 import { getFriendlyAuthError } from '../firebase/authMessages';
 import {
   clearFormDraft,
-  filterLocalizedNumericInput,
   loadFormDraft,
   normalizeDigits,
   parseLocalizedInt,

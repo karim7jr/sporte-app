@@ -1,29 +1,21 @@
 import { FormEvent, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Activity,
   BarChart3,
   Bell,
-  BookOpen,
   Check,
   ChefHat,
-  ChevronRight,
   Crown,
   Droplets,
   Dumbbell,
   Flame,
-  Footprints,
   Headphones,
-  HeartPulse,
-  Home,
   LayoutDashboard,
   Pencil,
   Plus,
   RefreshCw,
   Scale,
   Smartphone,
-  Sparkles,
   Trash2,
-  Watch,
   X,
 } from 'lucide-react';
 import { APP_VERSION } from '../domain/appVersion';
@@ -58,7 +50,6 @@ interface MealFieldErrors {
 import {
   formatEpochDay,
   getLocalEpochDay,
-  MAX_DAILY_WATER_ML,
   MAX_MEAL_KCAL,
   MAX_MEAL_MACRO_G,
   ProfileValidator,
@@ -118,7 +109,7 @@ const WorkoutCalendarCard = lazyWithRetry(() =>
   import('./WorkoutCalendarCard').then((m) => ({ default: m.WorkoutCalendarCard }))
 );
 
-import { MacroItem, TodaySubViewFallback, VitalProgressRing } from './today/TodayWidgets';
+import { MacroItem, TodaySubViewFallback } from './today/TodayWidgets';
 import { TodayVitalsSection } from './today/TodayVitalsSection';
 import { TodaySectionsGrid } from './today/TodaySectionsGrid';
 
@@ -268,7 +259,6 @@ export function TodayTab({
   const t = allStrings.today;
   const uStrings = allStrings.updates;
   const sStrings = allStrings.support;
-  const runStrings = allStrings.running;
   const unitLabel = getUnitLabel(weightUnit, lang);
 
   const [workspaceView, setWorkspaceView] = useState<TodayWorkspaceView>('daily');

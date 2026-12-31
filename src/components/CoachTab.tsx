@@ -8,7 +8,6 @@ import {
   ExternalLink,
   LogIn,
   LogOut,
-  RefreshCw,
   ShieldCheck,
   Users,
 } from 'lucide-react';
@@ -18,7 +17,6 @@ import { Language, PlanTier, WeightUnit } from '../domain/types';
 import {
   clearFormDraft,
   loadFormDraft,
-  normalizeDigits,
   saveFormDraft,
 } from '../utils/digits';
 import { isRunningInsideNativeApk } from '../hooks/usePWAInstall';
@@ -32,7 +30,6 @@ import {
   TraineeProgressDoc,
   UserAccount,
 } from '../firebase/coachService';
-import { AccountDangerSection } from './coach/AccountDangerSection';
 import { CloudErrorBanner } from './coach/CloudErrorBanner';
 import { CoachDashboardView } from './coach/CoachDashboardView';
 import { CoachSubscriptionGate } from './coach/CoachSubscriptionGate';

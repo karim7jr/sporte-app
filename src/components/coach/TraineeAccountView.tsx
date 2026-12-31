@@ -1,8 +1,6 @@
 import { FormEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { DocumentData, QueryDocumentSnapshot } from 'firebase/firestore';
 import {
-  Check,
-  Copy,
   Link2,
   LogOut,
   MessageSquare,
