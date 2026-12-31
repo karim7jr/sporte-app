@@ -3,7 +3,7 @@ import { ensureWebsiteLanguageStrings } from '../domain/i18nWebsite';
 import type { PaidPlanTier } from '../domain/monetization';
 import { Exercise, Gender, Language, ThemeMode } from '../domain/types';
 import { DownloadWebsitePage, type WebsiteAppSectionTarget } from './DownloadWebsitePage';
-import { lazyWithRetry } from '../utils/lazyWithRetry';
+import { importWithRetry, lazyWithRetry } from '../utils/lazyWithRetry';
 import {
   attachAutoUpdateLifecycle,
   checkLiveServerUpdateAndSyncSW,
@@ -157,7 +157,9 @@ export function WebsitePortalShell() {
   };
 
   const openSupport = async () => {
-    const { ensureLanguageStrings } = await import('../domain/i18n');
+    const { ensureLanguageStrings } = await importWithRetry(
+      () => import('../domain/i18n')
+    );
     await ensureLanguageStrings(lang);
     setShowSupport(true);
   };
@@ -186,8 +188,8 @@ export function WebsitePortalShell() {
 
   const open3DFlexPreview = async () => {
     const [{ ensureLanguageStrings }, { EXERCISE_CATALOG }] = await Promise.all([
-      import('../domain/i18n'),
-      import('../domain/exerciseCatalog'),
+      importWithRetry(() => import('../domain/i18n')),
+      importWithRetry(() => import('../domain/exerciseCatalog')),
     ]);
     await ensureLanguageStrings(lang);
     const match =

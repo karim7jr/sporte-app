@@ -1,10 +1,11 @@
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import { Box, Layers, X } from 'lucide-react';
 import { getStrings } from '../domain/i18n';
 import { Exercise, Gender, Language } from '../domain/types';
+import { lazyWithRetry } from '../utils/lazyWithRetry';
 import { ExercisePhotoViewer } from './ExercisePhotoViewer';
 
-const LazyPhotorealStretchCanvas = lazy(() =>
+const LazyPhotorealStretchCanvas = lazyWithRetry(() =>
   import('./three/PhotorealStretchCanvas').then((m) => ({
     default: m.PhotorealStretchCanvas,
   }))

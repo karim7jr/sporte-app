@@ -48,34 +48,38 @@ function wait(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+export async function importWithRetry<T>(
+  importer: () => Promise<T>
+): Promise<T> {
+  const delays = [0, 350, 900];
+  let lastError: unknown;
+
+  for (let attempt = 0; attempt < delays.length; attempt += 1) {
+    if (delays[attempt] > 0) {
+      await wait(delays[attempt]);
+    }
+    try {
+      return await importer();
+    } catch (err) {
+      lastError = err;
+      if (!isDynamicImportError(err)) {
+        throw err;
+      }
+    }
+  }
+
+  // All retries failed on a dynamic chunk/module fetch:
+  // perform at most one guarded reload within cooldown to refresh stale chunk manifests or dev dep hashes.
+  if (isDynamicImportError(lastError) && tryGuardedPageReload()) {
+    // Hold promise pending briefly while browser navigates so ErrorBoundary doesn't flash
+    await wait(5000);
+  }
+
+  throw lastError;
+}
+
 export function lazyWithRetry<T extends ComponentType<any>>(
   importer: () => Promise<{ default: T }>
 ): LazyExoticComponent<T> {
-  return lazy(async () => {
-    const delays = [0, 350, 900];
-    let lastError: unknown;
-
-    for (let attempt = 0; attempt < delays.length; attempt += 1) {
-      if (delays[attempt] > 0) {
-        await wait(delays[attempt]);
-      }
-      try {
-        return await importer();
-      } catch (err) {
-        lastError = err;
-        if (!isDynamicImportError(err)) {
-          throw err;
-        }
-      }
-    }
-
-    // All retries failed on a dynamic chunk/module fetch:
-    // perform at most one guarded reload within cooldown to refresh stale chunk manifests or dev dep hashes.
-    if (isDynamicImportError(lastError) && tryGuardedPageReload()) {
-      // Hold promise pending briefly while browser navigates so ErrorBoundary doesn't flash
-      await wait(5000);
-    }
-
-    throw lastError;
-  });
+  return lazy(() => importWithRetry(importer));
 }

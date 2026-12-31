@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { Suspense, useEffect, useRef, useState } from 'react';
 import {
   Activity,
   ArrowUpRight,
@@ -45,10 +45,12 @@ import { Gender, Language, ThemeMode } from '../domain/types';
 import { usePWAInstall } from '../hooks/usePWAInstall';
 import { getCached, invalidateCache, setCached } from '../storage/smartCache';
 
+import { lazyWithRetry } from '../utils/lazyWithRetry';
+
 const APK_STATUS_CACHE_KEY = 'apk_status_v3';
 const APK_STATUS_TTL_MS = 5 * 60 * 1000;
 
-const LazyPhotorealStretchCanvas = lazy(() =>
+const LazyPhotorealStretchCanvas = lazyWithRetry(() =>
   import('./three/PhotorealStretchCanvas').then((m) => ({
     default: m.PhotorealStretchCanvas,
   }))

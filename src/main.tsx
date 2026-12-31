@@ -1,6 +1,7 @@
 import { createRoot } from 'react-dom/client';
 import { ErrorBoundary } from './components/ErrorBoundary.tsx';
 import { installGlobalErrorHandlers } from './utils/errorReporter.ts';
+import { importWithRetry } from './utils/lazyWithRetry.ts';
 import './index.css';
 
 type InitialRouteKind = 'website' | 'privacy' | 'delete-account' | 'app';
@@ -49,8 +50,8 @@ async function bootstrap() {
   if (routeKind === 'website') {
     const [{ WebsitePortalShell }, { ensureWebsiteLanguageStrings }] =
       await Promise.all([
-        import('./components/WebsitePortalShell.tsx'),
-        import('./domain/i18nWebsite.ts'),
+        importWithRetry(() => import('./components/WebsitePortalShell.tsx')),
+        importWithRetry(() => import('./domain/i18nWebsite.ts')),
       ]);
     if (initialLang === 'en') {
       await ensureWebsiteLanguageStrings('en');
@@ -66,8 +67,8 @@ async function bootstrap() {
   if (routeKind === 'privacy' || routeKind === 'delete-account') {
     const [{ CompliancePortalShell }, { ensureLanguageStrings }] =
       await Promise.all([
-        import('./components/CompliancePortalShell.tsx'),
-        import('./domain/i18n.ts'),
+        importWithRetry(() => import('./components/CompliancePortalShell.tsx')),
+        importWithRetry(() => import('./domain/i18n.ts')),
       ]);
     if (initialLang === 'en') {
       await ensureLanguageStrings('en');
@@ -81,8 +82,8 @@ async function bootstrap() {
   }
 
   const [{ default: App }, { ensureLanguageStrings }] = await Promise.all([
-    import('./App.tsx'),
-    import('./domain/i18n.ts'),
+    importWithRetry(() => import('./App.tsx')),
+    importWithRetry(() => import('./domain/i18n.ts')),
   ]);
   if (initialLang === 'en') {
     await ensureLanguageStrings('en');

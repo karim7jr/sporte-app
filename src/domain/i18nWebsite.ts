@@ -1,3 +1,4 @@
+import { importWithRetry } from '../utils/lazyWithRetry';
 import { AR_APP_NAME, AR_NAV, AR_PWA, AR_WEBSITE } from './i18nWebsiteAr';
 import type {
   EN_APP_NAME,
@@ -25,7 +26,7 @@ const loadedWebsiteStrings: { ar: WebsiteStrings; en?: WebsiteStrings } = {
 
 export async function ensureWebsiteLanguageStrings(lang: Language): Promise<void> {
   if (lang === 'en' && !loadedWebsiteStrings.en) {
-    const mod = await import('./i18nWebsiteEn');
+    const mod = await importWithRetry(() => import('./i18nWebsiteEn'));
     loadedWebsiteStrings.en = {
       appName: mod.EN_APP_NAME,
       nav: mod.EN_NAV,

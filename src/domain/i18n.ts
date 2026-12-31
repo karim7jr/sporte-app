@@ -1,3 +1,4 @@
+import { importWithRetry } from '../utils/lazyWithRetry';
 import { AR_STRINGS } from './i18nAr';
 import type { EN_STRINGS } from './i18nEn';
 import { Language } from './types';
@@ -10,7 +11,7 @@ const loadedStrings: { ar: typeof AR_STRINGS; en?: typeof EN_STRINGS } = {
 
 export async function ensureLanguageStrings(lang: Language): Promise<void> {
   if (lang === 'en' && !loadedStrings.en) {
-    const mod = await import('./i18nEn');
+    const mod = await importWithRetry(() => import('./i18nEn'));
     loadedStrings.en = mod.EN_STRINGS;
   }
 }

@@ -13,7 +13,7 @@ import {
   getAuthErrorCode,
   getFriendlyAuthError,
 } from '../firebase/authMessages';
-import { auth, googleProvider } from '../firebase/firebase';
+import { auth, googleProvider } from '../firebase/firebaseAuth';
 
 interface ApkAuthScreenProps {
   lang: Language;
