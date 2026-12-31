@@ -46,12 +46,12 @@ function ComplianceHeader({
 }: ComplianceHeaderProps) {
   const isAr = lang === 'ar';
   return (
-    <header className="sticky top-0 z-30 border-b border-slate-200 dark:border-[#1d2738] bg-white/95 dark:bg-[#0b111b]/95 backdrop-blur-md">
+    <header className="sticky top-0 z-30 border-b dm-nav">
       <div className="max-w-4xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-3">
         <button
           type="button"
           onClick={onBackToApp}
-          className="min-h-[44px] inline-flex items-center gap-2 text-sm font-bold text-slate-900 dark:text-slate-50 hover:text-teal-600 dark:hover:text-teal-400 transition-colors min-w-0"
+          className="min-h-[44px] inline-flex items-center gap-2 text-sm font-bold text-slate-900 dark:text-slate-50 hover:text-teal-700 dark:hover:text-teal-300 transition-colors min-w-0"
         >
           <picture aria-hidden="true" className="shrink-0">
             <source srcSet="/app-logo-xs.webp 64w, /app-logo-thumb.webp 128w" sizes="28px" type="image/webp" />
@@ -62,7 +62,7 @@ function ComplianceHeader({
               width={28}
               height={28}
               decoding="async"
-              className="w-7 h-7 rounded-lg object-cover border border-slate-200 dark:border-[#2a384f]"
+              className="w-7 h-7 rounded-xl object-cover border border-white/70 dark:border-white/15 shadow-sm"
             />
           </picture>
           <span className="truncate">Strength and fitness</span>
@@ -75,10 +75,10 @@ function ComplianceHeader({
               e.preventDefault();
               onNavigatePrivacy();
             }}
-            className={`min-h-[44px] px-2.5 py-2 rounded-lg text-xs font-semibold inline-flex items-center transition-colors ${
+            className={`min-h-[44px] px-2.5 py-2 rounded-xl text-xs font-semibold inline-flex items-center transition-colors ${
               activePage === 'privacy'
-                ? 'bg-teal-50 dark:bg-teal-950/60 text-teal-700 dark:text-teal-300'
-                : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#1a2333]'
+                ? 'lg-tab-active text-teal-800 dark:text-teal-200'
+                : 'text-slate-700 dark:text-slate-300 hover:bg-white/40 dark:hover:bg-white/5'
             }`}
           >
             {isAr ? 'الخصوصية' : 'Privacy'}
@@ -89,10 +89,10 @@ function ComplianceHeader({
               e.preventDefault();
               onNavigateDeleteAccount();
             }}
-            className={`min-h-[44px] px-2.5 py-2 rounded-lg text-xs font-semibold inline-flex items-center transition-colors ${
+            className={`min-h-[44px] px-2.5 py-2 rounded-xl text-xs font-semibold inline-flex items-center transition-colors ${
               activePage === 'delete-account'
-                ? 'bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300'
-                : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#1a2333]'
+                ? 'bg-rose-500/15 text-rose-700 dark:text-rose-300'
+                : 'text-slate-700 dark:text-slate-300 hover:bg-white/40 dark:hover:bg-white/5'
             }`}
           >
             {isAr ? 'حذف الحساب' : 'Delete Account'}
@@ -101,14 +101,14 @@ function ComplianceHeader({
             type="button"
             onClick={onToggleTheme}
             aria-label={theme === 'dark' ? 'Light mode' : 'Dark mode'}
-            className="min-h-[44px] min-w-[44px] rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#1e293c] flex items-center justify-center"
+            className="pressable min-h-[44px] min-w-[44px] rounded-xl border dm-btn-secondary text-slate-700 dark:text-slate-200 flex items-center justify-center"
           >
             {theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
           </button>
           <button
             type="button"
             onClick={onToggleLanguage}
-            className="min-h-[44px] px-3 py-2 rounded-lg bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 text-xs font-semibold inline-flex items-center gap-1"
+            className="pressable min-h-[44px] px-3 py-2 rounded-xl bg-slate-900/90 hover:bg-slate-900 dark:bg-white/92 dark:hover:bg-white text-white dark:text-slate-900 text-xs font-semibold inline-flex items-center gap-1 shadow-sm"
           >
             <Globe className="w-3.5 h-3.5 shrink-0" />
             <span>{isAr ? 'EN' : 'عربي'}</span>

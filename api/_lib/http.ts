@@ -125,12 +125,7 @@ export async function enforceApiSecurity(
           response: jsonResponse(
             {
               errorCode: 'FIREBASE_ADMIN_UNCONFIGURED',
-              error:
-                'Authentication service failed to initialize on the server.',
-              details: publicErrorMessage(
-                authLoadErr,
-                'Check Firebase Admin runtime configuration.'
-              ),
+              error: 'الخدمة غير متاحة مؤقتاً بسبب إعدادات الخادم، يرجى المحاولة لاحقاً',
             },
             503,
             { requestId, origin, host }
@@ -404,12 +399,10 @@ export function serverErrorResponse(
   } catch {
     // Ignore secondary logger failures
   }
-  const msg = publicErrorMessage(err, fallbackMessage);
   return jsonResponse(
     {
       errorCode: 'INTERNAL_ERROR',
       error: fallbackMessage,
-      details: msg,
     },
     500,
     meta

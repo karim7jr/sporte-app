@@ -17,6 +17,7 @@ export interface CachedCatalogPayload {
 
 export interface CachedHistoryPayload {
   sessions: SavedWorkoutSession[];
+  ownerUid?: string;
   cachedAt: number;
 }
 
@@ -41,6 +42,24 @@ export type PendingSyncMutation =
 
 function hasCacheStorage(): boolean {
   return typeof window !== 'undefined' && 'caches' in window;
+}
+
+function normalizeQueueUid(uid?: string | null): string | null {
+  const trimmed = typeof uid === 'string' ? uid.trim() : '';
+  if (!trimmed || trimmed === 'guest') return null;
+  return trimmed;
+}
+
+function getPendingQueueKey(uid?: string | null): string {
+  const normalized = normalizeQueueUid(uid);
+  if (!normalized) return PENDING_QUEUE_STORAGE_KEY;
+  return `${PENDING_QUEUE_STORAGE_KEY}:u:${encodeURIComponent(normalized)}`;
+}
+
+function getHistoryCacheUrl(uid?: string | null): string {
+  const normalized = normalizeQueueUid(uid);
+  if (!normalized) return HISTORY_CACHE_URL;
+  return `/offline-api/history-${encodeURIComponent(normalized)}.json`;
 }
 
 export async function syncCatalogToServiceWorkerCache(): Promise<boolean> {
@@ -90,13 +109,17 @@ export async function readCachedCatalog(): Promise<CachedCatalogPayload | null> 
 }
 
 export async function syncHistoryToServiceWorkerCache(
-  sessions: SavedWorkoutSession[]
+  sessions: SavedWorkoutSession[],
+  ownerUid?: string | null
 ): Promise<boolean> {
   if (!hasCacheStorage()) return false;
+  const normalized = normalizeQueueUid(ownerUid);
+  if (!normalized) return false;
   try {
     const cache = await caches.open(HISTORY_CACHE_NAME);
     const body: CachedHistoryPayload = {
       sessions,
+      ownerUid: normalized,
       cachedAt: Date.now(),
     };
     const response = new Response(JSON.stringify(body), {
@@ -106,29 +129,36 @@ export async function syncHistoryToServiceWorkerCache(
         'Cache-Control': 'no-cache',
       },
     });
-    await cache.put(HISTORY_CACHE_URL, response);
+    await cache.put(getHistoryCacheUrl(normalized), response);
     return true;
   } catch {
     return false;
   }
 }
 
-export async function readCachedHistory(): Promise<SavedWorkoutSession[]> {
+export async function readCachedHistory(
+  ownerUid?: string | null
+): Promise<SavedWorkoutSession[]> {
   if (!hasCacheStorage()) return [];
+  const normalized = normalizeQueueUid(ownerUid);
+  if (!normalized) return [];
   try {
     const cache = await caches.open(HISTORY_CACHE_NAME);
-    const match = await cache.match(HISTORY_CACHE_URL);
+    const match = await cache.match(getHistoryCacheUrl(normalized));
     if (!match) return [];
     const data = (await match.json()) as Partial<CachedHistoryPayload>;
+    if (data.ownerUid && data.ownerUid !== normalized) {
+      return [];
+    }
     return Array.isArray(data.sessions) ? data.sessions : [];
   } catch {
     return [];
   }
 }
 
-export function loadPendingSyncQueue(): PendingSyncMutation[] {
+function readRawQueue(key: string): PendingSyncMutation[] {
   try {
-    const raw = localStorage.getItem(PENDING_QUEUE_STORAGE_KEY);
+    const raw = localStorage.getItem(key);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     return Array.isArray(parsed) ? (parsed as PendingSyncMutation[]) : [];
@@ -137,12 +167,53 @@ export function loadPendingSyncQueue(): PendingSyncMutation[] {
   }
 }
 
-function savePendingSyncQueue(queue: PendingSyncMutation[]): void {
+function savePendingSyncQueue(
+  queue: PendingSyncMutation[],
+  uid?: string | null
+): void {
   try {
-    localStorage.setItem(PENDING_QUEUE_STORAGE_KEY, JSON.stringify(queue));
+    const key = getPendingQueueKey(uid);
+    if (queue.length === 0) {
+      localStorage.removeItem(key);
+    } else {
+      localStorage.setItem(key, JSON.stringify(queue));
+    }
   } catch {
     // Ignore storage quota errors
   }
+}
+
+function migrateLegacyQueueForUid(uid: string): void {
+  const legacyItems = readRawQueue(PENDING_QUEUE_STORAGE_KEY);
+  if (legacyItems.length === 0) return;
+
+  const ownedByUid = legacyItems.filter((item) => item?.traineeUid === uid);
+  if (ownedByUid.length === 0) return;
+
+  const remainingLegacy = legacyItems.filter((item) => item?.traineeUid !== uid);
+  const existingUidItems = readRawQueue(getPendingQueueKey(uid));
+  const seenKeys = new Set(existingUidItems.map((i) => `${i.kind}:${i.id}`));
+  const merged = [...existingUidItems];
+  for (const item of ownedByUid) {
+    const dedupeKey = `${item.kind}:${item.id}`;
+    if (!seenKeys.has(dedupeKey)) {
+      seenKeys.add(dedupeKey);
+      merged.push(item);
+    }
+  }
+  savePendingSyncQueue(merged, uid);
+  savePendingSyncQueue(remainingLegacy, null);
+}
+
+export function loadPendingSyncQueue(uid?: string | null): PendingSyncMutation[] {
+  const normalized = normalizeQueueUid(uid);
+  if (!normalized) {
+    return [];
+  }
+  migrateLegacyQueueForUid(normalized);
+  return readRawQueue(getPendingQueueKey(normalized)).filter(
+    (item) => item?.traineeUid === normalized
+  );
 }
 
 async function registerBackgroundSyncTag(): Promise<void> {
@@ -165,7 +236,9 @@ export function enqueueCompletedSessionSync(
   coachId: string,
   session: SavedWorkoutSession
 ): PendingSyncMutation[] {
-  const current = loadPendingSyncQueue();
+  const normalized = normalizeQueueUid(traineeUid);
+  if (!normalized) return [];
+  const current = loadPendingSyncQueue(normalized);
   const deduped = current.filter(
     (item) => !(item.kind === 'completed_session' && item.id === session.id)
   );
@@ -174,13 +247,13 @@ export function enqueueCompletedSessionSync(
     {
       kind: 'completed_session',
       id: session.id,
-      traineeUid,
+      traineeUid: normalized,
       coachId,
       session,
       queuedAt: Date.now(),
     },
   ];
-  savePendingSyncQueue(next);
+  savePendingSyncQueue(next, normalized);
   void registerBackgroundSyncTag();
   return next;
 }
@@ -191,23 +264,25 @@ export function enqueueProgressSnapshotSync(
   displayName: string,
   payload: Omit<TraineeProgressDoc, 'traineeId' | 'coachId' | 'displayName'>
 ): PendingSyncMutation[] {
-  const current = loadPendingSyncQueue();
+  const normalized = normalizeQueueUid(traineeUid);
+  if (!normalized) return [];
+  const current = loadPendingSyncQueue(normalized);
   const deduped = current.filter(
-    (item) => !(item.kind === 'progress_snapshot' && item.traineeUid === traineeUid)
+    (item) => !(item.kind === 'progress_snapshot' && item.traineeUid === normalized)
   );
   const next: PendingSyncMutation[] = [
     ...deduped,
     {
       kind: 'progress_snapshot',
-      id: `progress_${traineeUid}`,
-      traineeUid,
+      id: `progress_${normalized}`,
+      traineeUid: normalized,
       coachId,
       displayName,
       payload,
       queuedAt: Date.now(),
     },
   ];
-  savePendingSyncQueue(next);
+  savePendingSyncQueue(next, normalized);
   void registerBackgroundSyncTag();
   return next;
 }
@@ -221,12 +296,17 @@ export interface FlushResult {
 export async function flushPendingSyncQueue(
   activeTraineeUid?: string
 ): Promise<FlushResult> {
+  const normalized = normalizeQueueUid(activeTraineeUid);
+  if (!normalized) {
+    return { syncedCount: 0, remainingCount: 0 };
+  }
+
   if (typeof navigator !== 'undefined' && !navigator.onLine) {
-    const q = loadPendingSyncQueue();
+    const q = loadPendingSyncQueue(normalized);
     return { syncedCount: 0, remainingCount: q.length };
   }
 
-  const queue = loadPendingSyncQueue();
+  const queue = loadPendingSyncQueue(normalized);
   if (queue.length === 0) {
     return { syncedCount: 0, remainingCount: 0 };
   }
@@ -240,17 +320,16 @@ export async function flushPendingSyncQueue(
 
   for (let i = 0; i < queue.length; i++) {
     const item = queue[i];
-    if (activeTraineeUid && item.traineeUid !== activeTraineeUid) {
-      remaining.push(item);
+    if (item.traineeUid !== normalized) {
       continue;
     }
 
     try {
       if (item.kind === 'completed_session') {
-        await syncCompletedSession(item.traineeUid, item.coachId, item.session);
+        await syncCompletedSession(normalized, item.coachId, item.session);
       } else {
         await syncTraineeProgress(
-          item.traineeUid,
+          normalized,
           item.coachId,
           item.displayName,
           item.payload
@@ -260,12 +339,15 @@ export async function flushPendingSyncQueue(
     } catch (err) {
       if (isOfflineOrNetworkError(err)) {
         // Keep this and all remaining items queued until connectivity stabilizes
-        remaining.push(...queue.slice(i));
-        savePendingSyncQueue(remaining);
+        remaining.push(...queue.slice(i).filter((q) => q.traineeUid === normalized));
+        savePendingSyncQueue(remaining, normalized);
         return { syncedCount, remainingCount: remaining.length };
       }
-      const nextQueue = [...remaining, ...queue.slice(i)];
-      savePendingSyncQueue(nextQueue);
+      const nextQueue = [
+        ...remaining,
+        ...queue.slice(i).filter((q) => q.traineeUid === normalized),
+      ];
+      savePendingSyncQueue(nextQueue, normalized);
       return {
         syncedCount,
         remainingCount: nextQueue.length,
@@ -274,19 +356,33 @@ export async function flushPendingSyncQueue(
     }
   }
 
-  savePendingSyncQueue(remaining);
+  savePendingSyncQueue(remaining, normalized);
   return { syncedCount, remainingCount: remaining.length };
 }
 
-export function clearOfflineCacheStorage(): void {
+export function clearOfflineCacheStorage(uid?: string | null): void {
+  const normalized = normalizeQueueUid(uid);
   try {
-    localStorage.removeItem(PENDING_QUEUE_STORAGE_KEY);
+    if (normalized) {
+      localStorage.removeItem(getPendingQueueKey(normalized));
+    } else {
+      localStorage.removeItem(PENDING_QUEUE_STORAGE_KEY);
+    }
   } catch {
     // Ignore storage cleanup errors
   }
   if (hasCacheStorage()) {
-    void caches.delete(HISTORY_CACHE_NAME).catch(() => {
-      // Ignore cache delete errors
-    });
+    if (normalized) {
+      void caches
+        .open(HISTORY_CACHE_NAME)
+        .then((cache) => cache.delete(getHistoryCacheUrl(normalized)))
+        .catch(() => {
+          // Ignore cache delete errors
+        });
+    } else {
+      void caches.delete(HISTORY_CACHE_NAME).catch(() => {
+        // Ignore cache delete errors
+      });
+    }
   }
 }

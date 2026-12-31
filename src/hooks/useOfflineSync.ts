@@ -19,13 +19,18 @@ import {
 interface UseOfflineSyncOptions {
   workoutHistory: SavedWorkoutSession[];
   activeTraineeUid?: string;
-  onHydrateCachedHistory?: (cachedSessions: SavedWorkoutSession[]) => void;
+  dataOwnerUid?: string;
+  onHydrateCachedHistory?: (
+    cachedSessions: SavedWorkoutSession[],
+    ownerUid: string
+  ) => void;
   onSyncFatalError?: (err: unknown) => void;
 }
 
 export function useOfflineSync({
   workoutHistory,
   activeTraineeUid,
+  dataOwnerUid,
   onHydrateCachedHistory,
   onSyncFatalError,
 }: UseOfflineSyncOptions) {
@@ -35,53 +40,68 @@ export function useOfflineSync({
   const [swReady, setSwReady] = useState(false);
   const [catalogCached, setCatalogCached] = useState(false);
   const [historyCachedCount, setHistoryCachedCount] = useState(0);
-  const [pendingCount, setPendingCount] = useState<number>(
-    () => loadPendingSyncQueue().length
+  const [pendingCount, setPendingCount] = useState<number>(() =>
+    loadPendingSyncQueue(activeTraineeUid).length
   );
   const [isSyncing, setIsSyncing] = useState(false);
   const [justSyncedCount, setJustSyncedCount] = useState<number | null>(null);
 
   const syncingRef = useRef(false);
   const clearSyncedNoticeTimerRef = useRef<number | null>(null);
-  const hydratedRef = useRef(false);
+  const hydratedUidRef = useRef<string | null>(null);
 
-  const refreshPendingCount = useCallback(() => {
-    setPendingCount(loadPendingSyncQueue().length);
-  }, []);
+  const refreshPendingCount = useCallback(
+    (uidOverride?: string) => {
+      const targetUid = uidOverride ?? activeTraineeUid;
+      setPendingCount(loadPendingSyncQueue(targetUid).length);
+    },
+    [activeTraineeUid]
+  );
 
-  const triggerSync = useCallback(async () => {
-    if (syncingRef.current) return;
-    if (typeof navigator !== 'undefined' && !navigator.onLine) return;
-    const currentQueue = loadPendingSyncQueue();
-    if (currentQueue.length === 0) {
-      setPendingCount(0);
-      return;
-    }
+  const triggerSync = useCallback(
+    async (uidOverride?: string) => {
+      const targetUid = uidOverride ?? activeTraineeUid;
+      if (!targetUid) {
+        setPendingCount(0);
+        return;
+      }
+      if (syncingRef.current) return;
+      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        setPendingCount(loadPendingSyncQueue(targetUid).length);
+        return;
+      }
+      const currentQueue = loadPendingSyncQueue(targetUid);
+      if (currentQueue.length === 0) {
+        setPendingCount(0);
+        return;
+      }
 
-    syncingRef.current = true;
-    setIsSyncing(true);
-    try {
-      const result = await flushPendingSyncQueue(activeTraineeUid);
-      setPendingCount(result.remainingCount);
-      if (result.syncedCount > 0) {
-        setJustSyncedCount(result.syncedCount);
-        if (clearSyncedNoticeTimerRef.current) {
-          window.clearTimeout(clearSyncedNoticeTimerRef.current);
+      syncingRef.current = true;
+      setIsSyncing(true);
+      try {
+        const result = await flushPendingSyncQueue(targetUid);
+        setPendingCount(result.remainingCount);
+        if (result.syncedCount > 0) {
+          setJustSyncedCount(result.syncedCount);
+          if (clearSyncedNoticeTimerRef.current) {
+            window.clearTimeout(clearSyncedNoticeTimerRef.current);
+          }
+          clearSyncedNoticeTimerRef.current = window.setTimeout(() => {
+            setJustSyncedCount(null);
+          }, 4500);
         }
-        clearSyncedNoticeTimerRef.current = window.setTimeout(() => {
-          setJustSyncedCount(null);
-        }, 4500);
+        if (result.fatalError && onSyncFatalError) {
+          onSyncFatalError(result.fatalError);
+        }
+      } finally {
+        syncingRef.current = false;
+        setIsSyncing(false);
       }
-      if (result.fatalError && onSyncFatalError) {
-        onSyncFatalError(result.fatalError);
-      }
-    } finally {
-      syncingRef.current = false;
-      setIsSyncing(false);
-    }
-  }, [activeTraineeUid, onSyncFatalError]);
+    },
+    [activeTraineeUid, onSyncFatalError]
+  );
 
-  // Register Service Worker and hydrate catalog + cached history during idle after first paint
+  // Register Service Worker and hydrate catalog during idle after first paint
   useEffect(() => {
     let cancelled = false;
     let idleTimer: number | null = null;
@@ -143,15 +163,6 @@ export function useOfflineSync({
       void syncCatalogToServiceWorkerCache().then((ok) => {
         if (ok && !cancelled) setCatalogCached(true);
       });
-
-      if (!hydratedRef.current) {
-        hydratedRef.current = true;
-        void readCachedHistory().then((cached) => {
-          if (!cancelled && cached.length > 0 && onHydrateCachedHistory) {
-            onHydrateCachedHistory(cached);
-          }
-        });
-      }
     };
 
     const scheduleIdleSetup = () => {
@@ -190,19 +201,50 @@ export function useOfflineSync({
         navigator.serviceWorker.removeEventListener('message', handleSwMessage);
       }
     };
-  }, [onHydrateCachedHistory, triggerSync]);
+  }, [triggerSync]);
 
-  // Mirror workout history changes into Service Worker Cache Storage during idle
+  // Hydrate cached history ONLY for the matching authenticated user uid
   useEffect(() => {
+    setPendingCount(loadPendingSyncQueue(activeTraineeUid).length);
+    if (!activeTraineeUid || dataOwnerUid !== activeTraineeUid) {
+      if (!activeTraineeUid) {
+        hydratedUidRef.current = null;
+        setHistoryCachedCount(0);
+      }
+      return;
+    }
+    if (hydratedUidRef.current === activeTraineeUid) {
+      return;
+    }
+    hydratedUidRef.current = activeTraineeUid;
+    let cancelled = false;
+    void readCachedHistory(activeTraineeUid).then((cached) => {
+      if (!cancelled && cached.length > 0 && onHydrateCachedHistory) {
+        onHydrateCachedHistory(cached, activeTraineeUid);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeTraineeUid, dataOwnerUid, onHydrateCachedHistory]);
+
+  // Mirror workout history changes into Service Worker Cache Storage scoped by uid
+  useEffect(() => {
+    if (!activeTraineeUid || dataOwnerUid !== activeTraineeUid) {
+      return;
+    }
+    const ownerSnapshot = activeTraineeUid;
     const timer = window.setTimeout(() => {
-      void syncHistoryToServiceWorkerCache(workoutHistory).then((ok) => {
-        if (ok) {
-          setHistoryCachedCount(workoutHistory.length);
+      void syncHistoryToServiceWorkerCache(workoutHistory, ownerSnapshot).then(
+        (ok) => {
+          if (ok) {
+            setHistoryCachedCount(workoutHistory.length);
+          }
         }
-      });
+      );
     }, 1500);
     return () => window.clearTimeout(timer);
-  }, [workoutHistory]);
+  }, [workoutHistory, activeTraineeUid, dataOwnerUid]);
 
   // Track online/offline state and flush pending changes upon reconnection
   useEffect(() => {

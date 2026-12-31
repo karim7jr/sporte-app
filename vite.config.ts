@@ -64,7 +64,6 @@ export default defineConfig(() => {
           'pwa-192x192.png',
           'pwa-512x512.png',
           'pwa-maskable-512x512.png',
-          'assets/aistudio/4003324e-5c24-4e69-98ba-daf9e6f41697_b11a0125.jpeg',
           'robots.txt',
           'sitemap.xml',
           '.well-known/assetlinks.json',

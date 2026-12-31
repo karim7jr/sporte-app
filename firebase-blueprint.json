@@ -572,6 +572,12 @@
         "amountUsd": { "type": "number" },
         "promoCode": { "type": "string", "maxLength": 24 },
         "txReference": { "type": "string", "minLength": 4, "maxLength": 80 },
+        "txLockId": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
         "senderContact": { "type": "string", "minLength": 2, "maxLength": 100 },
         "note": { "type": "string", "maxLength": 240 },
         "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
@@ -611,6 +617,40 @@
         "updatedAt": { "type": "integer" }
       },
       "required": ["uid", "dayKey", "count", "limit", "updatedAt"]
+    },
+    "PaymentTxLock": {
+      "title": "PaymentTxLock",
+      "description": "Atomic uniqueness lock enforcing one active payment request per (method, normalized txReference).",
+      "type": "object",
+      "properties": {
+        "lockId": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "method": { "type": "string", "enum": ["binance", "shamcash"] },
+        "txReferenceKey": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 80,
+          "pattern": "^[A-Z0-9]+$"
+        },
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["lockId", "method", "txReferenceKey", "requestId", "uid", "createdAt"]
     }
   },
   "firestore": {
@@ -661,6 +701,10 @@
     "/payment_requests/{requestId}": {
       "schema": { "$ref": "#/entities/PaymentTransferRequest" },
       "description": "Binance Wallet and Sham Cash transfer verification requests isolated to sender and developer admin."
+    },
+    "/payment_tx_locks/{lockId}": {
+      "schema": { "$ref": "#/entities/PaymentTxLock" },
+      "description": "Admin-only readable atomic lock documents preventing duplicate txReference reuse per payment method."
     },
     "/app_config/{configId}": {
       "schema": { "$ref": "#/entities/AppReleaseConfig" },

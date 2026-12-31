@@ -229,6 +229,7 @@ export const EN_STRINGS = {
       txReferenceLabel: 'Transaction ID / Transfer Reference',
       txReferencePlaceholder: 'e.g. Order ID, TxHash, or receipt number',
       txReferenceInvalidMsg: 'Please enter a valid transaction reference (at least 4 characters).',
+      txReferenceDuplicateMsg: 'This transaction reference has already been submitted for this payment method.',
       senderContactLabel: 'Sender Name / Phone / Wallet ID',
       senderContactPlaceholder: 'e.g. Your Binance nickname or Sham Cash account/phone',
       senderContactInvalidMsg: 'Please enter your sender name, phone number, or wallet ID.',
@@ -993,7 +994,7 @@ export const EN_STRINGS = {
         messageTooLong:
           'Message exceeds the 1,500-character limit. Please shorten your prompt and try again.',
         missingKey:
-          'Smart Assistant is not active yet: GEMINI_API_KEY is not configured in server Environment Variables.',
+          'The service is temporarily unavailable due to server configuration. Please try again later.',
         invalidKey:
           'Authentication or server access verification failed. Ensure you are signed in and retry.',
         rateLimit:
@@ -1136,6 +1137,8 @@ export const EN_STRINGS = {
           'A temporary authentication error occurred. Try again or open the app in a standalone browser tab.',
         genericSignIn: 'Could not sign in with Google. Try again or open in a standalone browser tab.',
         genericCreate: 'Failed to create account. Please try again.',
+        serverCleanupFailed:
+          'Could not clean up your server account records after multiple attempts. Your account and data were NOT deleted — please check your connection and try again later or contact support.',
         retryBtn: 'Retry',
         dismissError: 'Dismiss',
       },

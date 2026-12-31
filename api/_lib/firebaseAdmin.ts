@@ -134,27 +134,38 @@ function normalizePrivateKey(raw: string): string {
 }
 
 function parseServiceAccountFromEnv(): ServiceAccount | null {
+  const envProjectId = (process.env.FIREBASE_PROJECT_ID ?? '').trim();
   const rawJson = (process.env.FIREBASE_SERVICE_ACCOUNT ?? '').trim();
   if (rawJson) {
     const cleaned = stripSurroundingQuotes(rawJson);
-    const candidates = [cleaned];
-    if (!cleaned.startsWith('{')) {
+    const candidates: string[] = [];
+    if (cleaned.startsWith('{')) {
+      candidates.push(cleaned);
+    } else {
       try {
-        candidates.push(Buffer.from(cleaned, 'base64').toString('utf8').trim());
+        const b64Normalized = cleaned
+          .replace(/\s+/g, '')
+          .replace(/-/g, '+')
+          .replace(/_/g, '/');
+        candidates.push(
+          Buffer.from(b64Normalized, 'base64').toString('utf8').trim()
+        );
       } catch {
         // Ignore invalid base64
       }
+      candidates.push(cleaned);
     }
     for (const candidate of candidates) {
       if (!candidate.startsWith('{')) continue;
       try {
         const parsed = JSON.parse(candidate) as Record<string, unknown>;
-        const projectId =
+        const parsedProjectId =
           typeof parsed.project_id === 'string'
             ? parsed.project_id.trim()
             : typeof parsed.projectId === 'string'
             ? parsed.projectId.trim()
             : '';
+        const projectId = parsedProjectId || envProjectId;
         const clientEmail =
           typeof parsed.client_email === 'string'
             ? parsed.client_email.trim()
@@ -180,9 +191,12 @@ function parseServiceAccountFromEnv(): ServiceAccount | null {
           };
         }
       } catch {
-        // Ignore invalid JSON
+        // Ignore invalid JSON candidate and try next
       }
     }
+    console.error(
+      '[firebaseAdmin] FIREBASE_SERVICE_ACCOUNT is set but could not be parsed into a valid service account credential.'
+    );
   }
 
   const clientEmail = stripSurroundingQuotes(
@@ -211,25 +225,31 @@ export async function getAdminAppAsync(): Promise<App> {
     return existing;
   }
 
-  const { projectId } = getFirebaseAppletConfig();
+  const envProjectId = (process.env.FIREBASE_PROJECT_ID ?? '').trim();
+  const { projectId: configProjectId } = getFirebaseAppletConfig();
   const serviceAccount = parseServiceAccountFromEnv();
+  const resolvedProjectId =
+    envProjectId || serviceAccount?.projectId || configProjectId;
   if (serviceAccount) {
     try {
       cachedApp = appMod.initializeApp({
-        credential: appMod.cert(serviceAccount),
-        projectId: serviceAccount.projectId || projectId,
+        credential: appMod.cert({
+          ...serviceAccount,
+          projectId: resolvedProjectId,
+        }),
+        projectId: resolvedProjectId,
       });
       return cachedApp;
     } catch (certErr) {
       console.error(
-        '[firebaseAdmin] Failed to initialize with service account certificate:',
+        '[firebaseAdmin] Failed to initialize with service account certificate (check FIREBASE_SERVICE_ACCOUNT and FIREBASE_PROJECT_ID):',
         certErr
       );
       throw certErr;
     }
   }
 
-  cachedApp = appMod.initializeApp({ projectId });
+  cachedApp = appMod.initializeApp({ projectId: resolvedProjectId });
   return cachedApp;
 }
 
@@ -294,20 +314,21 @@ export async function verifyFirebaseBearerToken(
     ]);
   } catch (initErr) {
     console.error(
-      '[firebaseAdmin] Firebase Admin initialization failed during token verification:',
+      '[firebaseAdmin] Firebase Admin initialization failed during token verification. Check FIREBASE_SERVICE_ACCOUNT and FIREBASE_PROJECT_ID:',
       initErr
     );
     return {
       ok: false,
       status: 503,
       errorCode: 'FIREBASE_ADMIN_UNCONFIGURED',
-      error:
-        'Authentication verification service is temporarily misconfigured on the server. Check FIREBASE_SERVICE_ACCOUNT and FIREBASE_PROJECT_ID.',
+      error: 'الخدمة غير متاحة مؤقتاً بسبب إعدادات الخادم، يرجى المحاولة لاحقاً',
     };
   }
 
   try {
-    const decoded = await authMod.getAuth(app).verifyIdToken(idToken);
+    const checkRevoked =
+      (process.env.FIREBASE_CHECK_REVOKED ?? '').trim().toLowerCase() === 'true';
+    const decoded = await authMod.getAuth(app).verifyIdToken(idToken, checkRevoked);
     if (!decoded?.uid || !/^[a-zA-Z0-9_-]{1,128}$/.test(decoded.uid)) {
       return {
         ok: false,
@@ -335,32 +356,42 @@ export async function verifyFirebaseBearerToken(
       typeof (err as { code?: unknown })?.code === 'string'
         ? (err as { code: string }).code
         : '';
+    const isRevoked = code.includes('revoked');
     const isExpired = code.includes('expired');
     return {
       ok: false,
       status: 401,
-      errorCode: isExpired ? 'AUTH_TOKEN_EXPIRED' : 'INVALID_AUTH_TOKEN',
-      error: isExpired
+      errorCode: isRevoked
+        ? 'AUTH_TOKEN_REVOKED'
+        : isExpired
+        ? 'AUTH_TOKEN_EXPIRED'
+        : 'INVALID_AUTH_TOKEN',
+      error: isRevoked
+        ? 'Your sign-in session was revoked. Please sign in again.'
+        : isExpired
         ? 'Your sign-in session expired. Please refresh or sign in again.'
         : 'Invalid or expired authentication token.',
     };
   }
 }
 
+const GENERIC_SERVER_CONFIG_ERROR_AR =
+  'الخدمة غير متاحة مؤقتاً بسبب إعدادات الخادم، يرجى المحاولة لاحقاً';
+
 function getMissingAdminFirestoreError(): {
   ok: false;
   status: number;
   errorCode: string;
-  missingEnvVar: string;
   error: string;
 } {
+  console.error(
+    '[firebaseAdmin] Missing required server credentials for Firestore Admin access: FIREBASE_SERVICE_ACCOUNT / FIREBASE_PROJECT_ID.'
+  );
   return {
     ok: false,
     status: 503,
     errorCode: 'FIREBASE_ADMIN_UNCONFIGURED',
-    missingEnvVar: 'FIREBASE_SERVICE_ACCOUNT',
-    error:
-      'Server database credentials (FIREBASE_SERVICE_ACCOUNT) are required for subscription operations.',
+    error: GENERIC_SERVER_CONFIG_ERROR_AR,
   };
 }
 
@@ -532,7 +563,6 @@ export async function activateOneTimeTrialInFirestore(input: {
       ok: false;
       status: number;
       errorCode: string;
-      missingEnvVar?: string;
       error: string;
     }
 > {
@@ -749,7 +779,6 @@ export async function redeemFreeAccessCodeInFirestore(input: {
       ok: false;
       status: number;
       errorCode: string;
-      missingEnvVar?: string;
       error: string;
     }
 > {
@@ -963,7 +992,6 @@ export async function cancelUserSubscriptionInFirestore(uid: string): Promise<
       ok: false;
       status: number;
       errorCode: string;
-      missingEnvVar?: string;
       error: string;
     }
 > {
@@ -1103,9 +1131,17 @@ export async function deleteUserServerAccountDocs(uid: string): Promise<void> {
         .where('status', '==', 'pending')
         .get(),
     ]);
+    const lockRefsToDelete = payReqSnap.docs.flatMap((d) => {
+      const txLockId = d.data()?.txLockId;
+      return typeof txLockId === 'string' &&
+        /^[a-zA-Z0-9_-]{1,128}$/.test(txLockId)
+        ? [db.collection('payment_tx_locks').doc(txLockId)]
+        : [];
+    });
     const refsToDelete = [
       ...subSnap.docs.map((d) => d.ref),
       ...payReqSnap.docs.map((d) => d.ref),
+      ...lockRefsToDelete,
     ];
     if (refsToDelete.length === 0) return;
     const BATCH_LIMIT = 450;

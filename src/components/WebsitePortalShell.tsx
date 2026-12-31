@@ -26,23 +26,30 @@ const LazyExerciseVideoModal = lazyWithRetry(() =>
 
 const PRIMARY_STORAGE_KEY = 'strength_fitness_app_data_v1';
 const LEGACY_STORAGE_KEY = 'qowafit_app_data_v1';
+const UI_PREFS_KEY = 'strength_fitness_ui_prefs_v1';
 
 function readInitialPrefs(): { lang: Language; theme: ThemeMode; gender: Gender } {
   try {
+    const prefsRaw = localStorage.getItem(UI_PREFS_KEY);
     const raw =
       localStorage.getItem(PRIMARY_STORAGE_KEY) ||
       localStorage.getItem(LEGACY_STORAGE_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw) as {
-        language?: unknown;
-        theme?: unknown;
-        profile?: { gender?: unknown };
-      };
+    const parsedPrefs = prefsRaw
+      ? (JSON.parse(prefsRaw) as { language?: unknown; theme?: unknown })
+      : null;
+    const parsedData = raw
+      ? (JSON.parse(raw) as {
+          language?: unknown;
+          theme?: unknown;
+          profile?: { gender?: unknown };
+        })
+      : null;
+    if (parsedPrefs || parsedData) {
       return {
-        lang: parsed?.language === 'en' ? 'en' : 'ar',
-        theme: parsed?.theme === 'dark' ? 'dark' : 'light',
+        lang: (parsedPrefs?.language ?? parsedData?.language) === 'en' ? 'en' : 'ar',
+        theme: (parsedPrefs?.theme ?? parsedData?.theme) === 'dark' ? 'dark' : 'light',
         gender:
-          parsed?.profile?.gender === Gender.FEMALE ? Gender.FEMALE : Gender.MALE,
+          parsedData?.profile?.gender === Gender.FEMALE ? Gender.FEMALE : Gender.MALE,
       };
     }
   } catch {
@@ -53,14 +60,9 @@ function readInitialPrefs(): { lang: Language; theme: ThemeMode; gender: Gender 
 
 function persistPref(patch: Partial<{ language: Language; theme: ThemeMode }>): void {
   try {
-    const raw =
-      localStorage.getItem(PRIMARY_STORAGE_KEY) ||
-      localStorage.getItem(LEGACY_STORAGE_KEY);
-    const parsed = raw ? (JSON.parse(raw) as Record<string, unknown>) : {};
-    localStorage.setItem(
-      PRIMARY_STORAGE_KEY,
-      JSON.stringify({ ...parsed, ...patch })
-    );
+    const prefsRaw = localStorage.getItem(UI_PREFS_KEY);
+    const parsedPrefs = prefsRaw ? (JSON.parse(prefsRaw) as Record<string, unknown>) : {};
+    localStorage.setItem(UI_PREFS_KEY, JSON.stringify({ ...parsedPrefs, ...patch }));
   } catch {
     // Ignore storage write errors
   }

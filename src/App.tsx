@@ -133,7 +133,9 @@ import { useSmartReminders } from './hooks/useSmartReminders';
 import {
   AppPersistedData,
   clearAllLocalAppData,
+  createDefaultAppData,
   getRecentSessionsForExercise,
+  GUEST_OWNER_UID,
   loadAppData,
   saveAppData,
 } from './storage/fitnessStore';
@@ -273,7 +275,10 @@ async function buildDefaultSets(
 }
 
 export default function App() {
-  const [data, setData] = useState<AppPersistedData>(() => loadAppData());
+  const [activeStorageUid, setActiveStorageUid] = useState<string>(GUEST_OWNER_UID);
+  const [data, setData] = useState<AppPersistedData>(() =>
+    loadAppData(GUEST_OWNER_UID)
+  );
   const [activeTab, setActiveTab] = useState<TabKey>(() => detectInitialTab());
   const [hasAnimatedTab, setHasAnimatedTab] = useState(false);
   const [workoutMode, setWorkoutMode] = useState<WorkoutWorkspaceMode>(() =>
@@ -365,6 +370,8 @@ export default function App() {
     TraineeProgressDoc,
     'traineeId' | 'coachId' | 'displayName'
   > | null>(null);
+  const activeStorageUidRef = useRef<string>(GUEST_OWNER_UID);
+  const signingOutRef = useRef<boolean>(false);
   const accountRef = useRef<UserAccount | null>(null);
   const deletingAccountRef = useRef<boolean>(false);
   const isApkAuthMode =
@@ -445,8 +452,19 @@ export default function App() {
     onUpdateSettings: handleUpdateReminderSettings,
   });
 
+  const serverCleanupMsgRef = useRef(t.coach.errors.serverCleanupFailed);
+  serverCleanupMsgRef.current = t.coach.errors.serverCleanupFailed;
+
   const handleAsyncError = useCallback((err: unknown) => {
     if (deletingAccountRef.current) {
+      return;
+    }
+    const errCode =
+      typeof err === 'object' && err !== null && 'code' in err
+        ? String((err as { code?: unknown }).code ?? '')
+        : '';
+    if (errCode === 'account/server-cleanup-failed') {
+      setCloudError(serverCleanupMsgRef.current);
       return;
     }
     if (isOfflineOrNetworkError(err)) {
@@ -466,8 +484,12 @@ export default function App() {
   }, []);
 
   const handleHydrateCachedHistory = useCallback(
-    (cachedSessions: SavedWorkoutSession[]) => {
+    (cachedSessions: SavedWorkoutSession[], ownerUid: string) => {
+      if (ownerUid !== activeStorageUidRef.current) {
+        return;
+      }
       setData((prev) => {
+        if (prev.ownerUid !== ownerUid) return prev;
         if (prev.workoutHistory.length === 0) {
           return { ...prev, workoutHistory: cachedSessions };
         }
@@ -488,14 +510,18 @@ export default function App() {
   const offlineSync = useOfflineSync({
     workoutHistory: data.workoutHistory,
     activeTraineeUid:
-      account?.accountType === 'trainee' ? account.uid : undefined,
+      account?.accountType === 'trainee' && account.uid === activeStorageUid
+        ? account.uid
+        : undefined,
+    dataOwnerUid: data.ownerUid,
     onHydrateCachedHistory: handleHydrateCachedHistory,
     onSyncFatalError: handleAsyncError,
   });
 
   useEffect(() => {
-    saveAppData(data);
-  }, [data]);
+    if (data.ownerUid !== activeStorageUid) return;
+    saveAppData(data, activeStorageUid);
+  }, [data, activeStorageUid]);
 
   useEffect(() => {
     document.documentElement.lang = lang;
@@ -682,15 +708,30 @@ export default function App() {
           setFirebaseUser(user);
           authSettled = true;
           if (!user) {
+            lastSyncedSnapshotRef.current = '';
             setAccount(null);
             setAccountLoadError(null);
             setAccountLoading(false);
-            setData((prev) =>
-              prev.planTier === 'free' && prev.subscription === null
-                ? prev
-                : { ...prev, planTier: 'free', subscription: null }
-            );
+            if (activeStorageUidRef.current !== GUEST_OWNER_UID) {
+              activeStorageUidRef.current = GUEST_OWNER_UID;
+              setActiveStorageUid(GUEST_OWNER_UID);
+              setData(createDefaultAppData(GUEST_OWNER_UID));
+            } else {
+              setData((prev) =>
+                prev.planTier === 'free' && prev.subscription === null
+                  ? prev
+                  : { ...prev, planTier: 'free', subscription: null }
+              );
+            }
           } else {
+            if (activeStorageUidRef.current !== user.uid) {
+              lastSyncedSnapshotRef.current = '';
+              setAccount(null);
+              const scopedData = loadAppData(user.uid);
+              activeStorageUidRef.current = user.uid;
+              setActiveStorageUid(user.uid);
+              setData(scopedData);
+            }
             setAccountLoading(true);
             setAccountLoadError(null);
             setRedirectAuthError(null);
@@ -975,8 +1016,17 @@ export default function App() {
   }, [account?.uid, account?.accountType, handleAsyncError]);
 
   useEffect(() => {
-    if (!account || account.accountType !== 'trainee') return;
+    if (
+      signingOutRef.current ||
+      !account ||
+      account.accountType !== 'trainee' ||
+      account.uid !== activeStorageUid ||
+      data.ownerUid !== account.uid
+    ) {
+      return;
+    }
     const serialized = JSON.stringify({
+      uid: account.uid,
       coachId: account.coachId,
       displayName: account.displayName,
       payload: progressPayload,
@@ -1020,6 +1070,8 @@ export default function App() {
       });
   }, [
     account,
+    activeStorageUid,
+    data.ownerUid,
     progressPayload,
     handleAsyncError,
     offlineSync.isOnline,
@@ -1047,21 +1099,47 @@ export default function App() {
   };
 
   const handleSignOut = async () => {
-    lastSyncedSnapshotRef.current = '';
-    setAccountLoadError(null);
-    const [{ clearAccountCaches }, { signOut }, { auth }] = await Promise.all([
-      loadCoachService(),
-      loadFirebaseAuth(),
-      loadFirebaseAuthClient(),
-    ]);
-    clearAccountCaches(firebaseUser?.uid);
-    writeAuthHint(false);
-    setData((prev) => ({
-      ...prev,
-      planTier: 'free',
-      subscription: null,
-    }));
-    await signOut(auth);
+    const signingOutUid = firebaseUser?.uid;
+    signingOutRef.current = true;
+    try {
+      if (signingOutUid && data.ownerUid === signingOutUid) {
+        saveAppData(data, signingOutUid);
+      }
+      if (
+        signingOutUid &&
+        accountRef.current?.uid === signingOutUid &&
+        accountRef.current?.accountType === 'trainee'
+      ) {
+        await offlineSync.triggerSync(signingOutUid).catch(() => {
+          // Keep unsent items in signingOutUid's isolated queue for their next login
+        });
+      }
+
+      lastSyncedSnapshotRef.current = '';
+      setAccountLoadError(null);
+      setCloudError(null);
+      const [{ clearAccountCaches }, { signOut }, { auth }] = await Promise.all([
+        loadCoachService(),
+        loadFirebaseAuth(),
+        loadFirebaseAuthClient(),
+      ]);
+      clearAccountCaches(signingOutUid);
+      writeAuthHint(false);
+      await signOut(auth);
+      activeStorageUidRef.current = GUEST_OWNER_UID;
+      setActiveStorageUid(GUEST_OWNER_UID);
+      setAccount(null);
+      setData(
+        createDefaultAppData(GUEST_OWNER_UID, {
+          language: lang,
+          theme,
+          weightUnit,
+        })
+      );
+      restTimer.reset();
+    } finally {
+      signingOutRef.current = false;
+    }
   };
 
   const handleDeleteCloudAccount = useCallback(
@@ -1083,19 +1161,23 @@ export default function App() {
         setFirebaseUser(null);
         setAccountLoadError(null);
         setCloudError(null);
+        activeStorageUidRef.current = GUEST_OWNER_UID;
+        setActiveStorageUid(GUEST_OWNER_UID);
         if (wipeLocalData) {
-          const fresh = clearAllLocalAppData();
-          setData({
-            ...fresh,
+          clearAllLocalAppData(currentUser.uid);
+        }
+        setData(
+          createDefaultAppData(GUEST_OWNER_UID, {
             language: lang,
             theme,
-          });
-        }
+            weightUnit,
+          })
+        );
       } finally {
         deletingAccountRef.current = false;
       }
     },
-    [firebaseUser, account, lang, theme]
+    [firebaseUser, account, lang, theme, weightUnit]
   );
 
   const toggleLanguage = async () => {
@@ -1679,7 +1761,11 @@ export default function App() {
       workoutHistory: [saved, ...prev.workoutHistory],
       activeSession: null,
     }));
-    if (account?.accountType === 'trainee') {
+    if (
+      account?.accountType === 'trainee' &&
+      account.uid === activeStorageUid &&
+      data.ownerUid === account.uid
+    ) {
       if (!offlineSync.isOnline) {
         offlineSync.queueSessionSync(account.uid, account.coachId, saved);
       } else {
@@ -1880,7 +1966,7 @@ export default function App() {
   return (
     <div className="min-h-dvh flex flex-col bg-slate-50 dm-canvas text-slate-900 dark:text-slate-100">
       {/* Top Bar: 3-zone contract on desktop, compact 52px bar on mobile */}
-      <header className="sticky top-0 z-30 h-14 border-b border-slate-200 bg-white/90 dm-nav backdrop-blur-md">
+      <header className="sticky top-0 z-30 h-14 border-b dm-nav">
         <div className="max-w-6xl mx-auto h-full px-3 sm:px-6 flex items-center justify-between gap-2 sm:gap-6">
           <button
             type="button"
@@ -1901,13 +1987,13 @@ export default function App() {
                 height={32}
                 decoding="async"
                 referrerPolicy="no-referrer"
-                className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg object-cover shrink-0 border border-slate-200 dark:border-[#2a384f]"
+                className="w-7 h-7 sm:w-8 sm:h-8 rounded-xl object-cover shrink-0 border border-white/70 dark:border-white/15 shadow-sm"
               />
             </picture>
             <span className="truncate">{t.appName}</span>
           </button>
 
-          <nav className="hidden md:flex items-center gap-4 lg:gap-6">
+          <nav className="hidden md:flex items-center gap-1 rounded-2xl p-1 border dm-well">
             {navItems.map((item) => {
               const active = activeTab === item.key;
               return (
@@ -1915,10 +2001,10 @@ export default function App() {
                   key={item.key}
                   type="button"
                   onClick={() => navigateToTab(item.key)}
-                  className={`min-h-[44px] px-1.5 inline-flex items-center text-sm font-medium whitespace-nowrap shrink-0 border-b-2 transition-colors ${
+                  className={`pressable min-h-[36px] px-3.5 inline-flex items-center rounded-xl text-sm font-medium whitespace-nowrap shrink-0 transition-all ${
                     active
-                      ? 'border-teal-600 dark:border-teal-400 text-teal-700 dark:text-teal-300'
-                      : 'border-transparent text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-slate-100'
+                      ? 'lg-tab-active text-teal-800 dark:text-teal-200 font-semibold'
+                      : 'text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white hover:bg-white/40 dark:hover:bg-white/5'
                   }`}
                 >
                   {item.label}
@@ -1933,7 +2019,7 @@ export default function App() {
               type="button"
               onClick={toggleTheme}
               aria-label={theme === 'dark' ? t.nav.lightMode : t.nav.darkMode}
-              className="pressable min-h-[44px] min-w-[44px] rounded-xl text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#1e293c] flex items-center justify-center"
+              className="pressable min-h-[44px] min-w-[44px] rounded-xl border dm-btn-secondary text-slate-700 dark:text-slate-200 flex items-center justify-center"
             >
               {theme === 'dark' ? (
                 <Sun className="w-4 h-4" />
@@ -1944,7 +2030,7 @@ export default function App() {
             <button
               type="button"
               onClick={toggleLanguage}
-              className="pressable min-h-[44px] px-2.5 sm:px-3.5 py-2 rounded-xl bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
+              className="pressable min-h-[44px] px-2.5 sm:px-3.5 py-2 rounded-xl bg-slate-900/90 hover:bg-slate-900 dark:bg-white/92 dark:hover:bg-white text-white dark:text-slate-900 text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 shadow-sm"
             >
               <Globe className="w-3.5 h-3.5 shrink-0" />
               <span>{t.nav.switchLang}</span>
@@ -1968,7 +2054,7 @@ export default function App() {
         {activeTab !== 'today' && smartReminders.activeAlert && (
           <div
             role="status"
-            className="animate-card-enter fixed top-16 sm:top-20 inset-x-4 z-40 max-w-2xl mx-auto rounded-2xl border border-teal-200 dark:border-teal-800/70 bg-teal-50/95 dark:bg-[#10252b]/95 backdrop-blur-md shadow-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+            className="animate-card-enter fixed top-16 sm:top-20 inset-x-4 z-40 max-w-2xl mx-auto rounded-2xl border lg-alert-glass p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
           >
             <div className="min-w-0">
               <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">
@@ -2209,7 +2295,7 @@ export default function App() {
         )}
         </Suspense>
         </div>
-        <footer className="cv-auto-sm mt-10 pt-5 border-t border-slate-200 dark:border-[#1d2738] flex flex-wrap items-center justify-between gap-3 text-xs text-slate-600 dark:text-slate-300">
+        <footer className="cv-auto-sm mt-10 pt-5 border-t border-slate-200/70 dm-divider flex flex-wrap items-center justify-between gap-3 text-xs text-slate-600 dark:text-slate-300">
           <span>{t.website.footerCopyright}</span>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <a
@@ -2265,11 +2351,11 @@ export default function App() {
         </footer>
       </main>
 
-      {/* Fixed Mobile Bottom Navigation Bar (hidden while typing on small screens so keyboard never pushes it over buttons) */}
+      {/* Floating Mobile Liquid Glass Dock (hidden while typing on small screens so keyboard never pushes it over buttons) */}
       <nav
         aria-label="Primary"
-        className={`md:hidden fixed bottom-0 left-0 right-0 z-40 min-h-16 pb-[env(safe-area-inset-bottom)] border-t border-slate-200 bg-white/95 dm-nav-bottom backdrop-blur-md grid grid-cols-5 items-center gap-1 px-1 transition-transform duration-150 ${
-          isInputFocused ? 'translate-y-full pointer-events-none' : 'translate-y-0'
+        className={`md:hidden fixed inset-x-3 bottom-[max(0.65rem,env(safe-area-inset-bottom))] z-40 min-h-[60px] rounded-[1.5rem] border dm-nav-bottom grid grid-cols-5 items-center gap-1 p-1.5 transition-transform duration-150 ${
+          isInputFocused ? 'translate-y-[140%] pointer-events-none' : 'translate-y-0'
         }`}
       >
         {navItems.map((item) => {
@@ -2280,18 +2366,18 @@ export default function App() {
               key={item.key}
               type="button"
               onClick={() => navigateToTab(item.key)}
-              className={`pressable min-h-[44px] h-full px-1 flex flex-col items-center justify-center gap-1 ${
+              className={`pressable min-h-[48px] rounded-[1.1rem] px-1 flex flex-col items-center justify-center gap-0.5 transition-all ${
                 active
-                  ? 'text-teal-700 dark:text-teal-300'
-                  : 'text-slate-600 dark:text-slate-300'
+                  ? 'lg-tab-active text-teal-800 dark:text-teal-200'
+                  : 'text-slate-700 dark:text-slate-300 hover:bg-white/30 dark:hover:bg-white/5'
               }`}
             >
               <Icon
                 className={`w-5 h-5 transition-transform duration-200 ${
-                  active ? 'scale-110' : ''
+                  active ? 'scale-105' : ''
                 }`}
               />
-              <span className="text-[10px] font-medium whitespace-nowrap">
+              <span className="text-[10px] font-semibold whitespace-nowrap leading-tight">
                 {item.mobileLabel ?? item.label}
               </span>
             </button>

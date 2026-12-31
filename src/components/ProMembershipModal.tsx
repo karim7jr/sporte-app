@@ -813,6 +813,14 @@ export function ProMembershipModal({
           return;
         }
       }
+      if (err instanceof Error && err.message === 'DUPLICATE_TX_REFERENCE') {
+        setCheckoutFieldErrors((prev) => ({
+          ...prev,
+          txReference: t.txReferenceDuplicateMsg,
+        }));
+        setCheckoutError(t.txReferenceDuplicateMsg);
+        return;
+      }
       setCheckoutError(
         err instanceof Error && err.message ? err.message : t.verifyFailedBanner
       );
@@ -822,12 +830,15 @@ export function ProMembershipModal({
     }
   };
 
-  const handleCancelUserTransfer = async (requestId: string) => {
+  const handleCancelUserTransfer = async (
+    requestId: string,
+    txLockId?: string
+  ) => {
     setMyTransferRequests((prev) =>
       prev.filter((r) => r.requestId !== requestId)
     );
     try {
-      await cancelUserPendingPaymentRequest(requestId);
+      await cancelUserPendingPaymentRequest(requestId, txLockId);
     } catch {
       void loadUserTransfers();
     }
@@ -1264,7 +1275,10 @@ export function ProMembershipModal({
                               <button
                                 type="button"
                                 onClick={() =>
-                                  void handleCancelUserTransfer(reqItem.requestId)
+                                  void handleCancelUserTransfer(
+                                    reqItem.requestId,
+                                    reqItem.txLockId
+                                  )
                                 }
                                 className="min-h-[44px] px-3 rounded-lg border border-rose-200 dark:border-rose-900/60 text-rose-600 dark:text-rose-400 text-[11px] font-semibold"
                               >

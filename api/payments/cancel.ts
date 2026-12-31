@@ -34,7 +34,6 @@ export async function POST(request: Request) {
       return jsonResponse(
         {
           errorCode: res.errorCode,
-          ...(res.missingEnvVar ? { missingEnvVar: res.missingEnvVar } : {}),
           error: res.error,
         },
         res.status,

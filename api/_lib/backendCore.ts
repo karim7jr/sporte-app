@@ -132,7 +132,6 @@ export interface PaymentBackendDeps {
         ok: false;
         status: number;
         errorCode: string;
-        missingEnvVar?: string;
         error: string;
       }
   >;
@@ -151,7 +150,6 @@ export interface PaymentBackendDeps {
         ok: false;
         status: number;
         errorCode: string;
-        missingEnvVar?: string;
         error: string;
       }
   >;
@@ -161,7 +159,6 @@ export interface PaymentBackendDeps {
         ok: false;
         status: number;
         errorCode: string;
-        missingEnvVar?: string;
         error: string;
       }
   >;
@@ -413,9 +410,9 @@ function classifyGeminiError(err: unknown): {
     sdkStatus === 403
   ) {
     return {
-      status: sdkStatus === 401 ? 401 : 403,
+      status: 503,
       errorCode: 'API_KEY_INVALID',
-      message: details || 'GEMINI_API_KEY is invalid or lacks permission for Gemini API.',
+      message: 'الخدمة غير متاحة مؤقتاً بسبب إعدادات الخادم، يرجى المحاولة لاحقاً',
       details,
     };
   }
@@ -428,7 +425,7 @@ function classifyGeminiError(err: unknown): {
     return {
       status: 429,
       errorCode: 'RATE_LIMITED',
-      message: details || 'Gemini API quota exceeded or rate limit reached.',
+      message: 'تم الوصول للحد المؤقت من الطلبات. يرجى المحاولة بعد قليل.',
       details,
     };
   }
@@ -440,9 +437,9 @@ function classifyGeminiError(err: unknown): {
     sdkStatus === 404
   ) {
     return {
-      status: 404,
+      status: 503,
       errorCode: 'MODEL_NOT_FOUND',
-      message: details || 'Requested Gemini model was not found or is unsupported.',
+      message: 'الخدمة غير متاحة مؤقتاً بسبب إعدادات الخادم، يرجى المحاولة لاحقاً',
       details,
     };
   }
@@ -454,7 +451,7 @@ function classifyGeminiError(err: unknown): {
     return {
       status: 400,
       errorCode: 'INVALID_ARGUMENT',
-      message: details || 'Invalid request parameters sent to Gemini API.',
+      message: 'تعذر معالجة الرسالة، يرجى إعادة الصياغة والمحاولة مجدداً.',
       details,
     };
   }
@@ -468,7 +465,7 @@ function classifyGeminiError(err: unknown): {
     return {
       status: 504,
       errorCode: 'UPSTREAM_TIMEOUT',
-      message: details || 'Connection to Gemini API timed out or could not be reached.',
+      message: 'انتهت مهلة الاتصال بالخدمة، يرجى المحاولة مرة أخرى.',
       details,
     };
   }
@@ -482,14 +479,14 @@ function classifyGeminiError(err: unknown): {
     return {
       status: 503,
       errorCode: 'SERVICE_UNAVAILABLE',
-      message: details || 'Gemini API service is temporarily unavailable.',
+      message: 'الخدمة غير متاحة مؤقتاً بسبب الضغط، يرجى المحاولة لاحقاً.',
       details,
     };
   }
   return {
     status: sdkStatus ?? 502,
     errorCode: 'UPSTREAM_ERROR',
-    message: details || 'Unexpected error returned from Gemini API.',
+    message: 'الخدمة غير متاحة مؤقتاً، يرجى المحاولة لاحقاً.',
     details,
   };
 }
@@ -727,9 +724,10 @@ export function getPaymentsConfigPayload() {
     ],
     140
   );
-  const binanceNetwork =
-    readEnvTrimmed(['BINANCE_NETWORK', 'VITE_BINANCE_NETWORK'], 40) ||
-    'TRC20 (USDT)';
+  const binanceNetwork = readEnvTrimmed(
+    ['BINANCE_NETWORK', 'VITE_BINANCE_NETWORK'],
+    40
+  );
   const binanceNote = readEnvTrimmed(['BINANCE_NOTE', 'VITE_BINANCE_NOTE'], 200);
 
   const shamCashAccount = readEnvTrimmed(
@@ -764,20 +762,48 @@ export function getPaymentsConfigPayload() {
     200
   );
 
+  const binanceConfigured = Boolean(
+    (binancePayId || binanceWalletAddress) && binanceNetwork
+  );
+  const shamCashConfigured = Boolean(shamCashAccount && shamCashName);
+
+  if (!binanceConfigured) {
+    const missingBinance: string[] = [];
+    if (!binancePayId && !binanceWalletAddress) {
+      missingBinance.push('BINANCE_PAY_ID or BINANCE_WALLET_ADDRESS');
+    }
+    if (!binanceNetwork) {
+      missingBinance.push('BINANCE_NETWORK');
+    }
+    console.error(
+      '[api/payments/config] Binance wallet config incomplete; missing:',
+      missingBinance.join(', ')
+    );
+  }
+  if (!shamCashConfigured) {
+    const missingSham: string[] = [];
+    if (!shamCashAccount) missingSham.push('SHAM_CASH_ACCOUNT');
+    if (!shamCashName) missingSham.push('SHAM_CASH_NAME');
+    console.error(
+      '[api/payments/config] Sham Cash wallet config incomplete; missing:',
+      missingSham.join(', ')
+    );
+  }
+
   return {
     availableMethods: ['binance', 'shamcash', 'instant'] as PaymentMethodId[],
     binance: {
-      configured: Boolean(binancePayId || binanceWalletAddress),
-      payId: binancePayId,
-      walletAddress: binanceWalletAddress,
-      network: binanceNetwork,
-      note: binanceNote,
+      configured: binanceConfigured,
+      payId: binanceConfigured ? binancePayId : '',
+      walletAddress: binanceConfigured ? binanceWalletAddress : '',
+      network: binanceConfigured ? binanceNetwork : '',
+      note: binanceConfigured ? binanceNote : '',
     },
     shamcash: {
-      configured: Boolean(shamCashAccount),
-      accountNumber: shamCashAccount,
-      accountName: shamCashName,
-      note: shamCashNote,
+      configured: shamCashConfigured,
+      accountNumber: shamCashConfigured ? shamCashAccount : '',
+      accountName: shamCashConfigured ? shamCashName : '',
+      note: shamCashConfigured ? shamCashNote : '',
     },
   };
 }
@@ -987,7 +1013,6 @@ export async function createCheckoutSessionPayload(
     subscription?: SubscriptionRecord;
     orderSummary?: OrderSummaryBreakdown;
     errorCode?: string;
-    missingEnvVar?: string;
     error?: string;
   }>
 > {
@@ -1081,13 +1106,14 @@ export async function createCheckoutSessionPayload(
   // 1) Server-enforced 100% Free Access Code redemption (written only via Admin SDK)
   if (isFreeAccessCode) {
     if (!deps.redeemFreeAccessCode) {
+      console.error(
+        '[payments/checkout] Free access code redemption unavailable: missing FIREBASE_SERVICE_ACCOUNT / Firestore Admin dependency.'
+      );
       return {
         status: 503,
         body: {
           errorCode: 'FIREBASE_ADMIN_UNCONFIGURED',
-          missingEnvVar: 'FIREBASE_SERVICE_ACCOUNT',
-          error:
-            'Server database credentials are required to redeem free access codes.',
+          error: 'الخدمة غير متاحة مؤقتاً بسبب إعدادات الخادم، يرجى المحاولة لاحقاً',
         },
       };
     }
@@ -1107,7 +1133,6 @@ export async function createCheckoutSessionPayload(
         status: redeemed.status,
         body: {
           errorCode: redeemed.errorCode,
-          ...(redeemed.missingEnvVar ? { missingEnvVar: redeemed.missingEnvVar } : {}),
           error: redeemed.error,
         },
       };
@@ -1126,12 +1151,14 @@ export async function createCheckoutSessionPayload(
   // 2) Single-use 1-month trial per UID enforced via Firestore transaction + trialUsedAt
   if (paymentMethod === 'instant') {
     if (!deps.activateOneTimeTrial) {
+      console.error(
+        '[payments/checkout] Trial activation unavailable: missing FIREBASE_SERVICE_ACCOUNT / Firestore Admin dependency.'
+      );
       return {
         status: 503,
         body: {
           errorCode: 'FIREBASE_ADMIN_UNCONFIGURED',
-          missingEnvVar: 'FIREBASE_SERVICE_ACCOUNT',
-          error: 'Server database credentials are required to activate trials.',
+          error: 'الخدمة غير متاحة مؤقتاً بسبب إعدادات الخادم، يرجى المحاولة لاحقاً',
         },
       };
     }
@@ -1151,7 +1178,6 @@ export async function createCheckoutSessionPayload(
         status: trialRes.status,
         body: {
           errorCode: trialRes.errorCode,
-          ...(trialRes.missingEnvVar ? { missingEnvVar: trialRes.missingEnvVar } : {}),
           error: trialRes.error,
         },
       };
@@ -1283,9 +1309,7 @@ export async function generateAssistantChatPayload(
       resetAtIso: string;
     };
     model?: string;
-    details?: string;
     errorCode?: string;
-    missingEnvVar?: string;
     error?: string;
   }>
 > {
@@ -1352,23 +1376,26 @@ export async function generateAssistantChatPayload(
   const ai = geminiLoad.client;
   if (!ai) {
     if (geminiLoad.reason === 'SDK_LOAD_ERROR') {
+      console.error(
+        '[api/assistant/chat] Smart Assistant AI runtime failed to initialize on the server:',
+        geminiLoad.loadError
+      );
       return {
         status: 503,
         body: {
           errorCode: 'AI_SDK_UNAVAILABLE',
-          error:
-            'Smart Assistant AI runtime failed to initialize on the server.',
-          details: sanitizeUpstreamGeminiDetail(geminiLoad.loadError),
+          error: 'الخدمة غير متاحة مؤقتاً بسبب إعدادات الخادم، يرجى المحاولة لاحقاً',
         },
       };
     }
+    console.error(
+      '[api/assistant/chat] Missing required server environment variable: GEMINI_API_KEY.'
+    );
     return {
       status: 503,
       body: {
         errorCode: 'MISSING_API_KEY',
-        missingEnvVar: 'GEMINI_API_KEY',
-        error:
-          'Missing required server environment variable: GEMINI_API_KEY. Please configure GEMINI_API_KEY in Vercel Environment Variables.',
+        error: 'الخدمة غير متاحة مؤقتاً بسبب إعدادات الخادم، يرجى المحاولة لاحقاً',
       },
     };
   }
@@ -1545,6 +1572,7 @@ export async function generateAssistantChatPayload(
       uid: auth.uid,
       status: classified.status,
       errorCode: classified.errorCode,
+      details: classified.details,
       message: err instanceof Error ? err.message : String(err),
       sdkStatus: extractGeminiSdkStatus(err),
       err,
@@ -1554,7 +1582,6 @@ export async function generateAssistantChatPayload(
       body: {
         errorCode: classified.errorCode,
         model,
-        details: classified.details,
         error: classified.message,
       },
     };
@@ -1638,10 +1665,6 @@ export function getRuntimeHealthPayload(rootDir = process.cwd()) {
     environment: 'development',
     timestamp: new Date().toISOString(),
     uptimeSec: Math.round(process.uptime()),
-    env: {
-      GEMINI_API_KEY: geminiConfigured,
-      UPSTASH_REDIS: upstashConfigured,
-    },
     checks: {
       distReady,
       firebaseConfigValid,

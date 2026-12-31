@@ -5,38 +5,129 @@
   :root {
     --font-sans: "Plus Jakarta Sans", "IBM Plex Sans Arabic", system-ui, -apple-system, sans-serif;
     --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, "IBM Plex Sans Arabic", monospace;
+
+    /* Light Liquid Glass tokens */
+    --lg-canvas-base: #eaf1f6;
+    --lg-ambient-mesh:
+      radial-gradient(62% 52% at 12% 8%, rgba(20, 184, 166, 0.22) 0%, rgba(20, 184, 166, 0.04) 48%, transparent 72%),
+      radial-gradient(56% 48% at 88% 12%, rgba(14, 165, 233, 0.20) 0%, rgba(14, 165, 233, 0.03) 50%, transparent 74%),
+      radial-gradient(52% 48% at 22% 56%, rgba(99, 102, 241, 0.11) 0%, transparent 68%),
+      radial-gradient(60% 54% at 82% 88%, rgba(45, 212, 191, 0.18) 0%, rgba(56, 189, 248, 0.06) 45%, transparent 72%),
+      linear-gradient(155deg, #f2f7fb 0%, #e6eff4 50%, #edf4f7 100%);
+
+    --lg-surface-card: linear-gradient(145deg, rgba(255, 255, 255, 0.76) 0%, rgba(255, 255, 255, 0.54) 100%);
+    --lg-surface-card-muted: rgba(255, 255, 255, 0.48);
+    --lg-surface-block: linear-gradient(160deg, rgba(255, 255, 255, 0.66) 0%, rgba(248, 250, 252, 0.46) 100%);
+    --lg-surface-block-hover: linear-gradient(160deg, rgba(255, 255, 255, 0.84) 0%, rgba(255, 255, 255, 0.66) 100%);
+    --lg-surface-input: rgba(255, 255, 255, 0.60);
+    --lg-surface-input-focus: rgba(255, 255, 255, 0.88);
+    --lg-surface-well: rgba(15, 23, 42, 0.045);
+    --lg-surface-track: rgba(15, 23, 42, 0.06);
+    --lg-surface-thumb: rgba(255, 255, 255, 0.92);
+    --lg-surface-nav: rgba(255, 255, 255, 0.64);
+    --lg-surface-nav-bottom: linear-gradient(180deg, rgba(255, 255, 255, 0.76) 0%, rgba(248, 252, 253, 0.60) 100%);
+    --lg-surface-modal: linear-gradient(155deg, rgba(255, 255, 255, 0.88) 0%, rgba(244, 249, 253, 0.80) 100%);
+    --lg-surface-btn-secondary: linear-gradient(180deg, rgba(255, 255, 255, 0.78) 0%, rgba(255, 255, 255, 0.56) 100%);
+    --lg-surface-btn-secondary-hover: linear-gradient(180deg, rgba(255, 255, 255, 0.92) 0%, rgba(255, 255, 255, 0.74) 100%);
+
+    --lg-border-subtle: rgba(15, 23, 42, 0.08);
+    --lg-border-card: rgba(255, 255, 255, 0.82);
+    --lg-border-block: rgba(255, 255, 255, 0.74);
+    --lg-border-block-hover: rgba(13, 148, 136, 0.34);
+    --lg-border-input: rgba(15, 23, 42, 0.12);
+    --lg-border-modal: rgba(255, 255, 255, 0.92);
+    --lg-border-nav: rgba(255, 255, 255, 0.80);
+
+    --lg-elev-card: inset 0 1px 0 rgba(255, 255, 255, 0.95), inset 0 -1px 0 rgba(15, 23, 42, 0.045), 0 10px 30px -12px rgba(15, 23, 42, 0.12), 0 2px 6px -1px rgba(15, 23, 42, 0.05);
+    --lg-elev-card-muted: inset 0 1px 0 rgba(255, 255, 255, 0.84), 0 6px 20px -10px rgba(15, 23, 42, 0.08);
+    --lg-elev-block: inset 0 1px 0 rgba(255, 255, 255, 0.88), 0 4px 14px -6px rgba(15, 23, 42, 0.07);
+    --lg-elev-input: inset 0 1px 2px rgba(15, 23, 42, 0.045), 0 1px 0 rgba(255, 255, 255, 0.76);
+    --lg-elev-well: inset 0 1px 3px rgba(15, 23, 42, 0.05);
+    --lg-elev-thumb: inset 0 1px 0 rgba(255, 255, 255, 1), 0 3px 10px -2px rgba(15, 23, 42, 0.15);
+    --lg-elev-nav: inset 0 -1px 0 rgba(15, 23, 42, 0.06), 0 8px 28px -12px rgba(15, 23, 42, 0.12);
+    --lg-elev-nav-bottom: inset 0 1px 0 rgba(255, 255, 255, 0.96), inset 0 -1px 0 rgba(15, 23, 42, 0.05), 0 14px 36px -10px rgba(15, 23, 42, 0.22), 0 2px 8px rgba(15, 23, 42, 0.07);
+    --lg-elev-modal: inset 0 1px 0 rgba(255, 255, 255, 1), 0 28px 60px -16px rgba(15, 23, 42, 0.28);
+    --lg-elev-btn-secondary: inset 0 1px 0 rgba(255, 255, 255, 0.94), 0 2px 8px -2px rgba(15, 23, 42, 0.09);
+
+    --lg-blur-card: blur(20px) saturate(185%);
+    --lg-blur-muted: blur(14px) saturate(165%);
+    --lg-blur-nav: blur(24px) saturate(195%);
+    --lg-blur-dock: blur(26px) saturate(200%);
+    --lg-blur-modal: blur(28px) saturate(195%);
+
+    --lg-solid-card: #ffffff;
+    --lg-solid-muted: #f4f7fa;
+    --lg-solid-block: #f8fafc;
+    --lg-solid-nav: #ffffff;
   }
 
   .dark {
     color-scheme: dark;
-    --dm-canvas: #090d14;
-    --dm-surface-card: #111824;
-    --dm-surface-card-muted: #0d131d;
-    --dm-surface-block: #172030;
-    --dm-surface-block-hover: #1d283b;
-    --dm-surface-input: #141c2a;
-    --dm-surface-input-focus: #182233;
-    --dm-surface-well: #0f1622;
-    --dm-surface-nav: rgba(18, 26, 39, 0.92);
-    --dm-surface-modal: #151f2f;
-    --dm-surface-thumb: #243248;
-    --dm-border-subtle: #1d2738;
-    --dm-border-card: #212c3f;
-    --dm-border-block: #2a384f;
-    --dm-border-modal: #2f405b;
-    --dm-elev-card: inset 0 1px 0 rgba(255, 255, 255, 0.045), 0 10px 26px -10px rgba(0, 0, 0, 0.55);
-    --dm-elev-card-muted: inset 0 1px 0 rgba(255, 255, 255, 0.025), 0 6px 18px -10px rgba(0, 0, 0, 0.45);
-    --dm-elev-block: inset 0 1px 0 rgba(255, 255, 255, 0.035), 0 4px 12px -4px rgba(0, 0, 0, 0.35);
-    --dm-elev-nav: 0 6px 24px -8px rgba(0, 0, 0, 0.65);
-    --dm-elev-nav-bottom: 0 -6px 24px -8px rgba(0, 0, 0, 0.65);
-    --dm-elev-modal: inset 0 1px 0 rgba(255, 255, 255, 0.065), 0 24px 48px -12px rgba(0, 0, 0, 0.75);
-    --dm-elev-thumb: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 2px 6px rgba(0, 0, 0, 0.38);
+
+    /* Obsidian Liquid Glass tokens */
+    --lg-canvas-base: #070c14;
+    --lg-ambient-mesh:
+      radial-gradient(60% 50% at 14% 8%, rgba(20, 184, 166, 0.20) 0%, rgba(13, 148, 136, 0.05) 48%, transparent 72%),
+      radial-gradient(54% 48% at 86% 14%, rgba(56, 189, 248, 0.16) 0%, rgba(14, 165, 233, 0.03) 50%, transparent 74%),
+      radial-gradient(52% 48% at 18% 58%, rgba(99, 102, 241, 0.13) 0%, transparent 68%),
+      radial-gradient(60% 52% at 84% 88%, rgba(20, 184, 166, 0.15) 0%, rgba(14, 165, 233, 0.04) 48%, transparent 72%),
+      linear-gradient(155deg, #060b12 0%, #09111c 50%, #070d16 100%);
+
+    --lg-surface-card: linear-gradient(145deg, rgba(24, 35, 54, 0.66) 0%, rgba(13, 20, 32, 0.52) 100%);
+    --lg-surface-card-muted: rgba(15, 23, 36, 0.50);
+    --lg-surface-block: linear-gradient(160deg, rgba(32, 46, 69, 0.54) 0%, rgba(19, 28, 44, 0.44) 100%);
+    --lg-surface-block-hover: linear-gradient(160deg, rgba(40, 56, 84, 0.66) 0%, rgba(24, 35, 54, 0.56) 100%);
+    --lg-surface-input: rgba(9, 14, 24, 0.58);
+    --lg-surface-input-focus: rgba(15, 23, 38, 0.80);
+    --lg-surface-well: rgba(5, 9, 16, 0.50);
+    --lg-surface-track: rgba(9, 14, 24, 0.64);
+    --lg-surface-thumb: rgba(54, 72, 102, 0.86);
+    --lg-surface-nav: rgba(11, 18, 29, 0.66);
+    --lg-surface-nav-bottom: linear-gradient(180deg, rgba(22, 33, 50, 0.78) 0%, rgba(12, 19, 30, 0.68) 100%);
+    --lg-surface-modal: linear-gradient(155deg, rgba(22, 33, 50, 0.88) 0%, rgba(12, 19, 31, 0.82) 100%);
+    --lg-surface-btn-secondary: linear-gradient(180deg, rgba(38, 53, 78, 0.64) 0%, rgba(22, 32, 49, 0.52) 100%);
+    --lg-surface-btn-secondary-hover: linear-gradient(180deg, rgba(48, 66, 96, 0.74) 0%, rgba(28, 40, 60, 0.64) 100%);
+
+    --lg-border-subtle: rgba(255, 255, 255, 0.08);
+    --lg-border-card: rgba(255, 255, 255, 0.13);
+    --lg-border-block: rgba(255, 255, 255, 0.11);
+    --lg-border-block-hover: rgba(94, 234, 212, 0.30);
+    --lg-border-input: rgba(255, 255, 255, 0.14);
+    --lg-border-modal: rgba(255, 255, 255, 0.17);
+    --lg-border-nav: rgba(255, 255, 255, 0.11);
+
+    --lg-elev-card: inset 0 1px 0 rgba(255, 255, 255, 0.16), inset 0 -1px 0 rgba(255, 255, 255, 0.03), 0 14px 34px -12px rgba(0, 0, 0, 0.62);
+    --lg-elev-card-muted: inset 0 1px 0 rgba(255, 255, 255, 0.09), 0 8px 22px -12px rgba(0, 0, 0, 0.52);
+    --lg-elev-block: inset 0 1px 0 rgba(255, 255, 255, 0.10), 0 4px 14px -6px rgba(0, 0, 0, 0.40);
+    --lg-elev-input: inset 0 1px 2px rgba(0, 0, 0, 0.25);
+    --lg-elev-well: inset 0 1px 3px rgba(0, 0, 0, 0.32);
+    --lg-elev-thumb: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 2px 8px rgba(0, 0, 0, 0.46);
+    --lg-elev-nav: inset 0 -1px 0 rgba(255, 255, 255, 0.05), 0 10px 30px -10px rgba(0, 0, 0, 0.64);
+    --lg-elev-nav-bottom: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 18px 40px -10px rgba(0, 0, 0, 0.78);
+    --lg-elev-modal: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 28px 64px -14px rgba(0, 0, 0, 0.84);
+    --lg-elev-btn-secondary: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 2px 10px -2px rgba(0, 0, 0, 0.42);
+
+    --lg-solid-card: #111824;
+    --lg-solid-muted: #0d131d;
+    --lg-solid-block: #172030;
+    --lg-solid-nav: #121a27;
   }
 
   html {
     font-family: var(--font-sans);
     scroll-behavior: smooth;
     scrollbar-gutter: stable;
+    background-color: var(--lg-canvas-base);
+  }
+
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background-color: var(--lg-canvas-base);
+    background-image: var(--lg-ambient-mesh);
   }
 
   .tabular-nums {
@@ -45,97 +136,213 @@
 }
 
 @layer utilities {
-  .dark .dm-canvas {
-    background-color: var(--dm-canvas);
+  /* Dual-theme Liquid Glass surfaces (beats single-class Tailwind utilities cleanly without !important) */
+  html:not(.dark) .dm-canvas,
+  html.dark .dm-canvas {
+    background-color: transparent;
   }
 
-  .dark .dm-card {
-    background-color: var(--dm-surface-card);
-    border-color: var(--dm-border-card);
-    box-shadow: var(--dm-elev-card);
+  html:not(.dark) .dm-card,
+  html.dark .dm-card {
+    background: var(--lg-surface-card);
+    border-color: var(--lg-border-card);
+    box-shadow: var(--lg-elev-card);
+    -webkit-backdrop-filter: var(--lg-blur-card);
+    backdrop-filter: var(--lg-blur-card);
   }
 
-  .dark .dm-card-muted {
-    background-color: var(--dm-surface-card-muted);
-    border-color: var(--dm-border-subtle);
-    box-shadow: var(--dm-elev-card-muted);
+  html:not(.dark) .dm-card-muted,
+  html.dark .dm-card-muted {
+    background: var(--lg-surface-card-muted);
+    border-color: var(--lg-border-subtle);
+    box-shadow: var(--lg-elev-card-muted);
+    -webkit-backdrop-filter: var(--lg-blur-muted);
+    backdrop-filter: var(--lg-blur-muted);
   }
 
-  .dark .dm-block {
-    background-color: var(--dm-surface-block);
-    border-color: var(--dm-border-block);
-    box-shadow: var(--dm-elev-block);
+  /* Inner blocks stay light-weight (no stacked heavy backdrop-filter) for 60fps mobile scroll */
+  html:not(.dark) .dm-block,
+  html.dark .dm-block {
+    background: var(--lg-surface-block);
+    border-color: var(--lg-border-block);
+    box-shadow: var(--lg-elev-block);
   }
 
-  .dark .dm-block-interactive {
-    background-color: var(--dm-surface-block);
-    border-color: var(--dm-border-block);
-    box-shadow: var(--dm-elev-block);
+  html:not(.dark) .dm-block-interactive,
+  html.dark .dm-block-interactive {
+    background: var(--lg-surface-block);
+    border-color: var(--lg-border-block);
+    box-shadow: var(--lg-elev-block);
   }
 
-  .dark .dm-block-interactive:hover {
-    background-color: var(--dm-surface-block-hover);
-    border-color: #364764;
+  html:not(.dark) .dm-block-interactive:hover,
+  html.dark .dm-block-interactive:hover {
+    background: var(--lg-surface-block-hover);
+    border-color: var(--lg-border-block-hover);
   }
 
-  .dark .dm-input {
-    background-color: var(--dm-surface-input);
-    border-color: var(--dm-border-block);
+  html:not(.dark) .dm-input,
+  html.dark .dm-input {
+    background: var(--lg-surface-input);
+    border-color: var(--lg-border-input);
+    box-shadow: var(--lg-elev-input);
   }
 
-  .dark .dm-input:focus {
-    background-color: var(--dm-surface-input-focus);
+  html:not(.dark) .dm-input:focus,
+  html.dark .dm-input:focus {
+    background: var(--lg-surface-input-focus);
   }
 
-  .dark .dm-well {
-    background-color: var(--dm-surface-well);
-    border-color: var(--dm-border-block);
+  html:not(.dark) .dm-well,
+  html.dark .dm-well {
+    background: var(--lg-surface-well);
+    border-color: var(--lg-border-subtle);
+    box-shadow: var(--lg-elev-well);
   }
 
-  .dark .dm-track {
-    background-color: var(--dm-surface-input);
-    border-color: var(--dm-border-card);
+  html:not(.dark) .dm-track,
+  html.dark .dm-track {
+    background: var(--lg-surface-track);
+    border-color: var(--lg-border-subtle);
+    box-shadow: var(--lg-elev-well);
   }
 
-  .dark .dm-thumb {
-    background-color: var(--dm-surface-thumb);
-    box-shadow: var(--dm-elev-thumb);
+  html:not(.dark) .dm-thumb,
+  html.dark .dm-thumb {
+    background: var(--lg-surface-thumb);
+    box-shadow: var(--lg-elev-thumb);
   }
 
-  .dark .dm-nav {
-    background-color: var(--dm-surface-nav);
-    border-color: var(--dm-border-card);
-    box-shadow: var(--dm-elev-nav);
+  html:not(.dark) .dm-nav,
+  html.dark .dm-nav {
+    background: var(--lg-surface-nav);
+    border-color: var(--lg-border-nav);
+    box-shadow: var(--lg-elev-nav);
+    -webkit-backdrop-filter: var(--lg-blur-nav);
+    backdrop-filter: var(--lg-blur-nav);
   }
 
-  .dark .dm-nav-bottom {
-    background-color: var(--dm-surface-nav);
-    border-color: var(--dm-border-card);
-    box-shadow: var(--dm-elev-nav-bottom);
+  html:not(.dark) .dm-nav-bottom,
+  html.dark .dm-nav-bottom {
+    background: var(--lg-surface-nav-bottom);
+    border-color: var(--lg-border-card);
+    box-shadow: var(--lg-elev-nav-bottom);
+    -webkit-backdrop-filter: var(--lg-blur-dock);
+    backdrop-filter: var(--lg-blur-dock);
   }
 
-  .dark .dm-modal {
-    background-color: var(--dm-surface-modal);
-    border-color: var(--dm-border-modal);
-    box-shadow: var(--dm-elev-modal);
+  html:not(.dark) .dm-modal,
+  html.dark .dm-modal {
+    background: var(--lg-surface-modal);
+    border-color: var(--lg-border-modal);
+    box-shadow: var(--lg-elev-modal);
+    -webkit-backdrop-filter: var(--lg-blur-modal);
+    backdrop-filter: var(--lg-blur-modal);
   }
 
-  .dark .dm-btn-secondary {
-    background-color: var(--dm-surface-block);
-    border-color: var(--dm-border-block);
+  html:not(.dark) .dm-btn-secondary,
+  html.dark .dm-btn-secondary {
+    background: var(--lg-surface-btn-secondary);
+    border-color: var(--lg-border-block);
+    box-shadow: var(--lg-elev-btn-secondary);
   }
 
-  .dark .dm-btn-secondary:hover {
-    background-color: var(--dm-surface-block-hover);
-    border-color: #384a66;
+  html:not(.dark) .dm-btn-secondary:hover,
+  html.dark .dm-btn-secondary:hover {
+    background: var(--lg-surface-btn-secondary-hover);
+    border-color: var(--lg-border-block-hover);
   }
 
-  .dark .dm-divider {
-    border-color: var(--dm-border-subtle);
+  html:not(.dark) .dm-divider,
+  html.dark .dm-divider {
+    border-color: var(--lg-border-subtle);
   }
 
-  .dark .dm-divide-list > :not(:last-child) {
-    border-color: var(--dm-border-subtle);
+  html:not(.dark) .dm-divide-list > :not(:last-child),
+  html.dark .dm-divide-list > :not(:last-child) {
+    border-color: var(--lg-border-subtle);
+  }
+
+  /* Optical accent utilities for navigation capsules, hero frame & primary actions */
+  .lg-tab-active {
+    background: linear-gradient(180deg, rgba(13, 148, 136, 0.16) 0%, rgba(13, 148, 136, 0.08) 100%);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.72), 0 2px 8px -2px rgba(13, 148, 136, 0.18);
+  }
+
+  .dark .lg-tab-active {
+    background: linear-gradient(180deg, rgba(45, 212, 191, 0.22) 0%, rgba(20, 184, 166, 0.10) 100%);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 2px 10px -2px rgba(20, 184, 166, 0.28);
+  }
+
+  .lg-featured-card {
+    border-color: rgba(13, 148, 136, 0.42);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.94),
+      0 0 0 1px rgba(13, 148, 136, 0.14),
+      0 14px 36px -14px rgba(13, 148, 136, 0.26);
+  }
+
+  .dark .lg-featured-card {
+    border-color: rgba(45, 212, 191, 0.42);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.20),
+      0 0 0 1px rgba(45, 212, 191, 0.14),
+      0 16px 38px -12px rgba(13, 148, 136, 0.30);
+  }
+
+  .lg-hero-frame {
+    border-color: rgba(255, 255, 255, 0.22);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.26),
+      0 26px 60px -18px rgba(7, 17, 29, 0.42);
+  }
+
+  .dark .lg-hero-frame {
+    border-color: rgba(255, 255, 255, 0.16);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.20),
+      0 28px 66px -16px rgba(0, 0, 0, 0.72);
+  }
+
+  .lg-glass-chip {
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.18) 0%, rgba(255, 255, 255, 0.08) 100%);
+    border-color: rgba(255, 255, 255, 0.30);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.30), 0 8px 20px -8px rgba(0, 0, 0, 0.35);
+    -webkit-backdrop-filter: blur(16px) saturate(180%);
+    backdrop-filter: blur(16px) saturate(180%);
+  }
+
+  .lg-glass-chip:hover {
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.26) 0%, rgba(255, 255, 255, 0.14) 100%);
+  }
+
+  .lg-primary-glow {
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.36),
+      0 10px 24px -8px rgba(13, 148, 136, 0.48);
+  }
+
+  .lg-alert-glass {
+    background: linear-gradient(145deg, rgba(240, 253, 250, 0.84) 0%, rgba(204, 251, 241, 0.68) 100%);
+    border-color: rgba(13, 148, 136, 0.32);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.90), 0 16px 36px -12px rgba(13, 148, 136, 0.22);
+    -webkit-backdrop-filter: blur(22px) saturate(190%);
+    backdrop-filter: blur(22px) saturate(190%);
+  }
+
+  .dark .lg-alert-glass {
+    background: linear-gradient(145deg, rgba(16, 42, 49, 0.82) 0%, rgba(12, 30, 37, 0.72) 100%);
+    border-color: rgba(45, 212, 191, 0.32);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 18px 40px -12px rgba(0, 0, 0, 0.68);
+  }
+
+  html:not(.dark) .recharts-cartesian-axis-tick-value {
+    fill: #475569;
+  }
+
+  html:not(.dark) .recharts-cartesian-grid line {
+    stroke: #0f172a;
+    stroke-opacity: 0.08;
   }
 
   .dark .recharts-cartesian-axis-tick-value {
@@ -143,8 +350,50 @@
   }
 
   .dark .recharts-cartesian-grid line {
-    stroke: #2c3a50;
-    stroke-opacity: 0.55;
+    stroke: #64748b;
+    stroke-opacity: 0.28;
+  }
+
+  /* Accessibility: honor user preference for opaque surfaces */
+  @media (prefers-reduced-transparency: reduce) {
+    html:not(.dark) .dm-card,
+    html.dark .dm-card {
+      background: var(--lg-solid-card);
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+    }
+
+    html:not(.dark) .dm-card-muted,
+    html.dark .dm-card-muted {
+      background: var(--lg-solid-muted);
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+    }
+
+    html:not(.dark) .dm-block,
+    html.dark .dm-block,
+    html:not(.dark) .dm-block-interactive,
+    html.dark .dm-block-interactive {
+      background: var(--lg-solid-block);
+    }
+
+    html:not(.dark) .dm-nav,
+    html.dark .dm-nav,
+    html:not(.dark) .dm-nav-bottom,
+    html.dark .dm-nav-bottom,
+    html:not(.dark) .dm-modal,
+    html.dark .dm-modal {
+      background: var(--lg-solid-nav);
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+    }
+
+    .lg-glass-chip,
+    .lg-alert-glass,
+    .dark .lg-alert-glass {
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+    }
   }
 
   /* Smooth GPU-composited motion & micro-interactions */

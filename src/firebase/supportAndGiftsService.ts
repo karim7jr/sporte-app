@@ -22,6 +22,7 @@ import type { SupportTicketCategory } from '../domain/monetization';
 import { PLAN_CATALOG, type PaidPlanTier } from '../domain/planCatalog';
 import { FIRESTORE_PAGE_LIMIT, type PaginatedResult } from './coachService';
 import { getCached, invalidateCache, setCached } from '../storage/smartCache';
+import { normalizeDigits } from '../utils/digits';
 import { db, handleFirestoreError, OperationType } from './firebase';
 
 export const DEVELOPER_ADMIN_EMAIL = 'abdulkarimkhatib042@gmail.com';
@@ -55,6 +56,7 @@ export interface PaymentTransferRequestDoc {
   amountUsd: number;
   promoCode: string;
   txReference: string;
+  txLockId?: string;
   senderContact: string;
   note: string;
   status: PaymentRequestStatus;
@@ -62,6 +64,24 @@ export interface PaymentTransferRequestDoc {
   receiptId: string;
   createdAtMs: number;
   updatedAtMs: number;
+}
+
+export function normalizeTxReferenceKey(raw: string): string {
+  return normalizeDigits(raw)
+    .trim()
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, '');
+}
+
+export function buildPaymentTxLockId(
+  method: TransferPaymentMethod,
+  rawTxReference: string
+): { txReferenceKey: string; txLockId: string } {
+  const txReferenceKey = normalizeTxReferenceKey(rawTxReference);
+  return {
+    txReferenceKey,
+    txLockId: `${method}_${txReferenceKey}`,
+  };
 }
 
 export interface AppReleaseConfigDoc {
@@ -513,6 +533,9 @@ function mapPaymentRequestDoc(
     amountUsd: Number(d.amountUsd ?? 0),
     promoCode: String(d.promoCode ?? ''),
     txReference: String(d.txReference ?? ''),
+    ...(typeof d.txLockId === 'string' && d.txLockId.trim()
+      ? { txLockId: d.txLockId.trim() }
+      : {}),
     senderContact: String(d.senderContact ?? ''),
     note: String(d.note ?? ''),
     status,
@@ -631,9 +654,18 @@ export async function submitPaymentTransferRequest(
     billingEmail?: string;
   }
 ): Promise<PaymentTransferRequestDoc> {
-  const txReference = clampStr(input.txReference, 80, '');
+  const txReference = clampStr(normalizeDigits(input.txReference), 80, '');
   if (txReference.length < 4) {
     throw new Error('Transaction / transfer reference must be at least 4 characters.');
+  }
+  const { txReferenceKey, txLockId } = buildPaymentTxLockId(
+    input.method,
+    txReference
+  );
+  if (txReferenceKey.length < 4 || !/^[a-zA-Z0-9_]{6,128}$/.test(txLockId)) {
+    throw new Error(
+      'Transaction / transfer reference must contain at least 4 letters or digits.'
+    );
   }
   const senderContact = clampStr(input.senderContact, 100, '');
   if (senderContact.length < 2) {
@@ -668,7 +700,8 @@ export async function submitPaymentTransferRequest(
   const path = `payment_requests/${requestId}`;
 
   try {
-    await setDoc(doc(db, 'payment_requests', requestId), {
+    const batch = writeBatch(db);
+    batch.set(doc(db, 'payment_requests', requestId), {
       requestId,
       uid: user.uid,
       userDisplayName,
@@ -678,6 +711,7 @@ export async function submitPaymentTransferRequest(
       amountUsd,
       promoCode,
       txReference,
+      txLockId,
       senderContact,
       note,
       status: 'pending',
@@ -686,6 +720,15 @@ export async function submitPaymentTransferRequest(
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
+    batch.set(doc(db, 'payment_tx_locks', txLockId), {
+      lockId: txLockId,
+      method: input.method,
+      txReferenceKey,
+      requestId,
+      uid: user.uid,
+      createdAt: serverTimestamp(),
+    });
+    await batch.commit();
     const now = Date.now();
     return {
       requestId,
@@ -697,6 +740,7 @@ export async function submitPaymentTransferRequest(
       amountUsd,
       promoCode,
       txReference,
+      txLockId,
       senderContact,
       note,
       status: 'pending',
@@ -706,6 +750,18 @@ export async function submitPaymentTransferRequest(
       updatedAtMs: now,
     };
   } catch (error) {
+    const code =
+      typeof error === 'object' && error !== null && 'code' in error
+        ? String((error as { code?: unknown }).code ?? '')
+        : '';
+    if (
+      (code === 'permission-denied' || code === 'already-exists') &&
+      user.emailVerified
+    ) {
+      const dupErr = new Error('DUPLICATE_TX_REFERENCE');
+      (dupErr as { code?: string }).code = 'DUPLICATE_TX_REFERENCE';
+      throw dupErr;
+    }
     handleFirestoreError(error, OperationType.CREATE, path);
   }
 }
@@ -730,14 +786,41 @@ export async function listUserPaymentRequests(
 }
 
 export async function cancelUserPendingPaymentRequest(
-  requestId: string
+  requestId: string,
+  txLockId?: string
 ): Promise<void> {
   if (!/^[a-zA-Z0-9_-]{1,128}$/.test(requestId)) {
     throw new Error('Invalid payment request identifier.');
   }
   const path = `payment_requests/${requestId}`;
   try {
-    await deleteDoc(doc(db, 'payment_requests', requestId));
+    const reqRef = doc(db, 'payment_requests', requestId);
+    let resolvedLockId =
+      typeof txLockId === 'string' && /^[a-zA-Z0-9_-]{1,128}$/.test(txLockId)
+        ? txLockId
+        : '';
+    if (!resolvedLockId) {
+      const snap = await getDoc(reqRef);
+      if (snap.exists()) {
+        const storedLock = snap.data()?.txLockId;
+        if (
+          typeof storedLock === 'string' &&
+          /^[a-zA-Z0-9_-]{1,128}$/.test(storedLock)
+        ) {
+          resolvedLockId = storedLock;
+        }
+      }
+    }
+
+    if (resolvedLockId) {
+      const batch = writeBatch(db);
+      batch.delete(reqRef);
+      batch.delete(doc(db, 'payment_tx_locks', resolvedLockId));
+      await batch.commit();
+      return;
+    }
+
+    await deleteDoc(reqRef);
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, path);
   }

@@ -20,7 +20,12 @@ export function getFriendlyAuthError(
   ).toLowerCase();
 
   let base: string;
-  if (code === 'auth/popup-blocked' || msg.includes('popup-blocked')) {
+  if (
+    code === 'account/server-cleanup-failed' ||
+    msg.includes('server-cleanup-failed')
+  ) {
+    base = tErrors.serverCleanupFailed;
+  } else if (code === 'auth/popup-blocked' || msg.includes('popup-blocked')) {
     base = tErrors.popupBlocked;
   } else if (
     code === 'auth/popup-closed-by-user' ||

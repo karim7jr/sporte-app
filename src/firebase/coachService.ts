@@ -890,6 +890,13 @@ async function deleteUserPendingPaymentRequests(uid: string): Promise<void> {
       const batch = writeBatch(db);
       pendingDocs.forEach((docSnap) => {
         batch.delete(docSnap.ref);
+        const txLockId = docSnap.data()?.txLockId;
+        if (
+          typeof txLockId === 'string' &&
+          /^[a-zA-Z0-9_-]{1,128}$/.test(txLockId)
+        ) {
+          batch.delete(doc(db, 'payment_tx_locks', txLockId));
+        }
       });
       await batch.commit();
     }
@@ -900,12 +907,92 @@ async function deleteUserPendingPaymentRequests(uid: string): Promise<void> {
   }
 }
 
+export const ACCOUNT_SERVER_CLEANUP_FAILED_CODE =
+  'account/server-cleanup-failed';
+
+export class AccountServerCleanupError extends Error {
+  readonly code = ACCOUNT_SERVER_CLEANUP_FAILED_CODE;
+  readonly attempts: number;
+  readonly causeError: unknown;
+
+  constructor(attempts: number, causeError: unknown) {
+    const causeMsg =
+      causeError instanceof Error ? causeError.message : String(causeError);
+    super(
+      `Server account cleanup failed after ${attempts} attempts: ${causeMsg}`
+    );
+    this.name = 'AccountServerCleanupError';
+    this.attempts = attempts;
+    this.causeError = causeError;
+  }
+}
+
+export function isAccountServerCleanupError(
+  err: unknown
+): err is AccountServerCleanupError {
+  return (
+    err instanceof AccountServerCleanupError ||
+    (typeof err === 'object' &&
+      err !== null &&
+      'code' in err &&
+      (err as { code?: unknown }).code === ACCOUNT_SERVER_CLEANUP_FAILED_CODE)
+  );
+}
+
+function isRetryableServerCleanupError(err: unknown): boolean {
+  if (typeof err === 'object' && err !== null && 'status' in err) {
+    const status = Number((err as { status?: unknown }).status);
+    if (status === 400 || status === 403 || status === 404) {
+      return false;
+    }
+  }
+  return true;
+}
+
+export async function runCleanupAccountServerDocsWithRetry(
+  cleanupFn: () => Promise<void>,
+  options?: { maxAttempts?: number; retryDelaysMs?: number[] }
+): Promise<void> {
+  const maxAttempts = Math.max(1, options?.maxAttempts ?? 3);
+  const retryDelaysMs = options?.retryDelaysMs ?? [500, 1200];
+  let lastError: unknown;
+
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    try {
+      await cleanupFn();
+      return;
+    } catch (err) {
+      lastError = err;
+      console.error(
+        `[coachService] cleanupAccountServerDocs failed (attempt ${attempt}/${maxAttempts}):`,
+        err
+      );
+      if (attempt >= maxAttempts || !isRetryableServerCleanupError(err)) {
+        break;
+      }
+      const delayMs =
+        retryDelaysMs[attempt - 1] ??
+        retryDelaysMs[retryDelaysMs.length - 1] ??
+        500;
+      if (delayMs > 0) {
+        await new Promise((resolve) => setTimeout(resolve, delayMs));
+      }
+    }
+  }
+
+  console.error(
+    '[coachService] Account deletion aborted: server cleanup failed before auth user deletion.',
+    lastError
+  );
+  throw new AccountServerCleanupError(maxAttempts, lastError);
+}
+
 export async function deleteOwnAccountAndCloudData(
   user: User,
   knownAccount: UserAccount | null = null
 ): Promise<void> {
-  // Ensure fresh authentication BEFORE removing Firestore documents so that if
-  // reauthentication is blocked or cancelled, cloud data remains intact.
+  // Ensure fresh authentication BEFORE removing Firestore documents or auth user
+  // so that if reauthentication is blocked or cancelled, cloud data remains intact.
   const lastSignInMs = user.metadata.lastSignInTime
     ? Date.parse(user.metadata.lastSignInTime)
     : 0;
@@ -917,6 +1004,13 @@ export async function deleteOwnAccountAndCloudData(
   if (!isFreshLogin) {
     await reauthenticateWithPopup(user, googleProvider);
   }
+
+  // Run privileged server cleanup (with logging & retries) BEFORE deleting any
+  // client-owned Firestore docs, local caches, or the Firebase Auth user.
+  const { cleanupAccountServerDocs } = await import('../domain/monetization');
+  await runCleanupAccountServerDocsWithRetry(() =>
+    cleanupAccountServerDocs({ requireAuthToken: true })
+  );
 
   let resolvedAccount = knownAccount;
   if (!resolvedAccount) {
@@ -935,11 +1029,6 @@ export async function deleteOwnAccountAndCloudData(
     await deleteUserOwnedRootCollectionPaginated(user.uid, 'support_tickets');
     await deleteUserPendingPaymentRequests(user.uid);
 
-    const { cleanupAccountServerDocs } = await import('../domain/monetization');
-    await cleanupAccountServerDocs().catch(() => {
-      // Proceed with user-owned cloud deletions if server admin docs are absent
-    });
-
     const batch = writeBatch(db);
     batch.delete(doc(db, 'users', user.uid, 'private', 'info'));
     batch.delete(doc(db, 'users', user.uid));
@@ -956,6 +1045,9 @@ export async function deleteOwnAccountAndCloudData(
 
     await batch.commit();
   } catch (error) {
+    if (isAccountServerCleanupError(error)) {
+      throw error;
+    }
     handleFirestoreError(error, OperationType.DELETE, `users/${user.uid}`);
   }
 

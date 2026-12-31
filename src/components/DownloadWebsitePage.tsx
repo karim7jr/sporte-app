@@ -322,7 +322,7 @@ export function DownloadWebsitePage({
   return (
     <div className="min-h-screen flex flex-col bg-slate-50 dm-canvas text-slate-900 dark:text-slate-100">
       {/* Website Top Navigation */}
-      <header className="sticky top-0 z-30 h-16 border-b border-slate-200 bg-white/90 dm-nav backdrop-blur-md">
+      <header className="sticky top-0 z-30 h-16 border-b dm-nav">
         <div className="max-w-6xl mx-auto h-full px-3 sm:px-6 flex items-center justify-between gap-2 sm:gap-4">
           <div className="flex items-center gap-2 sm:gap-3 min-w-0">
             <picture aria-hidden="true" className="shrink-0">
@@ -339,7 +339,7 @@ export function DownloadWebsitePage({
                 height={36}
                 decoding="async"
                 referrerPolicy="no-referrer"
-                className="w-7 h-7 sm:w-9 sm:h-9 rounded-xl object-cover shrink-0 border border-slate-200 dark:border-[#2a384f]"
+                className="w-7 h-7 sm:w-9 sm:h-9 rounded-xl object-cover shrink-0 border border-white/70 dark:border-white/15 shadow-sm"
               />
             </picture>
             <span className="text-[13px] sm:text-lg font-bold tracking-tight text-slate-900 dark:text-slate-50 truncate">
@@ -349,35 +349,35 @@ export function DownloadWebsitePage({
 
           <nav
             aria-label="Website sections"
-            className="hidden md:flex items-center gap-4 text-sm font-medium text-slate-600 dark:text-slate-300"
+            className="hidden md:flex items-center gap-1 rounded-2xl p-1 border dm-well text-sm font-medium text-slate-700 dark:text-slate-300"
           >
             <a
               href="#sections"
-              className="min-h-[44px] px-2 inline-flex items-center hover:text-teal-700 dark:hover:text-teal-300 transition-colors whitespace-nowrap"
+              className="min-h-[36px] px-3 rounded-xl inline-flex items-center hover:text-teal-800 dark:hover:text-teal-200 hover:bg-white/45 dark:hover:bg-white/8 transition-colors whitespace-nowrap"
             >
               {w.navSections}
             </a>
             <a
               href="#whats-new"
-              className="min-h-[44px] px-2 inline-flex items-center hover:text-teal-700 dark:hover:text-teal-300 transition-colors whitespace-nowrap"
+              className="min-h-[36px] px-3 rounded-xl inline-flex items-center hover:text-teal-800 dark:hover:text-teal-200 hover:bg-white/45 dark:hover:bg-white/8 transition-colors whitespace-nowrap"
             >
               {w.navWhatsNew}
             </a>
             <a
               href="#plans"
-              className="min-h-[44px] px-2 inline-flex items-center hover:text-teal-700 dark:hover:text-teal-300 transition-colors whitespace-nowrap"
+              className="min-h-[36px] px-3 rounded-xl inline-flex items-center hover:text-teal-800 dark:hover:text-teal-200 hover:bg-white/45 dark:hover:bg-white/8 transition-colors whitespace-nowrap"
             >
               {w.navPlans}
             </a>
             <a
               href="#features"
-              className="min-h-[44px] px-2 inline-flex items-center hover:text-teal-700 dark:hover:text-teal-300 transition-colors whitespace-nowrap"
+              className="min-h-[36px] px-3 rounded-xl inline-flex items-center hover:text-teal-800 dark:hover:text-teal-200 hover:bg-white/45 dark:hover:bg-white/8 transition-colors whitespace-nowrap"
             >
               {w.navFeatures}
             </a>
             <a
               href="#install"
-              className="min-h-[44px] px-2 inline-flex items-center hover:text-teal-700 dark:hover:text-teal-300 transition-colors whitespace-nowrap"
+              className="min-h-[36px] px-3 rounded-xl inline-flex items-center hover:text-teal-800 dark:hover:text-teal-200 hover:bg-white/45 dark:hover:bg-white/8 transition-colors whitespace-nowrap"
             >
               {w.navInstall}
             </a>
@@ -387,7 +387,7 @@ export function DownloadWebsitePage({
             <button
               type="button"
               onClick={onOpenWebApp}
-              className="hidden sm:inline-flex min-h-[44px] px-3.5 py-2 rounded-xl border border-slate-200 dm-btn-secondary text-slate-800 dark:text-slate-100 hover:bg-slate-100 text-xs font-semibold items-center gap-1.5 whitespace-nowrap transition-colors"
+              className="pressable hidden sm:inline-flex min-h-[44px] px-3.5 py-2 rounded-xl border dm-btn-secondary text-slate-800 dark:text-slate-100 text-xs font-semibold items-center gap-1.5 whitespace-nowrap transition-colors"
             >
               <span>{t.nav.openApp}</span>
               <ArrowUpRight className="w-3.5 h-3.5 shrink-0" />
@@ -396,7 +396,7 @@ export function DownloadWebsitePage({
               type="button"
               onClick={onToggleTheme}
               aria-label={theme === 'dark' ? t.nav.lightMode : t.nav.darkMode}
-              className="min-h-[44px] min-w-[44px] rounded-xl text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#1e293c] flex items-center justify-center transition-colors"
+              className="pressable min-h-[44px] min-w-[44px] rounded-xl border dm-btn-secondary text-slate-700 dark:text-slate-200 flex items-center justify-center transition-colors"
             >
               {theme === 'dark' ? (
                 <Sun className="w-4 h-4" />
@@ -407,7 +407,7 @@ export function DownloadWebsitePage({
             <button
               type="button"
               onClick={onToggleLanguage}
-              className="min-h-[44px] px-3 py-2 rounded-xl bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
+              className="pressable min-h-[44px] px-3 py-2 rounded-xl bg-slate-900/90 hover:bg-slate-900 dark:bg-white/92 dark:hover:bg-white text-white dark:text-slate-900 text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors shadow-sm"
             >
               <Globe className="w-3.5 h-3.5 shrink-0" />
               <span>{t.nav.switchLang}</span>
@@ -420,7 +420,7 @@ export function DownloadWebsitePage({
         {/* Hero Portal */}
         <section
           aria-labelledby="website-hero-title"
-          className="relative overflow-hidden rounded-3xl border border-slate-800 dark:border-[#26354d] bg-slate-950 text-white shadow-xl"
+          className="relative overflow-hidden rounded-[2rem] border lg-hero-frame bg-slate-950 text-white"
         >
           {!coverFailed ? (
             <picture aria-hidden="true">
@@ -501,7 +501,7 @@ export function DownloadWebsitePage({
                   <button
                     type="button"
                     onClick={() => void handleInstallLatest()}
-                    className="w-full sm:w-auto min-h-[48px] px-6 py-3 rounded-xl bg-teal-500 hover:bg-teal-400 text-slate-950 text-sm sm:text-base font-bold inline-flex items-center justify-center gap-2.5 whitespace-nowrap shadow-lg transition-colors"
+                    className="pressable lg-primary-glow w-full sm:w-auto min-h-[48px] px-6 py-3 rounded-xl bg-teal-500 hover:bg-teal-400 text-slate-950 text-sm sm:text-base font-bold inline-flex items-center justify-center gap-2.5 whitespace-nowrap transition-colors"
                   >
                     <Smartphone className="w-5 h-5 shrink-0" />
                     <span>{w.installLatestCta}</span>
@@ -510,7 +510,7 @@ export function DownloadWebsitePage({
                   <button
                     type="button"
                     onClick={onOpenWebApp}
-                    className="w-full sm:w-auto min-h-[48px] px-5 py-3 rounded-xl bg-white/12 hover:bg-white/20 border border-white/25 text-white text-sm font-semibold inline-flex items-center justify-center gap-2 whitespace-nowrap backdrop-blur-sm transition-colors"
+                    className="pressable lg-glass-chip w-full sm:w-auto min-h-[48px] px-5 py-3 rounded-xl border text-white text-sm font-semibold inline-flex items-center justify-center gap-2 whitespace-nowrap transition-colors"
                   >
                     <ArrowUpRight className="w-4 h-4 shrink-0" />
                     <span>{w.openWebAppCta}</span>
@@ -659,7 +659,7 @@ export function DownloadWebsitePage({
                         <button
                           type="button"
                           onClick={() => setLiveStudioActive(true)}
-                          className="min-h-[44px] px-3.5 py-2 rounded-xl bg-teal-500 hover:bg-teal-400 text-slate-950 text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap shadow-md transition-colors"
+                          className="pressable lg-primary-glow min-h-[44px] px-3.5 py-2 rounded-xl bg-teal-500 hover:bg-teal-400 text-slate-950 text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
                         >
                           <Box className="w-4 h-4 shrink-0" />
                           <span>{w.heroShowcaseLiveCta}</span>
@@ -673,7 +673,7 @@ export function DownloadWebsitePage({
                               openSectionInApp('catalog');
                             }
                           }}
-                          className="min-h-[44px] px-3.5 py-2 rounded-xl bg-white/15 hover:bg-white/25 border border-white/25 text-white text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap backdrop-blur-sm transition-colors"
+                          className="pressable lg-glass-chip min-h-[44px] px-3.5 py-2 rounded-xl border text-white text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
                         >
                           <Maximize2 className="w-3.5 h-3.5 text-teal-300 shrink-0" />
                           <span>{w.heroShowcaseExpandCta}</span>
@@ -972,12 +972,10 @@ export function DownloadWebsitePage({
               return (
                 <article
                   key={plan.id}
-                  className={`rounded-2xl border p-6 flex flex-col justify-between gap-5 ${
+                  className={`rounded-2xl border p-6 flex flex-col justify-between gap-5 dm-card ${
                     plan.id === 'coach'
-                      ? 'border-teal-400 dark:border-teal-600/80 bg-teal-50/45 dark:bg-[#0f2228]'
-                      : isHighlighted
-                      ? 'border-teal-200 dark:border-teal-800/70 bg-white dm-card'
-                      : 'border-slate-200 bg-white dm-card'
+                      ? 'lg-featured-card'
+                      : ''
                   }`}
                 >
                   <div className="space-y-4">

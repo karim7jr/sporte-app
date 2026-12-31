@@ -630,6 +630,36 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function normalizeTxRefKey(txRef) {
+      return txRef.trim().upper().replace('[^A-Z0-9]', '');
+    }
+
+    function paymentTxLockId(method, txRef) {
+      return method + '_' + normalizeTxRefKey(txRef);
+    }
+
+    function paymentTxLockPath(method, txRef) {
+      return /databases/$(database)/documents/payment_tx_locks/$(paymentTxLockId(method, txRef));
+    }
+
+    function isValidPaymentTxLock(data, lockId) {
+      return data.keys().hasAll(['lockId', 'method', 'txReferenceKey', 'requestId', 'uid', 'createdAt'])
+        && data.keys().hasOnly(['lockId', 'method', 'txReferenceKey', 'requestId', 'uid', 'createdAt'])
+        && data.lockId == lockId
+        && isValidId(data.lockId)
+        && data.method in ['binance', 'shamcash']
+        && data.txReferenceKey is string
+        && data.txReferenceKey.size() >= 4
+        && data.txReferenceKey.size() <= 80
+        && data.txReferenceKey.matches('^[A-Z0-9]+$')
+        && data.lockId == data.method + '_' + data.txReferenceKey
+        && data.requestId is string
+        && isValidId(data.requestId)
+        && data.uid is string
+        && isValidId(data.uid)
+        && data.createdAt is timestamp;
+    }
+
     function isValidPaymentRequest(data, requestId) {
       return data.keys().hasAll([
           'requestId', 'uid', 'userDisplayName', 'userEmail', 'planTier',
@@ -639,7 +669,8 @@ service cloud.firestore {
         && data.keys().hasOnly([
           'requestId', 'uid', 'userDisplayName', 'userEmail', 'planTier',
           'method', 'amountUsd', 'promoCode', 'txReference', 'senderContact',
-          'note', 'status', 'adminNote', 'receiptId', 'createdAt', 'updatedAt'
+          'note', 'status', 'adminNote', 'receiptId', 'createdAt', 'updatedAt',
+          'txLockId'
         ])
         && data.requestId == requestId
         && isValidId(data.requestId)
@@ -665,6 +696,11 @@ service cloud.firestore {
         && data.txReference is string
         && data.txReference.size() >= 4
         && data.txReference.size() <= 80
+        && (!('txLockId' in data) || (
+          data.txLockId is string
+          && isValidId(data.txLockId)
+          && data.txLockId == paymentTxLockId(data.method, data.txReference)
+        ))
         && data.senderContact is string
         && data.senderContact.size() >= 2
         && data.senderContact.size() <= 100
@@ -691,7 +727,15 @@ service cloud.firestore {
         && incoming().adminNote == ''
         && incoming().receiptId == ''
         && incoming().createdAt == request.time
-        && incoming().updatedAt == request.time;
+        && incoming().updatedAt == request.time
+        && 'txLockId' in incoming()
+        && normalizeTxRefKey(incoming().txReference).size() >= 4
+        && incoming().txLockId == paymentTxLockId(incoming().method, incoming().txReference)
+        && !exists(paymentTxLockPath(incoming().method, incoming().txReference))
+        && existsAfter(paymentTxLockPath(incoming().method, incoming().txReference))
+        && getAfter(paymentTxLockPath(incoming().method, incoming().txReference)).data.requestId == requestId
+        && getAfter(paymentTxLockPath(incoming().method, incoming().txReference)).data.uid == request.auth.uid
+        && getAfter(paymentTxLockPath(incoming().method, incoming().txReference)).data.method == incoming().method;
       allow update: if isAdmin() && isValidId(requestId)
         && isValidPaymentRequest(incoming(), requestId)
         && existing().status == 'pending'
@@ -708,6 +752,37 @@ service cloud.firestore {
           isSignedIn() && isEmailVerified() && isValidId(requestId)
           && existing().uid == request.auth.uid
           && existing().status == 'pending'
+          && (
+            !exists(paymentTxLockPath(existing().method, existing().txReference))
+            || !existsAfter(paymentTxLockPath(existing().method, existing().txReference))
+          )
+        );
+    }
+
+    match /payment_tx_locks/{lockId} {
+      allow get, list: if isAdmin();
+      allow create: if isSignedIn() && isEmailVerified() && isValidId(lockId)
+        && isValidPaymentTxLock(incoming(), lockId)
+        && incoming().uid == request.auth.uid
+        && incoming().createdAt == request.time
+        && !exists(/databases/$(database)/documents/payment_requests/$(incoming().requestId))
+        && existsAfter(/databases/$(database)/documents/payment_requests/$(incoming().requestId))
+        && getAfter(/databases/$(database)/documents/payment_requests/$(incoming().requestId)).data.uid == request.auth.uid
+        && getAfter(/databases/$(database)/documents/payment_requests/$(incoming().requestId)).data.method == incoming().method
+        && getAfter(/databases/$(database)/documents/payment_requests/$(incoming().requestId)).data.status == 'pending'
+        && paymentTxLockId(
+          getAfter(/databases/$(database)/documents/payment_requests/$(incoming().requestId)).data.method,
+          getAfter(/databases/$(database)/documents/payment_requests/$(incoming().requestId)).data.txReference
+        ) == lockId;
+      allow update: if false;
+      allow delete: if isAdmin()
+        || (
+          isSignedIn() && isEmailVerified() && isValidId(lockId)
+          && existing().uid == request.auth.uid
+          && exists(/databases/$(database)/documents/payment_requests/$(existing().requestId))
+          && get(/databases/$(database)/documents/payment_requests/$(existing().requestId)).data.uid == request.auth.uid
+          && get(/databases/$(database)/documents/payment_requests/$(existing().requestId)).data.status == 'pending'
+          && !existsAfter(/databases/$(database)/documents/payment_requests/$(existing().requestId))
         );
     }
 

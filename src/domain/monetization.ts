@@ -316,14 +316,23 @@ export async function fetchPaymentGatewayConfig(
           ? data.availableMethods
           : ['binance', 'shamcash', 'instant'],
         binance: {
-          configured: Boolean(apiPayId || apiWalletAddress),
+          configured:
+            typeof data.binance?.configured === 'boolean'
+              ? (data.binance.configured || Boolean(resolved.binance.payId || resolved.binance.walletAddress)) &&
+                Boolean(apiPayId || apiWalletAddress) &&
+                Boolean(apiNetwork)
+              : Boolean((apiPayId || apiWalletAddress) && apiNetwork),
           payId: apiPayId,
           walletAddress: apiWalletAddress,
           network: apiNetwork,
           note: apiBinanceNote,
         },
         shamcash: {
-          configured: Boolean(apiShamAccount),
+          configured:
+            typeof data.shamcash?.configured === 'boolean'
+              ? (data.shamcash.configured || Boolean(resolved.shamcash.accountNumber)) &&
+                Boolean(apiShamAccount && apiShamName)
+              : Boolean(apiShamAccount && apiShamName),
           accountNumber: apiShamAccount,
           accountName: apiShamName,
           note: apiShamNote,
@@ -457,9 +466,20 @@ export async function cancelSubscriptionOnServer(): Promise<void> {
   clearPaymentGatewayConfigCache();
 }
 
-export async function cleanupAccountServerDocs(): Promise<void> {
+export async function cleanupAccountServerDocs(options?: {
+  requireAuthToken?: boolean;
+}): Promise<void> {
   const token = await getOptionalFirebaseIdToken();
-  if (!token) return;
+  if (!token) {
+    if (options?.requireAuthToken) {
+      throw new MonetizationApiError(
+        'Authentication required to clean up account server records.',
+        401,
+        'AUTH_REQUIRED'
+      );
+    }
+    return;
+  }
   const res = await fetch('/api/account/cleanup', {
     method: 'POST',
     headers: {

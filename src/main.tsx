@@ -7,6 +7,12 @@ type InitialRouteKind = 'website' | 'privacy' | 'delete-account' | 'app';
 
 function detectSavedLanguage(): 'ar' | 'en' {
   try {
+    const prefsRaw = localStorage.getItem('strength_fitness_ui_prefs_v1');
+    if (prefsRaw) {
+      const prefs = JSON.parse(prefsRaw) as { language?: unknown };
+      if (prefs?.language === 'en') return 'en';
+      if (prefs?.language === 'ar') return 'ar';
+    }
     const raw =
       localStorage.getItem('strength_fitness_app_data_v1') ||
       localStorage.getItem('qowafit_app_data_v1');

@@ -770,7 +770,6 @@ async function startServer() {
       if (cancelled.ok === false) {
         res.status(cancelled.status).json({
           errorCode: cancelled.errorCode,
-          ...(cancelled.missingEnvVar ? { missingEnvVar: cancelled.missingEnvVar } : {}),
           error: cancelled.error,
         });
         return;
