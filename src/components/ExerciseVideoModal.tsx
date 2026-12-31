@@ -2,11 +2,7 @@ import { lazy, Suspense, useEffect, useState } from 'react';
 import { Box, Layers, X } from 'lucide-react';
 import { getStrings } from '../domain/i18n';
 import { Exercise, Gender, Language } from '../domain/types';
-const LazyExercise3DViewer = lazy(() =>
-  import('./three/Exercise3DViewer').then((m) => ({
-    default: m.Exercise3DViewer,
-  }))
-);
+import { ExercisePhotoViewer } from './ExercisePhotoViewer';
 
 const LazyPhotorealStretchCanvas = lazy(() =>
   import('./three/PhotorealStretchCanvas').then((m) => ({
@@ -145,20 +141,12 @@ export function ExerciseVideoModal({
               />
             </Suspense>
           ) : (
-            <Suspense
-              fallback={
-                <div className="w-full aspect-[4/3] sm:aspect-video min-h-[300px] rounded-xl bg-[#12181B] border border-neutral-800 flex items-center justify-center">
-                  <Box className="w-8 h-8 text-teal-400" />
-                </div>
-              }
-            >
-              <LazyExercise3DViewer
-                key={exercise.id}
-                exercise={exercise}
-                lang={lang}
-                defaultGender={defaultGender}
-              />
-            </Suspense>
+            <ExercisePhotoViewer
+              key={exercise.id}
+              exercise={exercise}
+              lang={lang}
+              defaultGender={defaultGender}
+            />
           )}
 
           <div className="space-y-1.5">

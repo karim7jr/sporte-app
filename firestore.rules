@@ -746,7 +746,12 @@ service cloud.firestore {
         && incoming().status in ['approved', 'rejected']
         && incoming().diff(existing()).affectedKeys().hasOnly([
           'status', 'adminNote', 'receiptId', 'updatedAt'
-        ]);
+        ])
+        && (
+          incoming().status != 'rejected'
+          || !existsAfter(paymentTxLockPath(existing().method, existing().txReference))
+          || getAfter(paymentTxLockPath(existing().method, existing().txReference)).data.requestId != requestId
+        );
       allow delete: if isAdmin()
         || (
           isSignedIn() && isEmailVerified() && isValidId(requestId)

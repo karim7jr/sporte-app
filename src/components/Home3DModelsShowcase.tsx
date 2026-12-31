@@ -1,15 +1,9 @@
-import { Suspense, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Box, Maximize2 } from 'lucide-react';
 import { EXERCISE_CATALOG } from '../domain/exerciseCatalog';
 import { getStrings } from '../domain/i18n';
 import { Exercise, Gender, Language, MuscleGroup } from '../domain/types';
-import { lazyWithRetry } from '../utils/lazyWithRetry';
-
-const LazyExercise3DViewer = lazyWithRetry(() =>
-  import('./three/Exercise3DViewer').then((m) => ({
-    default: m.Exercise3DViewer,
-  }))
-);
+import { ExercisePhotoViewer } from './ExercisePhotoViewer';
 
 interface Home3DModelsShowcaseProps {
   lang: Language;
@@ -121,21 +115,13 @@ export function Home3DModelsShowcase({
           </div>
         </div>
 
-        <Suspense
-          fallback={
-            <div className="h-[340px] sm:h-[400px] w-full bg-[#12181B] animate-pulse flex items-center justify-center text-xs text-slate-400">
-              {lang === 'ar'
-                ? 'جاري تجهيز المجسم ثلاثي الأبعاد...'
-                : 'Loading 3D athletic model...'}
-            </div>
-          }
-        >
-          <LazyExercise3DViewer
-            exercise={activeExercise}
-            lang={lang}
-            defaultGender={defaultGender}
-          />
-        </Suspense>
+        <ExercisePhotoViewer
+          key={activeExercise.id}
+          exercise={activeExercise}
+          lang={lang}
+          defaultGender={defaultGender}
+          showCues
+        />
       </div>
 
       {/* Muscle Filter Bar */}

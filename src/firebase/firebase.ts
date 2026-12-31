@@ -14,7 +14,7 @@ function createFirestoreInstance(): Firestore {
     return initializeFirestore(
       app,
       {
-        experimentalForceLongPolling: true,
+        experimentalAutoDetectLongPolling: true,
         ignoreUndefinedProperties: true,
         localCache: memoryLocalCache(),
       },
@@ -93,7 +93,7 @@ async function testConnection() {
     const firstMsg =
       firstError instanceof Error ? firstError.message.toLowerCase() : '';
     if (firstMsg.includes('client is offline') || firstMsg.includes('unavailable')) {
-      await new Promise((resolve) => setTimeout(resolve, 1500));
+      await new Promise((resolve) => setTimeout(resolve, 3000));
       if (typeof navigator !== 'undefined' && !navigator.onLine) {
         return;
       }
