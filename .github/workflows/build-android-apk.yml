@@ -13,6 +13,7 @@ on:
       - 'index.html'
       - 'package.json'
       - 'api/_lib/backendCore.ts'
+      - '.github/workflows/build-android-apk.yml'
 
 permissions:
   contents: write
@@ -22,7 +23,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Set up JDK 17
         uses: actions/setup-java@v5
@@ -102,29 +103,58 @@ jobs:
         working-directory: android-apk
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_ALIAS_SECRET: ${{ secrets.KEYSTORE_ALIAS }}
           KEYSTORE_ALIAS: ${{ secrets.KEYSTORE_ALIAS || 'strengthfitness' }}
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           KEYSTORE_FILE="${PWD}/strength-fitness-release.keystore"
           echo "KEYSTORE_PATH=${KEYSTORE_FILE}" >> "$GITHUB_ENV"
-          echo "KEYSTORE_ALIAS=${KEYSTORE_ALIAS}" >> "$GITHUB_ENV"
           if [ -n "${ANDROID_KEYSTORE_BASE64}" ]; then
-            if [ -z "${KEYSTORE_PASSWORD}" ] || [ -z "${KEY_PASSWORD}" ]; then
-              echo "Error: KEYSTORE_PASSWORD and KEY_PASSWORD secrets are required when ANDROID_KEYSTORE_BASE64 is configured."
+            if [ -z "${KEYSTORE_PASSWORD}" ]; then
+              echo "::error::KEYSTORE_PASSWORD secret is missing. Add KEYSTORE_PASSWORD in GitHub Repo Settings -> Secrets and variables -> Actions."
               exit 1
             fi
-            printf '%s' "${ANDROID_KEYSTORE_BASE64}" | tr -d '[:space:]' | base64 --decode > "${KEYSTORE_FILE}"
+            if [ -z "${KEY_PASSWORD}" ]; then
+              echo "::warning::KEY_PASSWORD secret not set — defaulting KEY_PASSWORD to KEYSTORE_PASSWORD."
+              KEY_PASSWORD="${KEYSTORE_PASSWORD}"
+              echo "::add-mask::${KEY_PASSWORD}"
+              echo "KEY_PASSWORD=${KEY_PASSWORD}" >> "$GITHUB_ENV"
+            fi
+            CLEAN_B64=$(printf '%s' "${ANDROID_KEYSTORE_BASE64}" | tr -d '[:space:]' | sed 's/^"//; s/"$//; s/^'"'"'//; s/'"'"'$//')
+            if ! printf '%s' "${CLEAN_B64}" | base64 --decode > "${KEYSTORE_FILE}" 2>/tmp/b64_err.txt; then
+              echo "::error::ANDROID_KEYSTORE_BASE64 is not valid Base64 ($(head -n1 /tmp/b64_err.txt)). Re-encode the .keystore file using 'base64 -w 0 <file>' (or PowerShell [Convert]::ToBase64String) and update the secret."
+              rm -f /tmp/b64_err.txt
+              exit 1
+            fi
+            rm -f /tmp/b64_err.txt
             if [ ! -s "${KEYSTORE_FILE}" ]; then
-              echo "Error: Decoded keystore file is empty. Verify ANDROID_KEYSTORE_BASE64 secret."
+              echo "::error::Decoded keystore file is empty. Verify ANDROID_KEYSTORE_BASE64 secret."
               exit 1
             fi
-            keytool -list -keystore "${KEYSTORE_FILE}" -alias "${KEYSTORE_ALIAS}" -storepass "${KEYSTORE_PASSWORD}" >/dev/null
+            if ! KEYTOOL_OUT=$(keytool -list -keystore "${KEYSTORE_FILE}" -storepass "${KEYSTORE_PASSWORD}" 2>&1); then
+              echo "::error::Failed to open keystore with KEYSTORE_PASSWORD. Verify KEYSTORE_PASSWORD matches ANDROID_KEYSTORE_BASE64 and the file is a valid JKS/PKCS12 keystore."
+              echo "${KEYTOOL_OUT}"
+              exit 1
+            fi
+            if ! keytool -list -keystore "${KEYSTORE_FILE}" -alias "${KEYSTORE_ALIAS}" -storepass "${KEYSTORE_PASSWORD}" >/dev/null 2>&1; then
+              FOUND_ALIAS=$(printf '%s\n' "${KEYTOOL_OUT}" | awk -F',' '/PrivateKeyEntry/{gsub(/^[[:space:]]+|[[:space:]]+$/, "", $1); print $1; exit}')
+              if [ -z "${KEYSTORE_ALIAS_SECRET}" ] && [ -n "${FOUND_ALIAS}" ]; then
+                echo "::warning::Default alias '${KEYSTORE_ALIAS}' not found; auto-detected keystore alias '${FOUND_ALIAS}'."
+                KEYSTORE_ALIAS="${FOUND_ALIAS}"
+              else
+                ALL_ALIASES=$(printf '%s\n' "${KEYTOOL_OUT}" | awk -F',' '/Entry/{gsub(/^[[:space:]]+|[[:space:]]+$/, "", $1); print $1}' | paste -sd ', ' -)
+                echo "::error::Alias '${KEYSTORE_ALIAS}' not found in keystore. Available alias(es): ${ALL_ALIASES:-none}. Update KEYSTORE_ALIAS secret to match."
+                exit 1
+              fi
+            fi
+            echo "KEYSTORE_ALIAS=${KEYSTORE_ALIAS}" >> "$GITHUB_ENV"
             echo "Using release keystore from GitHub Secret ANDROID_KEYSTORE_BASE64 (alias: ${KEYSTORE_ALIAS})."
           else
             echo "::warning::ANDROID_KEYSTORE_BASE64 secret not set — generating an ephemeral keystore suitable only for testing, NOT Google Play updates."
             EPHEMERAL_PASS=$(openssl rand -hex 16)
             echo "::add-mask::${EPHEMERAL_PASS}"
+            echo "KEYSTORE_ALIAS=${KEYSTORE_ALIAS}" >> "$GITHUB_ENV"
             echo "KEYSTORE_PASSWORD=${EPHEMERAL_PASS}" >> "$GITHUB_ENV"
             echo "KEY_PASSWORD=${EPHEMERAL_PASS}" >> "$GITHUB_ENV"
             keytool -genkeypair -v \
@@ -217,14 +247,14 @@ jobs:
           echo "- **Next Step:** Upload \`Strength-and-fitness-PlayStore.aab\` to Google Play Console, copy the **App Signing SHA-256** from Play Console -> App integrity, and add it to \`ANDROID_SHA256_FINGERPRINTS\` / \`public/.well-known/assetlinks.json\`." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload Google Play App Bundle (.aab) artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: Strength-and-fitness-PlayStore-AAB
           path: android-apk/Strength-and-fitness-PlayStore.aab
           retention-days: 90
 
       - name: Upload Strength-and-fitness.apk artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: Strength-and-fitness-Android-APK
           path: android-apk/Strength-and-fitness.apk

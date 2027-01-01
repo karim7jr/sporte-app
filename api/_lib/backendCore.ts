@@ -555,6 +555,148 @@ function findHostedApkPath(rootDir: string): string | null {
   return null;
 }
 
+interface ResolvedApkAsset {
+  available: boolean;
+  url: string | null;
+  sizeBytes: number | null;
+  version: string | null;
+}
+
+const REMOTE_APK_CACHE_TTL_MS = 5 * 60 * 1000;
+const REMOTE_APK_PROBE_TIMEOUT_MS = 4000;
+let remoteApkCache: { key: string; expiresAt: number; asset: ResolvedApkAsset } | null = null;
+
+function extractVersionFromApkUrl(url: string): string | null {
+  const match =
+    url.match(/\/releases\/download\/v(\d+\.\d+\.\d+)\//i) ??
+    url.match(/\/v(\d+\.\d+\.\d+)\//i);
+  return match?.[1] ?? null;
+}
+
+async function probeRemoteApkUrl(url: string): Promise<{ ok: boolean; sizeBytes: number | null }> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), REMOTE_APK_PROBE_TIMEOUT_MS);
+  try {
+    const res = await fetch(url, {
+      method: 'HEAD',
+      redirect: 'follow',
+      signal: controller.signal,
+      headers: { 'User-Agent': 'strength-fitness-apk-check' },
+    });
+    if (!res.ok) {
+      return { ok: false, sizeBytes: null };
+    }
+    const rawLen = res.headers.get('content-length');
+    const parsed = rawLen ? Number.parseInt(rawLen, 10) : Number.NaN;
+    return {
+      ok: true,
+      sizeBytes: Number.isFinite(parsed) && parsed > 0 ? parsed : null,
+    };
+  } catch {
+    return { ok: false, sizeBytes: null };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function fetchLatestGitHubReleaseApk(repoUrl: string): Promise<ResolvedApkAsset | null> {
+  const match = repoUrl.match(/github\.com\/([^/]+)\/([^/]+)\/releases\//i);
+  if (!match) return null;
+  const [, owner, repo] = match;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), REMOTE_APK_PROBE_TIMEOUT_MS);
+  try {
+    const res = await fetch(`https://api.github.com/repos/${owner}/${repo}/releases/latest`, {
+      signal: controller.signal,
+      headers: {
+        'User-Agent': 'strength-fitness-apk-check',
+        Accept: 'application/vnd.github+json',
+      },
+    });
+    if (!res.ok) return null;
+    const data = (await res.json()) as {
+      tag_name?: unknown;
+      assets?: Array<{ name?: unknown; browser_download_url?: unknown; size?: unknown }>;
+    };
+    const apkAsset = (data.assets ?? []).find(
+      (a) =>
+        typeof a.name === 'string' &&
+        a.name.toLowerCase().endsWith('.apk') &&
+        typeof a.browser_download_url === 'string' &&
+        a.browser_download_url.startsWith('https://')
+    );
+    if (!apkAsset || typeof apkAsset.browser_download_url !== 'string') {
+      return null;
+    }
+    const tagVersion =
+      typeof data.tag_name === 'string' ? data.tag_name.trim().replace(/^v/i, '') : null;
+    const size =
+      typeof apkAsset.size === 'number' && Number.isFinite(apkAsset.size) && apkAsset.size > 0
+        ? apkAsset.size
+        : null;
+    return {
+      available: true,
+      url: apkAsset.browser_download_url,
+      sizeBytes: size,
+      version: tagVersion || extractVersionFromApkUrl(apkAsset.browser_download_url),
+    };
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function resolveVerifiedApkAsset(rootDir = process.cwd()): Promise<ResolvedApkAsset> {
+  const targetPath = findHostedApkPath(rootDir);
+  if (targetPath) {
+    let sizeBytes: number | null = null;
+    try {
+      sizeBytes = fs.statSync(targetPath).size;
+    } catch {
+      sizeBytes = null;
+    }
+    return {
+      available: true,
+      url: '/downloads/Strength-and-fitness.apk',
+      sizeBytes,
+      version: APP_VERSION,
+    };
+  }
+
+  const candidateUrl = getConfiguredEnvApkUrl() || DEFAULT_ANDROID_APK_URL;
+  const now = Date.now();
+  if (remoteApkCache && remoteApkCache.key === candidateUrl && remoteApkCache.expiresAt > now) {
+    return remoteApkCache.asset;
+  }
+
+  let resolved: ResolvedApkAsset;
+  const probe = await probeRemoteApkUrl(candidateUrl);
+  if (probe.ok) {
+    resolved = {
+      available: true,
+      url: candidateUrl,
+      sizeBytes: probe.sizeBytes,
+      version: extractVersionFromApkUrl(candidateUrl) ?? DEFAULT_ANDROID_APK_VERSION,
+    };
+  } else {
+    const latest = await fetchLatestGitHubReleaseApk(candidateUrl);
+    resolved = latest ?? {
+      available: false,
+      url: null,
+      sizeBytes: null,
+      version: null,
+    };
+  }
+
+  remoteApkCache = {
+    key: candidateUrl,
+    expiresAt: now + REMOTE_APK_CACHE_TTL_MS,
+    asset: resolved,
+  };
+  return resolved;
+}
+
 export function getApkStatusPayload(rootDir = process.cwd()) {
   const envApkUrl = getConfiguredEnvApkUrl();
   const targetPath = findHostedApkPath(rootDir);
@@ -574,6 +716,16 @@ export function getApkStatusPayload(rootDir = process.cwd()) {
     available: Boolean(resolvedUrl),
     url: resolvedUrl || null,
     sizeBytes,
+  };
+}
+
+export async function getApkStatusPayloadAsync(rootDir = process.cwd()) {
+  const resolved = await resolveVerifiedApkAsset(rootDir);
+  return {
+    available: resolved.available,
+    url: resolved.url,
+    sizeBytes: resolved.sizeBytes,
+    version: resolved.version,
   };
 }
 
@@ -605,6 +757,21 @@ export function getAppVersionPayload(rootDir = process.cwd()) {
     apkUrl: resolvedUrl || null,
     apkVersion: apkAvailable ? apkVersion : null,
     apkSizeBytes,
+    highlights: APP_RELEASE_HIGHLIGHTS,
+  };
+}
+
+export async function getAppVersionPayloadAsync(rootDir = process.cwd()) {
+  const resolved = await resolveVerifiedApkAsset(rootDir);
+  return {
+    version: APP_VERSION,
+    buildCode: APP_BUILD_CODE,
+    releasedAt: APP_RELEASE_DATE,
+    appName: 'Strength and fitness',
+    apkAvailable: resolved.available,
+    apkUrl: resolved.url,
+    apkVersion: resolved.available ? resolved.version : null,
+    apkSizeBytes: resolved.sizeBytes,
     highlights: APP_RELEASE_HIGHLIGHTS,
   };
 }
@@ -1901,12 +2068,16 @@ export async function executeApiOperation(
     }
 
     case 'apk_status':
-      return { status: 200, body: getApkStatusPayload(ctx.rootDir) };
+      return {
+        status: 200,
+        body: await getApkStatusPayloadAsync(ctx.rootDir),
+        headers: { 'Cache-Control': 'no-store' },
+      };
 
     case 'app_version':
       return {
         status: 200,
-        body: getAppVersionPayload(ctx.rootDir),
+        body: await getAppVersionPayloadAsync(ctx.rootDir),
         headers: { 'Cache-Control': 'no-store' },
       };
 

@@ -36,7 +36,6 @@ import {
 } from 'lucide-react';
 import {
   DEFAULT_ANDROID_APK_URL,
-  isStaleApkUrl,
   resolveEffectiveApkUrl,
 } from '../domain/appVersion';
 import { getWebsiteStrings } from '../domain/i18nWebsite';
@@ -149,14 +148,10 @@ export function DownloadWebsitePage({
         if (
           cachedStatus?.available &&
           typeof cachedStatus.url === 'string' &&
-          cachedStatus.url &&
-          !isStaleApkUrl(cachedStatus.url)
+          cachedStatus.url
         ) {
           if (!cancelled) setApkUrl(cachedStatus.url);
           return;
-        }
-        if (cachedStatus && isStaleApkUrl(cachedStatus.url)) {
-          invalidateCache(APK_STATUS_CACHE_KEY);
         }
       }
 
@@ -168,10 +163,14 @@ export function DownloadWebsitePage({
         const data = res.ok
           ? ((await res.json()) as { available?: boolean; url?: string | null } | null)
           : null;
-        const validUrl = resolveEffectiveApkUrl(data?.url, '');
-        if (!cancelled && data?.available && validUrl) {
-          setCached(APK_STATUS_CACHE_KEY, { ...data, url: validUrl }, APK_STATUS_TTL_MS);
-          setApkUrl(validUrl);
+        if (!cancelled && data?.available && typeof data.url === 'string' && data.url.trim()) {
+          const verifiedUrl = data.url.trim();
+          setCached(APK_STATUS_CACHE_KEY, { ...data, url: verifiedUrl }, APK_STATUS_TTL_MS);
+          setApkUrl(verifiedUrl);
+          return;
+        }
+        if (!cancelled && data && data.available === false) {
+          invalidateCache(APK_STATUS_CACHE_KEY);
           return;
         }
       } catch {
