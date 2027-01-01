@@ -111,7 +111,13 @@ jobs:
               echo "Error: KEYSTORE_PASSWORD and KEY_PASSWORD secrets are required when ANDROID_KEYSTORE_BASE64 is configured."
               exit 1
             fi
-            echo "${ANDROID_KEYSTORE_BASE64}" | base64 --decode > strength-fitness-release.keystore
+            printf '%s' "${ANDROID_KEYSTORE_BASE64}" | tr -d '[:space:]' | base64 --decode > strength-fitness-release.keystore
+            if [ ! -s strength-fitness-release.keystore ]; then
+              echo "Error: Decoded strength-fitness-release.keystore is empty. Verify ANDROID_KEYSTORE_BASE64 secret."
+              exit 1
+            fi
+            keytool -list -keystore strength-fitness-release.keystore -alias "${KEYSTORE_ALIAS}" -storepass "${KEYSTORE_PASSWORD}" >/dev/null
+            echo "Using release keystore from GitHub Secret ANDROID_KEYSTORE_BASE64 (alias: ${KEYSTORE_ALIAS})."
           else
             echo "::warning::ANDROID_KEYSTORE_BASE64 secret not set — generating an ephemeral keystore suitable only for testing, NOT Google Play updates."
             EPHEMERAL_PASS=$(openssl rand -hex 16)
@@ -160,23 +166,28 @@ jobs:
             }
             fs.writeFileSync(p, JSON.stringify(m, null, 2) + "\n");
           '
-          npx --yes @bubblewrap/cli build --skipPwaValidation < /dev/null
+          set +o pipefail
+          yes | npx --yes @bubblewrap/cli update --skipVersionUpgrade
+          yes | npx --yes @bubblewrap/cli build --skipPwaValidation
+          set -o pipefail
 
       - name: Stage Google Play AAB and APK outputs
         working-directory: android-apk
         run: |
           mkdir -p ../public/downloads
-          if [ -s app-release-bundle.aab ]; then
-            cp app-release-bundle.aab Strength-and-fitness-PlayStore.aab
+          AAB_FILE=$(find . -maxdepth 6 -type f \( -name "app-release-bundle.aab" -o -name "app-release.aab" \) | head -n1 || true)
+          if [ -n "${AAB_FILE}" ] && [ -s "${AAB_FILE}" ]; then
+            cp "${AAB_FILE}" Strength-and-fitness-PlayStore.aab
           else
-            echo "Error: app-release-bundle.aab was not produced or is empty."
+            echo "Error: release .aab was not produced or is empty."
             exit 1
           fi
-          if [ -s app-release-signed.apk ]; then
-            cp app-release-signed.apk Strength-and-fitness.apk
-            cp app-release-signed.apk ../public/downloads/Strength-and-fitness.apk
+          APK_FILE=$(find . -maxdepth 6 -type f \( -name "app-release-signed.apk" -o -name "app-release.apk" \) | head -n1 || true)
+          if [ -n "${APK_FILE}" ] && [ -s "${APK_FILE}" ]; then
+            cp "${APK_FILE}" Strength-and-fitness.apk
+            cp "${APK_FILE}" ../public/downloads/Strength-and-fitness.apk
           else
-            echo "Error: app-release-signed.apk was not produced or is empty."
+            echo "Error: signed release .apk was not produced or is empty."
             exit 1
           fi
           ls -lh Strength-and-fitness-PlayStore.aab Strength-and-fitness.apk
