@@ -4,4 +4,4 @@ Allow: /download
 Allow: /privacy-policy
 Allow: /delete-account
 
-Sitemap: https://strengthandfitness.app/sitemap.xml
+Sitemap: https://sporte-app.vercel.app/sitemap.xml
