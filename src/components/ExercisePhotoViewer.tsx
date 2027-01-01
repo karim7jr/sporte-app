@@ -28,9 +28,10 @@ export function ExercisePhotoViewer({
 }: ExercisePhotoViewerProps) {
   const demo = getExerciseDemoEntry(exercise.id);
   const photos = demo?.images ?? null;
-  const isStatic = Boolean(demo?.isStatic || (photos && photos.length === 1));
+  const frameCount = photos?.length ?? 0;
+  const isStatic = Boolean(demo?.isStatic || (photos && frameCount === 1));
 
-  const [frameIndex, setFrameIndex] = useState<0 | 1>(0);
+  const [frameIndex, setFrameIndex] = useState(0);
   const [isPlaying, setIsPlaying] = useState(true);
   const [speed, setSpeed] = useState<PlaybackSpeed>(1);
   const [hudExpanded, setHudExpanded] = useState(true);
@@ -45,12 +46,12 @@ export function ExercisePhotoViewer({
   }, [exercise.id]);
 
   useEffect(() => {
-    if (!photos || isStatic || !isPlaying || loadFailed) return;
+    if (!photos || isStatic || frameCount < 2 || !isPlaying || loadFailed) return;
     const id = window.setInterval(() => {
-      setFrameIndex((prev) => (prev === 0 ? 1 : 0));
+      setFrameIndex((prev) => (prev + 1) % frameCount);
     }, intervalMs);
     return () => window.clearInterval(id);
-  }, [photos, isStatic, isPlaying, loadFailed, intervalMs]);
+  }, [photos, isStatic, frameCount, isPlaying, loadFailed, intervalMs]);
 
   const handleReset = () => {
     setFrameIndex(0);
@@ -77,8 +78,8 @@ export function ExercisePhotoViewer({
           howToTitle: 'طريقة الأداء الصحيحة',
           noDemo: 'لا يتوفر عرض لهذا التمرين',
           altStatic: `${exercise.name.ar} — وضعية ثبات`,
-          altFrame: (step: number) =>
-            `${exercise.name.ar} — صورة ${step} من 2`,
+          altFrame: (step: number, total: number) =>
+            `${exercise.name.ar} — صورة ${step} من ${total}`,
         }
       : {
           play: 'Play',
@@ -94,8 +95,8 @@ export function ExercisePhotoViewer({
           howToTitle: 'How to perform',
           noDemo: 'No demonstration available',
           altStatic: `${exercise.name.en} — static hold`,
-          altFrame: (step: number) =>
-            `${exercise.name.en} — photo ${step} of 2`,
+          altFrame: (step: number, total: number) =>
+            `${exercise.name.en} — photo ${step} of ${total}`,
         };
 
   const cuesStrip = showCues ? (
@@ -177,7 +178,7 @@ export function ExercisePhotoViewer({
             <img
               key={src}
               src={src}
-              alt={labels.altFrame(idx + 1)}
+              alt={labels.altFrame(idx + 1, frameCount)}
               loading="lazy"
               decoding="async"
               onError={() => setLoadFailed(true)}
@@ -197,14 +198,24 @@ export function ExercisePhotoViewer({
             </div>
 
             <div className="hidden sm:inline-flex items-center gap-2 rounded-lg bg-[#12181B]/95 border border-slate-700/80 px-2.5 py-1.5 text-[11px] font-medium text-slate-200 tabular-nums">
-              <span>{frameIndex === 0 ? labels.phase1 : labels.phase2}</span>
+              <span>
+                {frameCount === 3
+                  ? ['Y', 'T', 'W'][frameIndex] ?? `${frameIndex + 1}`
+                  : frameIndex === 0
+                    ? labels.phase1
+                    : labels.phase2}
+              </span>
               <div className="w-10 h-1.5 rounded-full bg-slate-800 overflow-hidden">
                 <div
                   className="h-full bg-teal-400 transition-all duration-200"
-                  style={{ width: frameIndex === 0 ? '45%' : '100%' }}
+                  style={{
+                    width: `${Math.round(((frameIndex + 1) / frameCount) * 100)}%`,
+                  }}
                 />
               </div>
-              <span className="text-slate-400">{frameIndex + 1}/2</span>
+              <span className="text-slate-400">
+                {frameIndex + 1}/{frameCount}
+              </span>
             </div>
           </div>
         </div>
@@ -249,36 +260,32 @@ export function ExercisePhotoViewer({
 
               {/* Frame Step + Reset + Hide Controls */}
               <div className="flex items-center gap-1">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIsPlaying(false);
-                    setFrameIndex(0);
-                  }}
-                  aria-pressed={frameIndex === 0}
-                  className={`min-h-[40px] px-2.5 rounded-lg text-xs font-semibold transition-colors ${
-                    frameIndex === 0
-                      ? 'bg-teal-700/85 text-white border border-teal-500/70'
-                      : 'bg-[#171f23] text-slate-300 hover:bg-[#1e272c] border border-slate-800'
-                  }`}
-                >
-                  {labels.step1}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIsPlaying(false);
-                    setFrameIndex(1);
-                  }}
-                  aria-pressed={frameIndex === 1}
-                  className={`min-h-[40px] px-2.5 rounded-lg text-xs font-semibold transition-colors ${
-                    frameIndex === 1
-                      ? 'bg-teal-700/85 text-white border border-teal-500/70'
-                      : 'bg-[#171f23] text-slate-300 hover:bg-[#1e272c] border border-slate-800'
-                  }`}
-                >
-                  {labels.step2}
-                </button>
+                {photos.map((_, idx) => {
+                  const stepLabel =
+                    frameCount === 3
+                      ? ['Y', 'T', 'W'][idx] ?? `${idx + 1}`
+                      : idx === 0
+                        ? labels.step1
+                        : labels.step2;
+                  return (
+                    <button
+                      key={idx}
+                      type="button"
+                      onClick={() => {
+                        setIsPlaying(false);
+                        setFrameIndex(idx);
+                      }}
+                      aria-pressed={frameIndex === idx}
+                      className={`min-h-[40px] px-2.5 rounded-lg text-xs font-semibold transition-colors ${
+                        frameIndex === idx
+                          ? 'bg-teal-700/85 text-white border border-teal-500/70'
+                          : 'bg-[#171f23] text-slate-300 hover:bg-[#1e272c] border border-slate-800'
+                      }`}
+                    >
+                      {stepLabel}
+                    </button>
+                  );
+                })}
 
                 <button
                   type="button"

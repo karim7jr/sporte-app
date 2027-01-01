@@ -7,7 +7,7 @@
  */
 export interface ExerciseDemoEntry {
   datasetId: string;
-  images: readonly [string] | readonly [string, string];
+  images: readonly string[];
   isStatic?: boolean;
 }
 
@@ -326,6 +326,82 @@ export const EXERCISE_DEMO_PHOTOS: Record<string, ExerciseDemoEntry> = {
       '/exercises/seated_forward_fold/1.webp',
     ],
   },
+  home_prone_ytw: {
+    datasetId: 'generated:prone_ytw',
+    images: [
+      '/exercises/home_prone_ytw/0.webp',
+      '/exercises/home_prone_ytw/1.webp',
+      '/exercises/home_prone_ytw/2.webp',
+    ],
+  },
+  home_reverse_lunge: {
+    datasetId: 'generated:reverse_lunge',
+    images: [
+      '/exercises/home_reverse_lunge/0.webp',
+      '/exercises/home_reverse_lunge/1.webp',
+    ],
+  },
+  home_pike_pushup: {
+    datasetId: 'generated:pike_pushup',
+    images: [
+      '/exercises/home_pike_pushup/0.webp',
+      '/exercises/home_pike_pushup/1.webp',
+    ],
+  },
+  home_jumping_jacks: {
+    datasetId: 'generated:jumping_jacks',
+    images: [
+      '/exercises/home_jumping_jacks/0.webp',
+      '/exercises/home_jumping_jacks/1.webp',
+    ],
+  },
+  home_burpees: {
+    datasetId: 'generated:burpees',
+    images: [
+      '/exercises/home_burpees/0.webp',
+      '/exercises/home_burpees/1.webp',
+    ],
+  },
+  home_sumo_squat: {
+    datasetId: 'generated:sumo_squat',
+    images: [
+      '/exercises/home_sumo_squat/0.webp',
+      '/exercises/home_sumo_squat/1.webp',
+    ],
+  },
+  rehab_bird_dog: {
+    datasetId: 'generated:bird_dog',
+    images: [
+      '/exercises/rehab_bird_dog/0.webp',
+      '/exercises/rehab_bird_dog/1.webp',
+    ],
+  },
+  rehab_wall_sit: {
+    datasetId: 'generated:wall_sit',
+    images: ['/exercises/rehab_wall_sit/0.webp'],
+    isStatic: true,
+  },
+  rehab_wall_pushup: {
+    datasetId: 'generated:wall_pushup',
+    images: [
+      '/exercises/rehab_wall_pushup/0.webp',
+      '/exercises/rehab_wall_pushup/1.webp',
+    ],
+  },
+  rehab_wall_angel: {
+    datasetId: 'generated:wall_angel',
+    images: [
+      '/exercises/rehab_wall_angel/0.webp',
+      '/exercises/rehab_wall_angel/1.webp',
+    ],
+  },
+  rehab_step_march: {
+    datasetId: 'generated:step_march',
+    images: [
+      '/exercises/rehab_step_march/0.webp',
+      '/exercises/rehab_step_march/1.webp',
+    ],
+  },
 };
 
 export function getExerciseDemoEntry(
@@ -336,6 +412,6 @@ export function getExerciseDemoEntry(
 
 export function getExerciseDemoPhotos(
   exerciseId: string
-): readonly [string] | readonly [string, string] | null {
+): readonly string[] | null {
   return EXERCISE_DEMO_PHOTOS[exerciseId]?.images ?? null;
 }
