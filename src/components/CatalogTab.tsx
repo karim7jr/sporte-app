@@ -5,6 +5,7 @@ import {
   WORKOUT_TEMPLATES,
   WorkoutTemplate,
 } from '../domain/exerciseCatalog';
+import { getExerciseDemoEntry } from '../domain/exerciseDemoPhotos';
 import { getStrings } from '../domain/i18n';
 import { Exercise, Language, MuscleGroup, PlanTier } from '../domain/types';
 import { useDebouncedValue } from '../hooks/useDebouncedValue';
@@ -61,6 +62,11 @@ export function CatalogTab({
     []
   );
 
+  const gymTemplates = useMemo(
+    () => WORKOUT_TEMPLATES.filter((tpl) => tpl.category === 'gym'),
+    []
+  );
+
   const seatedFoldExercise = useMemo(
     () => EXERCISE_CATALOG.find((ex) => ex.id === 'seated_forward_fold'),
     []
@@ -88,6 +94,10 @@ export function CatalogTab({
 
   const showHomeRoutines =
     envFilter === 'home' ||
+    (envFilter === 'all' && !debouncedQuery.trim() && selectedMuscle === 'all');
+
+  const showGymRoutines =
+    envFilter === 'gym' ||
     (envFilter === 'all' && !debouncedQuery.trim() && selectedMuscle === 'all');
 
   const showMobilitySpotlight =
@@ -225,6 +235,72 @@ export function CatalogTab({
         </section>
       )}
 
+      {/* Gym Equipment Split Workout Routines */}
+      {showGymRoutines && onStartHomeTemplate && (
+        <section className="rounded-2xl border border-slate-200/90 dark:border-[#2a384f] bg-slate-50/70 dark:bg-[#111926] p-5 space-y-4">
+          <div>
+            <div className="flex items-center gap-2 text-base font-semibold text-slate-900 dark:text-slate-100">
+              <Dumbbell className="w-4 h-4 text-teal-600 dark:text-teal-400 shrink-0" />
+              <h3>{t.gymSectionTitle}</h3>
+            </div>
+            <p className="mt-1 text-xs sm:text-sm text-slate-600 dark:text-slate-300">
+              {t.gymSectionSubtitle}
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+            {gymTemplates.map((tpl) => {
+              const tplExercises = tpl.exerciseIds
+                .map((exId) => EXERCISE_CATALOG.find((e) => e.id === exId))
+                .filter((e): e is Exercise => Boolean(e));
+              return (
+                <div
+                  key={tpl.id}
+                  className="card-hover rounded-xl border border-slate-200 bg-white dm-card p-4 flex flex-col justify-between gap-3"
+                >
+                  <div className="space-y-2">
+                    <div>
+                      <h4 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                        {tpl.title[lang]}
+                      </h4>
+                      <p className="mt-1 text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+                        {tpl.subtitle[lang]} · {tpl.durationMinutes}{' '}
+                        {workoutT.minutesSuffix}
+                      </p>
+                    </div>
+                    {tplExercises.length > 0 && (
+                      <div className="flex flex-wrap gap-1.5">
+                        {tplExercises.map((ex) => (
+                          <button
+                            key={ex.id}
+                            type="button"
+                            onClick={() => onWatchVideo(ex)}
+                            className="min-h-[32px] px-2 py-1 rounded-lg border border-slate-200 bg-slate-50 dm-btn-secondary hover:border-teal-400 text-[11px] font-medium text-slate-700 dark:text-slate-200 inline-flex items-center gap-1 transition-colors"
+                          >
+                            <ImageIcon className="w-3 h-3 text-teal-600 dark:text-teal-400 shrink-0" />
+                            <span className="truncate max-w-[130px]">
+                              {ex.name[lang]}
+                            </span>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => onStartHomeTemplate(tpl)}
+                    className="pressable min-h-[44px] w-full px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 dark:bg-teal-700 dark:hover:bg-teal-600 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5"
+                  >
+                    <Play className="w-3.5 h-3.5 shrink-0" />
+                    <span>{t.startGymRoutineBtn}</span>
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
       {/* Flexibility & Posture Photo Spotlight */}
       {showMobilitySpotlight && seatedFoldExercise && (
         <section className="overflow-hidden rounded-2xl border border-slate-800/80 dark:border-[#253652] bg-gradient-to-br from-slate-950 via-[#0d1726] to-[#0f2529] text-white shadow-sm">
@@ -336,29 +412,51 @@ export function CatalogTab({
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
             {visibleExercises.map((exercise) => {
               const inSession = activeExerciseIds.includes(exercise.id);
+              const demo = getExerciseDemoEntry(exercise.id);
+              const previewSrc = demo?.images[0] ?? null;
               return (
                 <article
                   key={exercise.id}
-                  className="card-hover rounded-2xl border border-slate-200 bg-white dm-card p-5 flex flex-col justify-between gap-4"
+                  className="card-hover rounded-2xl border border-slate-200 bg-white dm-card overflow-hidden flex flex-col justify-between"
                 >
                   <div>
-                    <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">
-                      {exercise.name[lang]}
-                    </h3>
-                    <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                      {t.muscles[exercise.muscle]} · {t.equipment[exercise.equipment]} ·{' '}
-                      {t.targetRange(
-                        exercise.repRangeMin,
-                        exercise.repRangeMax,
-                        exercise.defaultSets
-                      )}
-                    </p>
-                    <p className="mt-3 text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
-                      {exercise.cues[lang]}
-                    </p>
+                    {previewSrc && (
+                      <button
+                        type="button"
+                        onClick={() => onWatchVideo(exercise)}
+                        aria-label={`${exercise.name[lang]} — ${t.watchVideo}`}
+                        className="group relative block w-full aspect-[16/10] bg-slate-950 overflow-hidden border-b border-slate-200/80 dark:border-slate-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
+                      >
+                        <img
+                          src={previewSrc}
+                          alt={exercise.name[lang]}
+                          loading="lazy"
+                          decoding="async"
+                          className="w-full h-full object-cover object-center transition-transform duration-300 group-hover:scale-[1.03]"
+                        />
+                        <span className="pointer-events-none absolute inset-0 bg-slate-950/0 group-hover:bg-slate-950/20 transition-colors" />
+                      </button>
+                    )}
+
+                    <div className="p-5 pb-0">
+                      <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">
+                        {exercise.name[lang]}
+                      </h3>
+                      <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                        {t.muscles[exercise.muscle]} · {t.equipment[exercise.equipment]} ·{' '}
+                        {t.targetRange(
+                          exercise.repRangeMin,
+                          exercise.repRangeMax,
+                          exercise.defaultSets
+                        )}
+                      </p>
+                      <p className="mt-3 text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+                        {exercise.cues[lang]}
+                      </p>
+                    </div>
                   </div>
 
-                  <div className="flex items-center gap-2">
+                  <div className="p-5 pt-4 flex items-center gap-2">
                     <button
                       type="button"
                       onClick={() => onWatchVideo(exercise)}
