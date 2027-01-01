@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Box, Check, Dumbbell, Home, Play, Plus, Search } from 'lucide-react';
+import { Check, Dumbbell, Home, Image as ImageIcon, Play, Plus, Search } from 'lucide-react';
 import {
   EXERCISE_CATALOG,
   WORKOUT_TEMPLATES,
@@ -201,7 +201,7 @@ export function CatalogTab({
                             onClick={() => onWatchVideo(ex)}
                             className="min-h-[32px] px-2 py-1 rounded-lg border border-slate-200 bg-slate-50 dm-btn-secondary hover:border-teal-400 text-[11px] font-medium text-slate-700 dark:text-slate-200 inline-flex items-center gap-1 transition-colors"
                           >
-                            <Box className="w-3 h-3 text-teal-600 dark:text-teal-400 shrink-0" />
+                            <ImageIcon className="w-3 h-3 text-teal-600 dark:text-teal-400 shrink-0" />
                             <span className="truncate max-w-[130px]">
                               {ex.name[lang]}
                             </span>
@@ -225,20 +225,19 @@ export function CatalogTab({
         </section>
       )}
 
-      {/* 3D Flexibility & Posture Spotlight */}
+      {/* Flexibility & Posture Photo Spotlight */}
       {showMobilitySpotlight && seatedFoldExercise && (
         <section className="overflow-hidden rounded-2xl border border-slate-800/80 dark:border-[#253652] bg-gradient-to-br from-slate-950 via-[#0d1726] to-[#0f2529] text-white shadow-sm">
           <div className="grid grid-cols-1 md:grid-cols-12 items-stretch">
             <div className="md:col-span-5 relative min-h-[190px] sm:min-h-[220px] bg-slate-950 overflow-hidden">
               {!spotlightImgFailed ? (
                 <img
-                  src="/seated-forward-fold-3d.jpg"
+                  src="/exercises/seated_forward_fold/1.webp"
                   alt={t.spotlightTitle}
-                  width={1200}
-                  height={900}
+                  width={640}
+                  height={427}
                   loading="lazy"
                   decoding="async"
-                  referrerPolicy="no-referrer"
                   onError={() => setSpotlightImgFailed(true)}
                   className="absolute inset-0 w-full h-full object-cover object-center"
                 />
@@ -247,7 +246,7 @@ export function CatalogTab({
                   aria-hidden="true"
                   className="absolute inset-0 bg-gradient-to-br from-slate-950 via-teal-950/70 to-slate-900 flex items-center justify-center"
                 >
-                  <Box className="w-10 h-10 text-teal-400/70" />
+                  <ImageIcon className="w-10 h-10 text-teal-400/70" />
                 </div>
               )}
               <div
@@ -259,7 +258,7 @@ export function CatalogTab({
             <div className="md:col-span-7 p-5 sm:p-6 flex flex-col justify-between gap-4">
               <div className="space-y-2">
                 <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-teal-300">
-                  <Box className="w-3.5 h-3.5 shrink-0" />
+                  <ImageIcon className="w-3.5 h-3.5 shrink-0" />
                   <span>{t.spotlightKicker}</span>
                 </span>
                 <h3 className="text-base sm:text-lg font-bold text-white [text-wrap:balance]">
@@ -276,7 +275,7 @@ export function CatalogTab({
                   onClick={() => onWatchVideo(seatedFoldExercise)}
                   className="pressable min-h-[44px] px-4 py-2 rounded-xl bg-teal-500 hover:bg-teal-400 text-slate-950 text-xs sm:text-sm font-bold inline-flex items-center gap-2 whitespace-nowrap"
                 >
-                  <Box className="w-4 h-4 shrink-0" />
+                  <ImageIcon className="w-4 h-4 shrink-0" />
                   <span>{t.spotlightPreviewBtn}</span>
                 </button>
                 <button
@@ -365,7 +364,7 @@ export function CatalogTab({
                       onClick={() => onWatchVideo(exercise)}
                       className="pressable min-h-[44px] px-3.5 py-2 rounded-xl border border-slate-200 bg-slate-50 dm-btn-secondary hover:bg-slate-100 text-slate-800 dark:text-slate-100 text-xs font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0"
                     >
-                      <Box className="w-4 h-4 text-teal-600 dark:text-teal-400" />
+                      <ImageIcon className="w-4 h-4 text-teal-600 dark:text-teal-400" />
                       <span>{t.watchVideo}</span>
                     </button>
 

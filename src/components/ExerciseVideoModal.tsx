@@ -1,17 +1,9 @@
-import { Suspense, useEffect, useState } from 'react';
-import { Box, Layers, X } from 'lucide-react';
+import { useEffect } from 'react';
+import { X } from 'lucide-react';
+import { getExerciseDemoEntry } from '../domain/exerciseDemoPhotos';
 import { getStrings } from '../domain/i18n';
 import { Exercise, Gender, Language } from '../domain/types';
-import { lazyWithRetry } from '../utils/lazyWithRetry';
 import { ExercisePhotoViewer } from './ExercisePhotoViewer';
-
-const LazyPhotorealStretchCanvas = lazyWithRetry(() =>
-  import('./three/PhotorealStretchCanvas').then((m) => ({
-    default: m.PhotorealStretchCanvas,
-  }))
-);
-
-type ViewerMode = 'unified' | 'pose_studio';
 
 interface ExerciseVideoModalProps {
   exercise: Exercise | null;
@@ -23,16 +15,8 @@ interface ExerciseVideoModalProps {
 export function ExerciseVideoModal({
   exercise,
   lang,
-  defaultGender = Gender.MALE,
   onClose,
 }: ExerciseVideoModalProps) {
-  const supportsPoseStudio = exercise?.id === 'seated_forward_fold';
-  const [viewerMode, setViewerMode] = useState<ViewerMode>('unified');
-
-  useEffect(() => {
-    setViewerMode('unified');
-  }, [exercise?.id]);
-
   useEffect(() => {
     if (!exercise) return;
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -47,7 +31,7 @@ export function ExerciseVideoModal({
   if (!exercise) return null;
 
   const t = getStrings(lang).catalog;
-  const activeMode: ViewerMode = supportsPoseStudio ? viewerMode : 'unified';
+  const hasDemo = Boolean(getExerciseDemoEntry(exercise.id));
 
   return (
     <div
@@ -66,9 +50,7 @@ export function ExerciseVideoModal({
         <div className="px-5 pt-4 pb-3 border-b border-slate-100 dm-divider flex items-start justify-between gap-4">
           <div className="min-w-0">
             <p className="text-xs font-medium text-teal-700 dark:text-teal-400">
-              {activeMode === 'pose_studio'
-                ? t.viewerStudioSubtitle
-                : t.videoModalSubtitle}
+              {t.videoModalSubtitle}
             </p>
             <h3
               id="exercise-video-title"
@@ -97,67 +79,22 @@ export function ExerciseVideoModal({
         </div>
 
         <div className="p-4 sm:p-5 space-y-4 overflow-y-auto">
-          {supportsPoseStudio && (
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setViewerMode('unified')}
-                className={`min-h-[42px] px-3.5 py-2 rounded-xl text-xs font-semibold inline-flex items-center gap-2 transition-colors ${
-                  activeMode === 'unified'
-                    ? 'bg-teal-700 text-white shadow-sm'
-                    : 'bg-slate-100 dark:bg-slate-800/80 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700'
-                }`}
-              >
-                <Layers className="w-4 h-4 shrink-0" />
-                <span>{t.viewerAnatomyBtn}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setViewerMode('pose_studio')}
-                className={`min-h-[42px] px-3.5 py-2 rounded-xl text-xs font-semibold inline-flex items-center gap-2 transition-colors ${
-                  activeMode === 'pose_studio'
-                    ? 'bg-teal-700 text-white shadow-sm'
-                    : 'bg-slate-100 dark:bg-slate-800/80 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700'
-                }`}
-              >
-                <Box className="w-4 h-4 shrink-0" />
-                <span>{t.viewerPhotorealBtn}</span>
-              </button>
+          <ExercisePhotoViewer
+            key={exercise.id}
+            exercise={exercise}
+            lang={lang}
+          />
+
+          {hasDemo && (
+            <div className="space-y-1.5">
+              <h4 className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+                {t.cuesTitle}
+              </h4>
+              <p className="text-sm text-slate-700 dark:text-slate-200 leading-relaxed">
+                {exercise.cues[lang]}
+              </p>
             </div>
           )}
-
-          {activeMode === 'pose_studio' ? (
-            <Suspense
-              fallback={
-                <div className="w-full aspect-[4/3] sm:aspect-video min-h-[300px] rounded-xl bg-[#12181B] border border-neutral-800 flex items-center justify-center">
-                  <Box className="w-8 h-8 text-teal-400" />
-                </div>
-              }
-            >
-              <LazyPhotorealStretchCanvas
-                key={`${exercise.id}-photoreal`}
-                lang={lang}
-                defaultGender={defaultGender}
-                initialPose="fold"
-              />
-            </Suspense>
-          ) : (
-            <ExercisePhotoViewer
-              key={exercise.id}
-              exercise={exercise}
-              lang={lang}
-              defaultGender={defaultGender}
-            />
-          )}
-
-          <div className="space-y-1.5">
-            <h4 className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-              {t.cuesTitle}
-            </h4>
-            <p className="text-sm text-slate-700 dark:text-slate-200 leading-relaxed">
-              {exercise.cues[lang]}
-            </p>
-          </div>
 
           <div className="pt-2 border-t border-slate-100 dm-divider flex items-center justify-end gap-3">
             <button

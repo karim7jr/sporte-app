@@ -41,10 +41,10 @@ export const AR_WEBSITE = {
   heroTitle: 'Strength and fitness — دليلك الشامل للتمرين بالمنزل والجيم والتغذية والركض',
   heroSubtitle:
     'تمارين الجيم والمنزل، برامج التنحيف وتأهيل الديسك والمرونة العميقة بمجسم 3D تفاعلي، 41 وصفة صحية، تتبع الركض GPS، وأكواد اشتراك مجاني 100%.',
-  heroShowcaseAlt: 'مجسم ثلاثي الأبعاد لوضعية الانحناء الأمامي العميق بالجلوس وإطالة الظهر والأوتار بإضاءة استوديو احترافية',
-  heroShowcaseKicker: 'عرض 3D للمرونة والتشريح الحركي',
+  heroShowcaseAlt: 'صورة توضيحية حقيقية لوضعية الانحناء الأمامي العميق بالجلوس وإطالة الظهر والأوتار',
+  heroShowcaseKicker: 'صور توضيحية للمرونة والأداء',
   heroShowcaseTitle: 'الانحناء الأمامي العميق بالجلوس',
-  heroShowcaseCta: 'تشغيل المجسم 3D',
+  heroShowcaseCta: 'عرض صور التمرين',
   heroShowcaseLiveCta: 'معاينة 3D تفاعلية مباشرة',
   heroShowcasePosterCta: 'عرض الصورة',
   heroShowcaseExpandCta: 'شاشة كاملة',

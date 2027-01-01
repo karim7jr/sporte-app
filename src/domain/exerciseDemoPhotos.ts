@@ -7,7 +7,8 @@
  */
 export interface ExerciseDemoEntry {
   datasetId: string;
-  images: readonly [string, string];
+  images: readonly [string] | readonly [string, string];
+  isStatic?: boolean;
 }
 
 export const EXERCISE_DEMO_PHOTOS: Record<string, ExerciseDemoEntry> = {
@@ -136,7 +137,8 @@ export const EXERCISE_DEMO_PHOTOS: Record<string, ExerciseDemoEntry> = {
   },
   home_plank: {
     datasetId: 'Plank',
-    images: ['/exercises/home_plank/0.webp', '/exercises/home_plank/1.webp'],
+    images: ['/exercises/home_plank/1.webp'],
+    isStatic: true,
   },
   home_mountain_climbers: {
     datasetId: 'Mountain_Climbers',
@@ -317,10 +319,23 @@ export const EXERCISE_DEMO_PHOTOS: Record<string, ExerciseDemoEntry> = {
       '/exercises/ab_wheel_rollout/1.webp',
     ],
   },
+  seated_forward_fold: {
+    datasetId: 'Upper_Back-Leg_Grab',
+    images: [
+      '/exercises/seated_forward_fold/0.webp',
+      '/exercises/seated_forward_fold/1.webp',
+    ],
+  },
 };
+
+export function getExerciseDemoEntry(
+  exerciseId: string
+): ExerciseDemoEntry | null {
+  return EXERCISE_DEMO_PHOTOS[exerciseId] ?? null;
+}
 
 export function getExerciseDemoPhotos(
   exerciseId: string
-): readonly [string, string] | null {
+): readonly [string] | readonly [string, string] | null {
   return EXERCISE_DEMO_PHOTOS[exerciseId]?.images ?? null;
 }

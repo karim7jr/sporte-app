@@ -1,10 +1,9 @@
-import { Suspense, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Activity,
   ArrowUpRight,
   BarChart3,
   BookOpen,
-  Box,
   Calculator,
   Check,
   ChefHat,
@@ -20,6 +19,7 @@ import {
   Globe,
   Headphones,
   Home,
+  Image as ImageIcon,
   Maximize2,
   Moon,
   RefreshCw,
@@ -45,16 +45,8 @@ import { Gender, Language, ThemeMode } from '../domain/types';
 import { usePWAInstall } from '../hooks/usePWAInstall';
 import { getCached, invalidateCache, setCached } from '../storage/smartCache';
 
-import { lazyWithRetry } from '../utils/lazyWithRetry';
-
 const APK_STATUS_CACHE_KEY = 'apk_status_v3';
 const APK_STATUS_TTL_MS = 5 * 60 * 1000;
-
-const LazyPhotorealStretchCanvas = lazyWithRetry(() =>
-  import('./three/PhotorealStretchCanvas').then((m) => ({
-    default: m.PhotorealStretchCanvas,
-  }))
-);
 
 export type WebsiteAppSectionTarget =
   | 'today'
@@ -88,8 +80,6 @@ interface DownloadWebsitePageProps {
 export function DownloadWebsitePage({
   lang,
   theme,
-  defaultGender = Gender.MALE,
-  isModalOpen = false,
   onToggleLanguage,
   onToggleTheme,
   onOpenWebApp,
@@ -106,7 +96,6 @@ export function DownloadWebsitePage({
   const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
   const [coverFailed, setCoverFailed] = useState(false);
   const [showcaseFailed, setShowcaseFailed] = useState(false);
-  const [liveStudioActive, setLiveStudioActive] = useState(false);
   const [copied, setCopied] = useState(false);
   const copiedTimerRef = useRef<number | null>(null);
   const [showInstallGuide, setShowInstallGuide] = useState(false);
@@ -581,109 +570,54 @@ export function DownloadWebsitePage({
 
             <div className="lg:col-span-5 flex flex-col">
               <div className="relative flex-1 min-h-[280px] sm:min-h-[320px] rounded-2xl overflow-hidden border border-neutral-800 bg-[#0D0D0D] shadow-2xl flex flex-col">
-                {liveStudioActive && !isModalOpen ? (
-                  <>
-                    <div className="relative flex-1 min-h-[260px]">
-                      <Suspense
-                        fallback={
-                          <div className="w-full h-full min-h-[260px] bg-[#0D0D0D] flex items-center justify-center">
-                            <Box className="w-8 h-8 text-teal-400" />
-                          </div>
-                        }
-                      >
-                        <LazyPhotorealStretchCanvas
-                          lang={lang}
-                          defaultGender={defaultGender}
-                          initialPose="fold"
-                          compact
-                        />
-                      </Suspense>
-                    </div>
-                    <div className="px-3 py-2 bg-[#0D0D0D] border-t border-neutral-800 flex items-center justify-between gap-2">
-                      <button
-                        type="button"
-                        onClick={() => setLiveStudioActive(false)}
-                        className="min-h-[38px] px-3 rounded-lg bg-[#17181c] hover:bg-[#22242a] border border-neutral-800 text-neutral-200 text-xs font-semibold transition-colors"
-                      >
-                        {w.heroShowcasePosterCta}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (onPreview3DExercise) {
-                            onPreview3DExercise();
-                          } else {
-                            openSectionInApp('catalog');
-                          }
-                        }}
-                        className="min-h-[38px] px-3 rounded-lg bg-teal-600 hover:bg-teal-500 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
-                      >
-                        <Maximize2 className="w-3.5 h-3.5 shrink-0" />
-                        <span>{w.heroShowcaseExpandCta}</span>
-                      </button>
-                    </div>
-                  </>
+                {!showcaseFailed ? (
+                  <img
+                    src="/exercises/seated_forward_fold/1.webp"
+                    alt={w.heroShowcaseAlt}
+                    width={640}
+                    height={427}
+                    loading="eager"
+                    decoding="async"
+                    onError={() => setShowcaseFailed(true)}
+                    className="absolute inset-0 w-full h-full object-cover object-center"
+                  />
                 ) : (
-                  <>
-                    {!showcaseFailed ? (
-                      <img
-                        src="/seated-forward-fold-3d.jpg"
-                        alt={w.heroShowcaseAlt}
-                        width={1200}
-                        height={900}
-                        loading="eager"
-                        decoding="async"
-                        referrerPolicy="no-referrer"
-                        onError={() => setShowcaseFailed(true)}
-                        className="absolute inset-0 w-full h-full object-cover object-center"
-                      />
-                    ) : (
-                      <div className="absolute inset-0 bg-gradient-to-br from-neutral-950 via-teal-950/60 to-neutral-900 flex items-center justify-center p-6">
-                        <Box className="w-12 h-12 text-teal-400" />
-                      </div>
-                    )}
-
-                    <div
-                      aria-hidden="true"
-                      className="absolute inset-0 bg-gradient-to-t from-[#0D0D0D] via-[#0D0D0D]/30 to-transparent"
-                    />
-
-                    <div className="relative z-10 flex-1 flex flex-col justify-end p-4 sm:p-5 gap-3">
-                      <div className="min-w-0">
-                        <p className="text-[11px] font-medium text-teal-300">
-                          {w.heroShowcaseKicker}
-                        </p>
-                        <p className="text-sm sm:text-base font-bold text-white truncate">
-                          {w.heroShowcaseTitle}
-                        </p>
-                      </div>
-                      <div className="flex flex-wrap items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() => setLiveStudioActive(true)}
-                          className="pressable lg-primary-glow min-h-[44px] px-3.5 py-2 rounded-xl bg-teal-500 hover:bg-teal-400 text-slate-950 text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
-                        >
-                          <Box className="w-4 h-4 shrink-0" />
-                          <span>{w.heroShowcaseLiveCta}</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            if (onPreview3DExercise) {
-                              onPreview3DExercise();
-                            } else {
-                              openSectionInApp('catalog');
-                            }
-                          }}
-                          className="pressable lg-glass-chip min-h-[44px] px-3.5 py-2 rounded-xl border text-white text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
-                        >
-                          <Maximize2 className="w-3.5 h-3.5 text-teal-300 shrink-0" />
-                          <span>{w.heroShowcaseExpandCta}</span>
-                        </button>
-                      </div>
-                    </div>
-                  </>
+                  <div className="absolute inset-0 bg-gradient-to-br from-neutral-950 via-teal-950/60 to-neutral-900 flex items-center justify-center p-6">
+                    <ImageIcon className="w-12 h-12 text-teal-400" />
+                  </div>
                 )}
+
+                <div
+                  aria-hidden="true"
+                  className="absolute inset-0 bg-gradient-to-t from-[#0D0D0D] via-[#0D0D0D]/30 to-transparent"
+                />
+
+                <div className="relative z-10 flex-1 flex flex-col justify-end p-4 sm:p-5 gap-3">
+                  <div className="min-w-0">
+                    <p className="text-[11px] font-medium text-teal-300">
+                      {w.heroShowcaseKicker}
+                    </p>
+                    <p className="text-sm sm:text-base font-bold text-white truncate">
+                      {w.heroShowcaseTitle}
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (onPreview3DExercise) {
+                          onPreview3DExercise();
+                        } else {
+                          openSectionInApp('catalog');
+                        }
+                      }}
+                      className="pressable lg-primary-glow min-h-[44px] px-3.5 py-2 rounded-xl bg-teal-500 hover:bg-teal-400 text-slate-950 text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
+                    >
+                      <Maximize2 className="w-4 h-4 shrink-0" />
+                      <span>{w.heroShowcaseCta}</span>
+                    </button>
+                  </div>
+                </div>
               </div>
             </div>
           </div>

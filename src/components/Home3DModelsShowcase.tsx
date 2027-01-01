@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Box, Maximize2 } from 'lucide-react';
+import { Image as ImageIcon, Maximize2 } from 'lucide-react';
 import { EXERCISE_CATALOG } from '../domain/exerciseCatalog';
 import { getStrings } from '../domain/i18n';
 import { Exercise, Gender, Language, MuscleGroup } from '../domain/types';
@@ -32,7 +32,6 @@ function isHomeNoEquipmentExercise(ex: Exercise): boolean {
 
 export function Home3DModelsShowcase({
   lang,
-  defaultGender = Gender.MALE,
   onExpandVideo,
 }: Home3DModelsShowcaseProps) {
   const catStrings = getStrings(lang).catalog;
@@ -59,15 +58,15 @@ export function Home3DModelsShowcase({
 
   const titleText =
     lang === 'ar'
-      ? 'مجسمات التمارين المنزلية (3D)'
-      : 'Home Workout 3D Models';
+      ? 'عرض التمارين المنزلية بالصور'
+      : 'Home Workout Photo Demonstrations';
   const subtitleText =
     lang === 'ar'
-      ? 'اضغط على أي تمرين منزلي لعرض المجسم الرياضي ثلاثي الأبعاد مباشرة هنا أو تكبيره بملء الشاشة.'
-      : 'Select any home exercise to preview its 3D athletic model live here or expand full screen.';
-  const expandLabel = lang === 'ar' ? 'تكبير 3D' : 'Expand 3D';
+      ? 'اضغط على أي تمرين منزلي لعرض صوره التوضيحية الحقيقية مباشرة هنا أو تكبيره بملء الشاشة.'
+      : 'Select any home exercise to preview its real demonstration photos here or expand full screen.';
+  const expandLabel = lang === 'ar' ? 'تكبير العرض' : 'Expand';
   const previewHereLabel = lang === 'ar' ? 'معروضة الآن' : 'Previewing';
-  const showHereLabel = lang === 'ar' ? 'عرض المجسم' : 'Show Model';
+  const showHereLabel = lang === 'ar' ? 'عرض الصور' : 'Show Photos';
 
   if (!activeExercise) return null;
 
@@ -76,7 +75,7 @@ export function Home3DModelsShowcase({
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <div className="flex items-center gap-2 flex-wrap">
-            <Box className="w-4 h-4 text-teal-600 dark:text-teal-400 shrink-0" />
+            <ImageIcon className="w-4 h-4 text-teal-600 dark:text-teal-400 shrink-0" />
             <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">
               {titleText}
             </h3>
@@ -99,7 +98,7 @@ export function Home3DModelsShowcase({
         </button>
       </div>
 
-      {/* Inline Live 3D Stage (single WebGL context for fast mobile performance) */}
+      {/* Inline Real Photo Demonstration Stage */}
       <div className="rounded-2xl overflow-hidden border border-slate-800/80 bg-[#12181B]">
         <div className="px-4 py-2.5 border-b border-white/10 flex flex-wrap items-center justify-between gap-2 bg-[#12181B]">
           <div className="min-w-0">
@@ -119,7 +118,6 @@ export function Home3DModelsShowcase({
           key={activeExercise.id}
           exercise={activeExercise}
           lang={lang}
-          defaultGender={defaultGender}
           showCues
         />
       </div>
@@ -145,7 +143,7 @@ export function Home3DModelsShowcase({
         })}
       </div>
 
-      {/* Home Exercise 3D Models Grid */}
+      {/* Home Exercise Photo Demos Grid */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
         {filteredExercises.map((ex) => {
           const isSelected = activeExercise.id === ex.id;
@@ -178,7 +176,7 @@ export function Home3DModelsShowcase({
                       : 'bg-white border border-slate-200 dm-btn-secondary text-slate-700 dark:text-slate-200 hover:bg-slate-100'
                   }`}
                 >
-                  <Box className="w-3.5 h-3.5 shrink-0" />
+                  <ImageIcon className="w-3.5 h-3.5 shrink-0" />
                   <span>{isSelected ? previewHereLabel : showHereLabel}</span>
                 </button>
                 <button

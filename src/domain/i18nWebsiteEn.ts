@@ -41,10 +41,10 @@ export const EN_WEBSITE = {
   heroTitle: 'Strength and fitness — Gym, Home Workouts, Nutrition & Run Tracker',
   heroSubtitle:
     'Gym & home workouts, weight-loss and disc rehab plans with interactive 3D anatomy & deep mobility guides, 41 macro recipes, GPS run tracking, and 100% Free Access Codes.',
-  heroShowcaseAlt: '3D studio render of a hyper-flexible character in a deep seated forward fold',
-  heroShowcaseKicker: '3D Mobility & Form Studio',
+  heroShowcaseAlt: 'Real human demonstration photo of a deep seated forward fold',
+  heroShowcaseKicker: 'Mobility & Form Photos',
   heroShowcaseTitle: 'Deep Seated Forward Fold',
-  heroShowcaseCta: 'Launch 3D View',
+  heroShowcaseCta: 'View Demo Photos',
   heroShowcaseLiveCta: 'Interactive 3D Live',
   heroShowcasePosterCta: 'Show Poster',
   heroShowcaseExpandCta: 'Fullscreen',
