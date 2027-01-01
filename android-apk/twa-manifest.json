@@ -1,6 +1,6 @@
 {
   "packageId": "com.strengthandfitness.app",
-  "host": "strengthandfitness.app",
+  "host": "sporte-app.vercel.app",
   "name": "Strength and fitness",
   "launcherName": "Strength and fitness",
   "display": "standalone",
@@ -13,9 +13,9 @@
   "backgroundColor": "#090d14",
   "enableNotifications": true,
   "startUrl": "/",
-  "iconUrl": "https://strengthandfitness.app/pwa-512x512.png",
-  "maskableIconUrl": "https://strengthandfitness.app/pwa-maskable-512x512.png",
-  "monochromeIconUrl": "https://strengthandfitness.app/pwa-192x192.png",
+  "iconUrl": "https://sporte-app.vercel.app/pwa-512x512.png",
+  "maskableIconUrl": "https://sporte-app.vercel.app/pwa-maskable-512x512.png",
+  "monochromeIconUrl": "https://sporte-app.vercel.app/pwa-192x192.png",
   "splashScreenFadeOutDuration": 300,
   "signingKey": {
     "path": "./strength-fitness-release.keystore",
@@ -28,11 +28,11 @@
       "name": "البحث عن التحديثات",
       "shortName": "التحديثات",
       "url": "/?open=updates",
-      "chosenIconUrl": "https://strengthandfitness.app/pwa-192x192.png"
+      "chosenIconUrl": "https://sporte-app.vercel.app/pwa-192x192.png"
     }
   ],
   "generatorApp": "bubblewrap-cli",
-  "webManifestUrl": "https://strengthandfitness.app/manifest.webmanifest",
+  "webManifestUrl": "https://sporte-app.vercel.app/manifest.webmanifest",
   "fallbackType": "customtabs",
   "features": {},
   "alphaDependencies": {
