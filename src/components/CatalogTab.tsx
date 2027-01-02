@@ -414,6 +414,7 @@ export function CatalogTab({
               const inSession = activeExerciseIds.includes(exercise.id);
               const demo = getExerciseDemoEntry(exercise.id);
               const previewSrc = demo?.images[0] ?? null;
+              const isGenerated = Boolean(demo?.datasetId.startsWith('generated:'));
               return (
                 <article
                   key={exercise.id}
@@ -434,6 +435,13 @@ export function CatalogTab({
                           decoding="async"
                           className="w-full h-full object-cover object-center transition-transform duration-300 group-hover:scale-[1.03]"
                         />
+                        {isGenerated && (
+                          <span className="pointer-events-none absolute bottom-2 start-2 rounded-md bg-[#12181B]/90 border border-slate-700/80 px-2 py-0.5 text-[10px] font-medium text-slate-200">
+                            {lang === 'ar'
+                              ? 'صورة توضيحية بالذكاء الاصطناعي'
+                              : 'AI-generated illustration'}
+                          </span>
+                        )}
                         <span className="pointer-events-none absolute inset-0 bg-slate-950/0 group-hover:bg-slate-950/20 transition-colors" />
                       </button>
                     )}

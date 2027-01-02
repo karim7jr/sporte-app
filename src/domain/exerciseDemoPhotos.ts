@@ -320,11 +320,9 @@ export const EXERCISE_DEMO_PHOTOS: Record<string, ExerciseDemoEntry> = {
     ],
   },
   seated_forward_fold: {
-    datasetId: 'Upper_Back-Leg_Grab',
-    images: [
-      '/exercises/seated_forward_fold/0.webp',
-      '/exercises/seated_forward_fold/1.webp',
-    ],
+    datasetId: 'generated:seated_forward_fold',
+    images: ['/exercises/seated_forward_fold/0.webp'],
+    isStatic: true,
   },
   home_prone_ytw: {
     datasetId: 'generated:prone_ytw',
@@ -360,6 +358,7 @@ export const EXERCISE_DEMO_PHOTOS: Record<string, ExerciseDemoEntry> = {
     images: [
       '/exercises/home_burpees/0.webp',
       '/exercises/home_burpees/1.webp',
+      '/exercises/home_burpees/2.webp',
     ],
   },
   home_sumo_squat: {

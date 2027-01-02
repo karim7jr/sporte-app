@@ -30,6 +30,7 @@ export function ExercisePhotoViewer({
   const photos = demo?.images ?? null;
   const frameCount = photos?.length ?? 0;
   const isStatic = Boolean(demo?.isStatic || (photos && frameCount === 1));
+  const isGenerated = Boolean(demo?.datasetId.startsWith('generated:'));
 
   const [frameIndex, setFrameIndex] = useState(0);
   const [isPlaying, setIsPlaying] = useState(true);
@@ -73,6 +74,7 @@ export function ExercisePhotoViewer({
           phase1: 'وضع البداية / تحكم',
           phase2: 'أداء الحركة / انقباض',
           staticHold: 'وضعية ثبات',
+          aiGenerated: 'صورة توضيحية بالذكاء الاصطناعي',
           targetMuscle: `العضلة المستهدفة: ${muscleLabel}`,
           toggleControls: hudExpanded ? 'إخفاء التحكم' : 'إظهار التحكم',
           howToTitle: 'طريقة الأداء الصحيحة',
@@ -80,6 +82,12 @@ export function ExercisePhotoViewer({
           altStatic: `${exercise.name.ar} — وضعية ثبات`,
           altFrame: (step: number, total: number) =>
             `${exercise.name.ar} — صورة ${step} من ${total}`,
+          threeFrameLabels:
+            exercise.id === 'home_prone_ytw'
+              ? ['Y', 'T', 'W']
+              : exercise.id === 'home_burpees'
+                ? ['وقوف', 'قرفصاء', 'بلانك']
+                : null,
         }
       : {
           play: 'Play',
@@ -90,6 +98,7 @@ export function ExercisePhotoViewer({
           phase1: 'Start / Control',
           phase2: 'Drive / Contraction',
           staticHold: 'Static hold',
+          aiGenerated: 'AI-generated illustration',
           targetMuscle: `Target: ${muscleLabel}`,
           toggleControls: hudExpanded ? 'Hide Controls' : 'Show Controls',
           howToTitle: 'How to perform',
@@ -97,6 +106,12 @@ export function ExercisePhotoViewer({
           altStatic: `${exercise.name.en} — static hold`,
           altFrame: (step: number, total: number) =>
             `${exercise.name.en} — photo ${step} of ${total}`,
+          threeFrameLabels:
+            exercise.id === 'home_prone_ytw'
+              ? ['Y', 'T', 'W']
+              : exercise.id === 'home_burpees'
+                ? ['Stand', 'Squat', 'Plank']
+                : null,
         };
 
   const cuesStrip = showCues ? (
@@ -157,8 +172,15 @@ export function ExercisePhotoViewer({
             <div className="inline-flex items-center rounded-lg bg-[#12181B]/95 border border-slate-700/80 px-2.5 py-1.5 text-[11px] font-semibold text-teal-300">
               <span>{labels.targetMuscle}</span>
             </div>
-            <div className="inline-flex items-center rounded-lg bg-[#12181B]/95 border border-slate-700/80 px-2.5 py-1.5 text-[11px] font-medium text-slate-200">
-              <span>{labels.staticHold}</span>
+            <div className="flex flex-wrap items-center gap-2">
+              {isGenerated && (
+                <div className="inline-flex items-center rounded-lg bg-[#12181B]/95 border border-slate-700/80 px-2.5 py-1.5 text-[11px] font-medium text-slate-300">
+                  <span>{labels.aiGenerated}</span>
+                </div>
+              )}
+              <div className="inline-flex items-center rounded-lg bg-[#12181B]/95 border border-slate-700/80 px-2.5 py-1.5 text-[11px] font-medium text-slate-200">
+                <span>{labels.staticHold}</span>
+              </div>
             </div>
           </div>
         </div>
@@ -199,8 +221,8 @@ export function ExercisePhotoViewer({
 
             <div className="hidden sm:inline-flex items-center gap-2 rounded-lg bg-[#12181B]/95 border border-slate-700/80 px-2.5 py-1.5 text-[11px] font-medium text-slate-200 tabular-nums">
               <span>
-                {frameCount === 3
-                  ? ['Y', 'T', 'W'][frameIndex] ?? `${frameIndex + 1}`
+                {labels.threeFrameLabels
+                  ? labels.threeFrameLabels[frameIndex] ?? `${frameIndex + 1}`
                   : frameIndex === 0
                     ? labels.phase1
                     : labels.phase2}
@@ -218,6 +240,12 @@ export function ExercisePhotoViewer({
               </span>
             </div>
           </div>
+
+          {isGenerated && (
+            <div className="inline-flex items-center rounded-lg bg-[#12181B]/95 border border-slate-700/80 px-2.5 py-1.5 text-[11px] font-medium text-slate-300">
+              <span>{labels.aiGenerated}</span>
+            </div>
+          )}
         </div>
 
         {/* Bottom Collapsible Control Dock (Play/Pause, Speed, Frame, Reset, Hide/Show) */}
@@ -261,12 +289,11 @@ export function ExercisePhotoViewer({
               {/* Frame Step + Reset + Hide Controls */}
               <div className="flex items-center gap-1">
                 {photos.map((_, idx) => {
-                  const stepLabel =
-                    frameCount === 3
-                      ? ['Y', 'T', 'W'][idx] ?? `${idx + 1}`
-                      : idx === 0
-                        ? labels.step1
-                        : labels.step2;
+                  const stepLabel = labels.threeFrameLabels
+                    ? labels.threeFrameLabels[idx] ?? `${idx + 1}`
+                    : idx === 0
+                      ? labels.step1
+                      : labels.step2;
                   return (
                     <button
                       key={idx}
