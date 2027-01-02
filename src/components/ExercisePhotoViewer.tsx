@@ -30,13 +30,17 @@ export function ExercisePhotoViewer({
   const photos = demo?.images ?? null;
   const frameCount = photos?.length ?? 0;
   const isStatic = Boolean(demo?.isStatic || (photos && frameCount === 1));
-  const isGenerated = Boolean(demo?.datasetId.startsWith('generated:'));
 
   const [frameIndex, setFrameIndex] = useState(0);
   const [isPlaying, setIsPlaying] = useState(true);
   const [speed, setSpeed] = useState<PlaybackSpeed>(1);
   const [hudExpanded, setHudExpanded] = useState(true);
   const [loadFailed, setLoadFailed] = useState(false);
+
+  const isGenerated = Boolean(
+    demo?.datasetId.startsWith('generated:') ||
+      demo?.generatedIndices?.includes(isStatic ? 0 : frameIndex)
+  );
 
   const intervalMs = Math.round(BASE_INTERVAL_MS / speed);
 
@@ -85,9 +89,11 @@ export function ExercisePhotoViewer({
           threeFrameLabels:
             exercise.id === 'home_prone_ytw'
               ? ['Y', 'T', 'W']
-              : exercise.id === 'home_burpees'
-                ? ['وقوف', 'قرفصاء', 'بلانك']
-                : null,
+              : exercise.id === 'home_pushup_to_side_plank'
+                ? ['بلانك', 'ضغط', 'بلانك جانبي']
+                : exercise.id === 'home_burpees'
+                  ? ['وقوف', 'قرفصاء', 'بلانك', 'قفز']
+                  : null,
         }
       : {
           play: 'Play',
@@ -109,9 +115,11 @@ export function ExercisePhotoViewer({
           threeFrameLabels:
             exercise.id === 'home_prone_ytw'
               ? ['Y', 'T', 'W']
-              : exercise.id === 'home_burpees'
-                ? ['Stand', 'Squat', 'Plank']
-                : null,
+              : exercise.id === 'home_pushup_to_side_plank'
+                ? ['Plank', 'Push-up', 'Side Plank']
+                : exercise.id === 'home_burpees'
+                  ? ['Stand', 'Squat', 'Plank', 'Jump']
+                  : null,
         };
 
   const cuesStrip = showCues ? (

@@ -9,6 +9,7 @@ export interface ExerciseDemoEntry {
   datasetId: string;
   images: readonly string[];
   isStatic?: boolean;
+  generatedIndices?: readonly number[];
 }
 
 export const EXERCISE_DEMO_PHOTOS: Record<string, ExerciseDemoEntry> = {
@@ -359,6 +360,7 @@ export const EXERCISE_DEMO_PHOTOS: Record<string, ExerciseDemoEntry> = {
       '/exercises/home_burpees/0.webp',
       '/exercises/home_burpees/1.webp',
       '/exercises/home_burpees/2.webp',
+      '/exercises/home_burpees/3.webp',
     ],
   },
   home_sumo_squat: {
@@ -420,7 +422,9 @@ export const EXERCISE_DEMO_PHOTOS: Record<string, ExerciseDemoEntry> = {
     images: [
       '/exercises/home_pushup_to_side_plank/0.webp',
       '/exercises/home_pushup_to_side_plank/1.webp',
+      '/exercises/home_pushup_to_side_plank/2.webp',
     ],
+    generatedIndices: [2],
   },
   home_cat_stretch: {
     datasetId: 'Cat_Stretch',

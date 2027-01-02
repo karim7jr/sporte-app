@@ -414,7 +414,10 @@ export function CatalogTab({
               const inSession = activeExerciseIds.includes(exercise.id);
               const demo = getExerciseDemoEntry(exercise.id);
               const previewSrc = demo?.images[0] ?? null;
-              const isGenerated = Boolean(demo?.datasetId.startsWith('generated:'));
+              const isGenerated = Boolean(
+                demo?.datasetId.startsWith('generated:') ||
+                  demo?.generatedIndices?.includes(0)
+              );
               return (
                 <article
                   key={exercise.id}
