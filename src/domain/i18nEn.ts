@@ -977,7 +977,7 @@ export const EN_STRINGS = {
       webSearchLabel: 'Live Web Search',
       newChatBtn: 'New Chat',
       closeBtn: 'Close',
-      inputPlaceholder: 'Ask about workouts, macros, recipes, or app help...',
+      inputPlaceholder: 'Ask about workouts, macros, or recipes...',
       sendBtn: 'Send',
       thinking: 'Thinking...',
       sourcesLabel: 'Web Sources',

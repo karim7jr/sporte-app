@@ -1003,7 +1003,7 @@ export const AR_STRINGS = {
       webSearchLabel: 'بحث الويب المباشر',
       newChatBtn: 'محادثة جديدة',
       closeBtn: 'إغلاق',
-      inputPlaceholder: 'اسأل عن التمارين، السعرات، الوصفات، أو ميزات التطبيق...',
+      inputPlaceholder: 'اسأل عن التمارين، السعرات، أو الوصفات...',
       sendBtn: 'إرسال',
       thinking: 'جارٍ إعداد الإجابة...',
       sourcesLabel: 'مصادر الويب المرجعية',

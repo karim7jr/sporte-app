@@ -122,20 +122,45 @@ export async function enforceApiSecurity(
         verifiedAuth = { uid: authRes.uid, email: authRes.email };
       }
     } catch (authLoadErr) {
-      console.error('[http] Failed to verify Firebase auth token:', authLoadErr);
+      console.error('[http] Failed to load firebaseAdmin for token verification, trying public cert verifier:', authLoadErr);
       logError('api_auth_loader_failed', authLoadErr, { requestId, bucket });
-      if (options?.requireAuth) {
-        return {
-          ok: false,
-          response: jsonResponse(
-            {
-              errorCode: 'FIREBASE_ADMIN_UNCONFIGURED',
-              error: 'الخدمة غير متاحة مؤقتاً بسبب إعدادات الخادم، يرجى المحاولة لاحقاً',
-            },
-            503,
-            { requestId, origin, host }
-          ),
-        };
+      try {
+        const match = /^Bearer\s+(.+)$/i.exec((authHeader ?? '').trim());
+        const idToken = match?.[1]?.trim() ?? '';
+        const { verifyFirebaseIdTokenWithPublicCerts } = await import(
+          './verifyFirebaseJwt.mjs'
+        );
+        const fallbackRes = await verifyFirebaseIdTokenWithPublicCerts(idToken);
+        if (fallbackRes.ok) {
+          verifiedAuth = { uid: fallbackRes.uid, email: fallbackRes.email };
+        } else if (options?.requireAuth) {
+          return {
+            ok: false,
+            response: jsonResponse(
+              {
+                errorCode: fallbackRes.errorCode,
+                error: fallbackRes.error,
+              },
+              fallbackRes.status,
+              { requestId, origin, host }
+            ),
+          };
+        }
+      } catch (fallbackErr) {
+        logError('api_auth_fallback_failed', fallbackErr, { requestId, bucket });
+        if (options?.requireAuth) {
+          return {
+            ok: false,
+            response: jsonResponse(
+              {
+                errorCode: 'FIREBASE_ADMIN_UNCONFIGURED',
+                error: 'الخدمة غير متاحة مؤقتاً بسبب إعدادات الخادم، يرجى المحاولة لاحقاً',
+              },
+              503,
+              { requestId, origin, host }
+            ),
+          };
+        }
       }
     }
   }

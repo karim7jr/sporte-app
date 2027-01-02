@@ -148,6 +148,7 @@ export function SmartAssistantDrawer({
   const [dragCoords, setDragCoords] = useState<{ left: number; top: number } | null>(null);
   const [isScrolling, setIsScrolling] = useState(false);
   const scrollRef = useRef<HTMLDivElement | null>(null);
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const sendingRef = useRef(false);
   const fabRef = useRef<HTMLButtonElement | null>(null);
@@ -163,6 +164,13 @@ export function SmartAssistantDrawer({
   } | null>(null);
   const suppressClickRef = useRef(false);
   const scrollTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    const el = textareaRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${Math.min(el.scrollHeight, 128)}px`;
+  }, [input, isOpen]);
 
   // Soften the floating button subtly while scrolling so underlying content stays readable
   useEffect(() => {
@@ -591,61 +599,79 @@ export function SmartAssistantDrawer({
             className="animate-modal-pop w-full sm:max-w-2xl h-[88dvh] sm:h-[82dvh] rounded-t-[2rem] sm:rounded-[1.75rem] border dm-modal flex flex-col overflow-hidden"
           >
             {/* Header */}
-            <header className="px-4 sm:px-5 py-3.5 border-b dm-divider flex items-start justify-between gap-3 shrink-0">
-              <div className="min-w-0">
-                <div className="flex items-center gap-2.5">
+            <header className="px-4 sm:px-5 py-3.5 border-b dm-divider space-y-2 shrink-0">
+              <div className="flex items-center justify-between gap-2.5">
+                <div className="flex items-center gap-2.5 min-w-0">
                   <div className="w-9 h-9 rounded-2xl lg-tab-active border border-teal-500/25 text-teal-700 dark:text-teal-200 flex items-center justify-center shrink-0">
                     <Sparkles className="w-4 h-4" />
                   </div>
                   <h2
                     id="smart-assistant-title"
-                    className="text-base font-bold text-slate-900 dark:text-slate-50 truncate"
+                    className="text-sm sm:text-base font-bold text-slate-900 dark:text-slate-50 leading-snug"
                   >
                     {t.title}
                   </h2>
                 </div>
-                <p className="mt-1 text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-                  {t.subtitle}
-                </p>
-              </div>
 
-              <div className="flex items-center gap-2 shrink-0">
-                {messages.length > 0 && (
+                <div className="flex items-center gap-1.5 shrink-0">
+                  {messages.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={handleClear}
+                      title={t.newChatBtn}
+                      aria-label={t.newChatBtn}
+                      className="pressable min-h-[44px] min-w-[44px] sm:px-3 rounded-xl border dm-btn-secondary text-xs font-medium text-slate-700 dark:text-slate-200 inline-flex items-center justify-center gap-1.5 transition-colors"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" />
+                      <span className="hidden sm:inline">{t.newChatBtn}</span>
+                    </button>
+                  )}
+
                   <button
                     type="button"
-                    onClick={handleClear}
-                    title={t.newChatBtn}
-                    aria-label={t.newChatBtn}
-                    className="pressable min-h-[44px] min-w-[44px] sm:px-3 rounded-xl border dm-btn-secondary text-xs font-medium text-slate-700 dark:text-slate-200 inline-flex items-center justify-center gap-1.5 transition-colors"
+                    onClick={onClose}
+                    aria-label={t.closeBtn}
+                    className="pressable min-h-[44px] min-w-[44px] rounded-xl border dm-btn-secondary text-slate-600 dark:text-slate-300 flex items-center justify-center transition-colors"
                   >
-                    <RotateCcw className="w-3.5 h-3.5" />
-                    <span className="hidden sm:inline">{t.newChatBtn}</span>
+                    <X className="w-5 h-5" />
                   </button>
-                )}
-
-                <button
-                  type="button"
-                  onClick={onClose}
-                  aria-label={t.closeBtn}
-                  className="pressable min-h-[44px] min-w-[44px] rounded-xl border dm-btn-secondary text-slate-600 dark:text-slate-300 flex items-center justify-center transition-colors"
-                >
-                  <X className="w-5 h-5" />
-                </button>
+                </div>
               </div>
+              <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                {t.subtitle}
+              </p>
             </header>
 
             {/* Web Search Toggle Bar */}
-            <div className="px-4 sm:px-5 py-1 border-b dm-divider bg-white/25 dark:bg-white/[0.03] flex items-center justify-between gap-3 shrink-0">
-              <label className="min-h-[44px] inline-flex items-center gap-2 text-xs font-medium text-slate-700 dark:text-slate-200 cursor-pointer select-none">
-                <input
-                  type="checkbox"
-                  checked={useWebSearch}
-                  onChange={(e) => setUseWebSearch(e.target.checked)}
-                  className="w-6 h-6 rounded accent-teal-600"
-                />
-                <Globe className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400" />
-                <span>{t.webSearchLabel}</span>
-              </label>
+            <div className="px-4 sm:px-5 py-0.5 border-b dm-divider bg-white/25 dark:bg-white/[0.03] flex items-center justify-between gap-3 shrink-0">
+              <button
+                type="button"
+                role="switch"
+                aria-checked={useWebSearch}
+                onClick={() => setUseWebSearch((prev) => !prev)}
+                className="min-h-[44px] w-full flex items-center justify-between gap-3 text-xs font-medium text-slate-700 dark:text-slate-200 cursor-pointer select-none focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 rounded-xl"
+              >
+                <span className="inline-flex items-center gap-2">
+                  <Globe className="w-4 h-4 text-teal-600 dark:text-teal-400 shrink-0" />
+                  <span>{t.webSearchLabel}</span>
+                </span>
+                <span
+                  aria-hidden="true"
+                  className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition-colors ${
+                    useWebSearch
+                      ? 'bg-teal-600 border-teal-500/80'
+                      : 'bg-slate-300/70 dark:bg-slate-700/80 border-slate-400/50 dark:border-slate-600/80'
+                  }`}
+                >
+                  <span
+                    className={`inline-block h-4 w-4 rounded-full bg-white shadow-sm transition-transform ${
+                      useWebSearch
+                        ? 'ltr:translate-x-[22px] rtl:-translate-x-[22px]'
+                        : 'ltr:translate-x-1 rtl:-translate-x-1'
+                    }`}
+                  />
+                </span>
+              </button>
             </div>
 
             {/* Sign-in Prompt Banner if not authenticated */}
@@ -765,15 +791,15 @@ export function SmartAssistantDrawer({
               )}
 
               {errorMsg && (
-                <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 flex flex-wrap items-center justify-between gap-2">
-                  <p className="text-xs sm:text-sm font-medium text-rose-700 dark:text-rose-200">
+                <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                  <p className="text-xs sm:text-sm font-medium text-rose-700 dark:text-rose-200 leading-relaxed">
                     {errorMsg}
                   </p>
                   {messages[messages.length - 1]?.role === 'user' && (
                     <button
                       type="button"
                       onClick={handleRetryLast}
-                      className="pressable min-h-[44px] px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold transition-colors"
+                      className="pressable self-end sm:self-auto shrink-0 min-h-[44px] px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold transition-colors whitespace-nowrap"
                     >
                       {t.errors.retryBtn}
                     </button>
@@ -788,18 +814,19 @@ export function SmartAssistantDrawer({
               className="p-3 sm:p-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] border-t dm-divider bg-white/40 dark:bg-white/[0.04] flex items-end gap-2 shrink-0"
             >
               <textarea
+                ref={textareaRef}
                 rows={1}
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
                 onKeyDown={handleKeyDown}
                 maxLength={1500}
                 placeholder={t.inputPlaceholder}
-                className="min-w-0 flex-1 min-h-[44px] max-h-32 px-3.5 py-2.5 rounded-2xl border dm-input text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-500 dark:placeholder:text-slate-400 resize-none focus:outline-none focus:ring-2 focus:ring-teal-500"
+                className="min-w-0 flex-1 min-h-[46px] max-h-32 px-3.5 py-2.5 leading-snug rounded-2xl border dm-input text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-500 dark:placeholder:text-slate-400 resize-none overflow-y-auto focus:outline-none focus:ring-2 focus:ring-teal-500"
               />
               <button
                 type="submit"
                 disabled={loading || !input.trim()}
-                className="pressable lg-primary-glow min-h-[44px] px-4 py-2.5 rounded-2xl bg-teal-600/95 hover:bg-teal-600 disabled:opacity-45 text-white text-sm font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
+                className="pressable lg-primary-glow min-h-[46px] px-4 py-2.5 rounded-2xl bg-teal-600/95 hover:bg-teal-600 disabled:opacity-45 text-white text-sm font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
               >
                 <Send className="w-4 h-4 rtl:rotate-180" />
                 <span>{t.sendBtn}</span>

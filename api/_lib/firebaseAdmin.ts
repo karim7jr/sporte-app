@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { App, ServiceAccount } from 'firebase-admin/app';
 import type { Firestore } from 'firebase-admin/firestore';
+import { verifyFirebaseIdTokenWithPublicCerts } from './verifyFirebaseJwt.mjs';
 
 export interface FirebaseAppletConfig {
   projectId: string;
@@ -305,6 +306,13 @@ export async function verifyFirebaseBearerToken(
     };
   }
 
+  const checkRevoked =
+    (process.env.FIREBASE_CHECK_REVOKED ?? '').trim().toLowerCase() === 'true';
+  if (!checkRevoked) {
+    const { projectId } = getFirebaseAppletConfig();
+    return verifyFirebaseIdTokenWithPublicCerts(idToken, projectId);
+  }
+
   let app: App;
   let authMod: FirebaseAdminAuthModule;
   try {
@@ -314,20 +322,14 @@ export async function verifyFirebaseBearerToken(
     ]);
   } catch (initErr) {
     console.error(
-      '[firebaseAdmin] Firebase Admin initialization failed during token verification. Check FIREBASE_SERVICE_ACCOUNT and FIREBASE_PROJECT_ID:',
+      '[firebaseAdmin] Firebase Admin initialization failed during token verification. Falling back to public cert verification:',
       initErr
     );
-    return {
-      ok: false,
-      status: 503,
-      errorCode: 'FIREBASE_ADMIN_UNCONFIGURED',
-      error: 'الخدمة غير متاحة مؤقتاً بسبب إعدادات الخادم، يرجى المحاولة لاحقاً',
-    };
+    const { projectId } = getFirebaseAppletConfig();
+    return verifyFirebaseIdTokenWithPublicCerts(idToken, projectId);
   }
 
   try {
-    const checkRevoked =
-      (process.env.FIREBASE_CHECK_REVOKED ?? '').trim().toLowerCase() === 'true';
     const decoded = await authMod.getAuth(app).verifyIdToken(idToken, checkRevoked);
     if (!decoded?.uid || !/^[a-zA-Z0-9_-]{1,128}$/.test(decoded.uid)) {
       return {
